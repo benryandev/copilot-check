@@ -34,26 +34,31 @@ test('the venue Map wraps its five settings in .map-rows under .sheet--venue; th
   assert.doesNotMatch(hub, /sheet--venue|map-rows/);
   const css = readFileSync('ecosystem/ecosystem.css', 'utf8');
   assert.match(css, /@media \(max-width: 480px\) \{[^}]*\.sheet--venue \.map-rows \{ display: grid; grid-template-columns: 1fr 1fr;/);
-  assert.match(css, /\.sheet--venue \.map-rows fieldset:nth-child\(-n\+2\) \{ grid-column: 1 \/ -1; \}/);
+  assert.match(css, /\.sheet--venue \.map-rows fieldset:nth-child\(2\) \{ grid-column: 1 \/ -1; \}/); // Graphics, a whole row
+  assert.match(css, /\.sheet--venue \.map-rows \.map-theme \{ order: -2; \}/); // Theme and Ghost share the first row
+  assert.match(css, /\.sheet--venue \.map-rows \.map-ghost \{ order: -1; \}/);
+  assert.match(map, /<fieldset class="quality map-ghost">\s*<legend>Ghost<\/legend>/);
   assert.match(css, /\.sheet--venue > p\.muted \{ display: none; \}/);
 });
 
 // The blind read (6 Nov 2026): a phone on a venue had no theme control, because the timer panel hides the HUD's theme
 // chip at 600 px and under and a venue's timer panel never leaves. The venue's Map sheet carries a Theme row there.
-test('the venue Map has a Theme row for phones (Light, Dark), shown only while the timer panel hides the HUD chip; the hub has none', () => {
-  const row = /<fieldset class="quality map-theme">\s*<legend>Theme<\/legend>\s*<button type="button" class="chip" data-scheme="light">Light<\/button>\s*<button type="button" class="chip" data-scheme="dark">Dark<\/button>\s*<\/fieldset>/;
+// 6 Nov (Ben): one toggle, Copilot Check's sun and moon, instead of Light and Dark chips, so Theme fits beside Ghost
+test('the venue Map has a Theme toggle for phones, shown only while the timer panel hides the HUD chip; the hub has none', () => {
+  const row = /<fieldset class="quality map-theme">\s*<legend>Theme<\/legend>\s*<button type="button" class="chip chip-icon" data-scheme-toggle aria-label="Switch to dark theme">\s*<svg class="theme-toggle-svg"[\s\S]*?<path class="theme-toggle-path"[^>]*\/>\s*<\/svg>\s*<\/button>\s*<\/fieldset>/;
   assert.match(venue, row);
   const map = /<dialog id="map"[\s\S]*?<\/dialog>/.exec(venue)[0];
   // First of the settings, so a phone sees it without scrolling the sheet (at 375 by 812 the sticky Keep driving covers the last row)
   assert.ok(map.indexOf('map-groups') < map.indexOf('map-theme') && map.indexOf('map-theme') < map.indexOf('data-quality="auto"'), 'in the Map sheet, after the rows, before Graphics');
   assert.doesNotMatch(hub, /map-theme|data-scheme/);
+  assert.doesNotMatch(venue, /data-scheme="/, 'the two chips are gone');
   const css = readFileSync('ecosystem/ecosystem.css', 'utf8');
   assert.match(css, /\n\.map-theme \{ display: none; \}/);
   const phone = css.slice(css.indexOf('@media (max-width: 600px) {', css.indexOf('/* Phones (portrait')));
   assert.match(phone.slice(0, phone.indexOf('\n}')), /body:has\(#race-hud:not\(\[hidden\]\)\) :is\(#theme, #sound-chip\) \{ display: none; \}[^\n]*\n\s*body:has\(#race-hud:not\(\[hidden\]\)\) \.map-theme \{ display: flex; \}/);
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /querySelectorAll\("\[data-scheme\]"\)\.forEach\(\(b\) => b\.setAttribute\("aria-pressed", String\(\(b\.dataset\.scheme === "dark"\) === dark\)\)\)/, 'applyTheme marks the chosen one');
-  assert.match(src, /dark = b\.dataset\.scheme === "dark";\n\s*try \{ localStorage\.setItem\("theme", dark \? "dark" : "light"\); \} catch \{\}\n\s*applyTheme\(\);/, 'a click sets, saves and applies it');
+  assert.match(src, /querySelectorAll\("\[data-scheme-toggle\]"\)\.forEach\(\(b\) => \{\n\s*b\.setAttribute\("aria-label", `Switch to \$\{dark \? "light" : "dark"\} theme`\);\n\s*b\.querySelector\("\.theme-toggle-path"\)\?\.setAttribute\("d", dark \? MOON : SUN\);/, 'applyTheme labels it and swaps sun for moon');
+  assert.match(src, /dark = !dark;\n\s*try \{ localStorage\.setItem\("theme", dark \? "dark" : "light"\); \} catch \{\}\n\s*applyTheme\(\);/, 'a click sets, saves and applies it');
 });
 
 const foot = (h) => /<footer class="hud hud-foot">[\s\S]*?<\/footer>/.exec(h)[0];

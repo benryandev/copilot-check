@@ -72,6 +72,12 @@ body:has(#race-hud:not([hidden])) .hud-title { display: none; }
   backdrop-filter: blur(6px);
 }
 .chip:hover { border-color: var(--text-primary); }
+/* An icon chip: the venue Map's theme toggle, Copilot Check's sun and moon in a round chip (rays hidden in the dark, as on Check) */
+.chip-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
+.chip-icon .theme-toggle-svg { pointer-events: none; }
+.chip-icon .theme-toggle-rays { transform-origin: center; transition: opacity 300ms ease, transform 300ms ease; }
+.chip-icon.is-dark .theme-toggle-rays { opacity: 0; transform: scale(0.3); }
+@media (prefers-reduced-motion: reduce) { .chip-icon .theme-toggle-rays { transition: none; } }
 #theme { min-width: 4.5rem; } /* "Light" is wider than "Dark": the same width in both themes, so the title never wraps in one of them */
 
 .hud-prompt {
@@ -473,7 +479,9 @@ body:has(#touch:not([hidden])) .emote-row { bottom: calc(max(var(--space-2xs), e
 .sheet--venue .map-rows { display: flex; flex-direction: column; gap: var(--space-md); }
 @media (max-width: 480px) {
   .sheet--venue .map-rows { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm) var(--space-md); }
-  .sheet--venue .map-rows fieldset:nth-child(-n+2) { grid-column: 1 / -1; } /* Theme and Graphics take a full row, so the grid's empty half does not cost a row of its own */
+  .sheet--venue .map-rows .map-theme { order: -2; } /* Theme and Ghost share the first row, Graphics takes the next whole, then Sound and Music, */
+  .sheet--venue .map-rows .map-ghost { order: -1; } /* so a fifth setting costs no row and Music stays above the sticky bar (Ghost joined 6 Nov) */
+  .sheet--venue .map-rows fieldset:nth-child(2) { grid-column: 1 / -1; }
   .sheet--venue > p.muted { display: none; } /* the lede (two ways out) gives way on a phone, where the buttons below say the same and its two lines pushed Music under the bar */
   .sheet--venue .map-rows legend { float: none; flex-basis: 100%; margin: 0; } /* Sound and Music sit side by side, each with its label over its chips; beside them the label wrapped the chips onto two lines */
 }

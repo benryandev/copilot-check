@@ -215,6 +215,7 @@ export async function runWorld(entry) {
   scene.add(car.group);
   Object.assign(car.s, { x: entry.spawn.x, z: entry.spawn.z, heading: entry.spawn.heading, y: groundHeight(entry.spawn.x, entry.spawn.z) });
 
+  const SUN = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", MOON = "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"; // src/theme-toggle.js
   // ── Theme ─────────────────────────────────────────────────────────────
   function applyTheme() {
     const p = pal();
@@ -223,7 +224,12 @@ export async function runWorld(entry) {
     root.classList.toggle("light", !dark);
     $("theme").textContent = dark ? "Light" : "Dark";
     $("theme").setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} theme`);
-    document.querySelectorAll("[data-scheme]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.scheme === "dark") === dark))); // a venue's Map theme row (phones)
+    // A venue's Map theme toggle (phones): the sun and moon of Copilot Check's toggle, showing the theme in use
+    document.querySelectorAll("[data-scheme-toggle]").forEach((b) => {
+      b.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} theme`);
+      b.querySelector(".theme-toggle-path")?.setAttribute("d", dark ? MOON : SUN);
+      b.classList.toggle("is-dark", dark);
+    });
     scene.background = new THREE.Color(p.sky);
     scene.fog = new THREE.Fog(p.sky, 90, 240);
     hemi.intensity = dark ? 0.55 : 1.1;
@@ -240,9 +246,9 @@ export async function runWorld(entry) {
     applyTheme();
   });
   // A venue's Map sheet carries a Theme row for phones, where the timer panel always hides the HUD's theme chip (the hub has none)
-  document.querySelectorAll("[data-scheme]").forEach((b) =>
+  document.querySelectorAll("[data-scheme-toggle]").forEach((b) =>
     b.addEventListener("click", () => {
-      dark = b.dataset.scheme === "dark";
+      dark = !dark;
       try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch {}
       applyTheme();
     }),
