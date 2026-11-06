@@ -75,3 +75,25 @@ test('near() lists a box once, in list order, and finds boxes spanning cells', (
   list.push(box(300, 300, 1, 1, 0)); // a push is noticed by the length alone
   assert.deepEqual(g.near(300, 300, 1), [list[3]]);
 });
+
+test('a box whose bounds are blanked and restored is found again after changed()', () => {
+  const b = box(10, 10, 0.3, 0.3, 0), list = [box(-50, 0, 1, 1, 0), b];
+  const g = createColliderGrid(list);
+  assert.deepEqual(g.near(10, 10, 1), [b]);
+  const { minX, maxX, minZ, maxZ } = b; // trees.js setTrunks hides a box this way
+  b.minX = b.minZ = Infinity; b.maxX = b.maxZ = -Infinity;
+  g.changed();
+  assert.deepEqual(g.near(10, 10, 1), [], 'a hidden box sits in no cell');
+  Object.assign(b, { minX, maxX, minZ, maxZ });
+  assert.deepEqual(g.near(10, 10, 1), [], 'without changed() the grid still has the old bounds');
+  g.changed();
+  assert.deepEqual(g.near(10, 10, 1), [b]);
+});
+
+test('runner.js tells the grid when a tier change moves the tree trunks', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../ecosystem/js/runner.js', import.meta.url), 'utf8');
+  const line = src.split('\n').findIndex((l) => l.includes('userData.setDensity('));
+  assert.ok(line > 0, 'setDensity call found');
+  assert.match(src.split('\n').slice(line, line + 2).join('\n'), /collidersChanged\(\)/);
+});

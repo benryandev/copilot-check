@@ -1,5 +1,8 @@
 // A uniform grid over a collider list, so a lookup touches the few boxes near a point, not all of them.
 // Pure (no three.js). Rebuilt lazily: when changed() is called, or when the list's length differs from the last build.
+// A removal plus a push of equal count, a box replaced in place, or a box whose bounds are edited all keep the length, so
+// the caller must call changed(). A rebuild indexes each box by its bounds at that moment: a box with empty (Infinity)
+// bounds lands in no cell, so restore its bounds and call changed() to bring it back.
 // near() returns candidates in list order, so a first-hit loop picks the same box a full loop would.
 
 export const CELL = 16; // metres

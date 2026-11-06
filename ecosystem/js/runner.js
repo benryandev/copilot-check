@@ -23,7 +23,7 @@ import { buildKerbs, buildLamps, buildBollards } from "./furniture.js";
 import { createGrass, createDust, createFireworks } from "./effects.js";
 import { createSky } from "./sky.js";
 import {
-  M, animated, pads, crates, boards, colliders, collidersNear, districtGroups,
+  M, animated, pads, crates, boards, colliders, collidersNear, collidersChanged, districtGroups,
   buildStops, buildBoard, buildRoadSigns, buildVenueArch, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
 } from "./build.js";
 import { buildStands } from "./stands.js";
@@ -205,6 +205,7 @@ export async function runWorld(entry) {
     scene.add(waterMesh);
     freezeStatic(waterMesh);
     treeBelts.forEach((b) => b.userData.setDensity(treeDensity(tierName))); // half the trees on the phone and low tiers
+    collidersChanged(); // setDensity rewrote the trunk boxes' bounds in place
     post.enable(t.bloom);
     resize();
     document.querySelectorAll("[data-quality]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.quality === qualityPref)));
