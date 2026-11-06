@@ -23,7 +23,7 @@ import { buildKerbs, buildLamps, buildBollards } from "./furniture.js";
 import { createGrass, createDust, createFireworks } from "./effects.js";
 import { createSky } from "./sky.js";
 import {
-  M, animated, pads, crates, boards, colliders, districtGroups,
+  M, animated, pads, crates, boards, colliders, collidersNear, districtGroups,
   buildStops, buildBoard, buildRoadSigns, buildVenueArch, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
 } from "./build.js";
 import { buildStands } from "./stands.js";
@@ -505,7 +505,7 @@ export async function runWorld(entry) {
   function cameraBlock(x, y, z, to) {
     let best = 1;
     const minX = Math.min(x, to.x), maxX = Math.max(x, to.x), minZ = Math.min(z, to.z), maxZ = Math.max(z, to.z);
-    for (const k of colliders) {
+    for (const k of collidersNear((minX + maxX) / 2, (minZ + maxZ) / 2, Math.max(maxX - minX, maxZ - minZ) / 2)) {
       if (k.top === undefined || k.maxX < minX || k.minX > maxX || k.maxZ < minZ || k.minZ > maxZ) continue;
       // Into the box's own frame, then a slab test on the segment
       const ax = x - k.cx, az = z - k.cz, bx = to.x - k.cx, bz = to.z - k.cz;

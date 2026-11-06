@@ -59,6 +59,7 @@ const agg = list => list.length ? {
   avg: mean(list.map(s => s.avg)), worst: Math.max(...list.map(s => s.worst)), js: mean(list.map(s => s.js)), draw: mean(list.map(s => s.draw)),
   gpu: list.some(s => s.gpu != null) ? mean(list.filter(s => s.gpu != null).map(s => s.gpu)) : null,
   calls: Math.round(mean(list.map(s => s.calls))), tris: Math.round(mean(list.map(s => s.triangles))), tier: list.at(-1).tier,
+  car: mean(list.map(s => (s.sections || []).find(([n]) => n === 'car')?.[1] ?? 0)),
 } : null;
 const k = n => (n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n));
 const f = v => (v == null ? '—' : v.toFixed(1));
@@ -101,6 +102,7 @@ for (const [label, tier, patch] of runs) {
     const driving = agg(await sample(seconds));
     await page.keyboard.up('ArrowUp'); await page.keyboard.up('ArrowLeft');
     console.log(`| ${label} | ${driving.tier} | ${f(still.avg)} / ${Math.round(still.worst)} | ${f(driving.avg)} / ${Math.round(driving.worst)} | ${f(driving.js)} (${f(driving.draw)}) | ${f(driving.gpu)} | ${driving.calls} | ${k(driving.tris)} |`);
+    console.log(`     car section (the car's step): ${driving.car.toFixed(3)} ms per frame driving, ${still.car.toFixed(3)} still`);
     console.log(`     worst frame per second: ${perSecond.join(' ')}`);
     console.log(`     scene walk: ${walk.objects} objects (${walk.auto} composing a matrix each frame, ${walk.drawables} drawables) · updateMatrixWorld ${f(walk.umw)} ms · renderer.render ${f(walk.render)} ms`);
     for (const e of errors) console.log(`     page error: ${e}`);

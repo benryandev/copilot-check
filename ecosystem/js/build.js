@@ -9,6 +9,7 @@ import { tint, setDark } from "./colours.js";
 import { benchSpots } from "./furniture-math.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive, markKeep, moved } from "./freeze.js";
+import { createColliderGrid } from "./collider-grid.js";
 
 // Everything in a district lives in its group, so far-away districts can be skipped when drawing
 export const districtGroups = {};
@@ -23,6 +24,11 @@ export function groupFor(scene, key) {
 }
 
 export const colliders = []; // axis-aligned boxes in x/z: { minX, maxX, minZ, maxZ }
+const colliderGrid = createColliderGrid(colliders);
+// Call after replacing or editing an entry in place; pushes and removals are noticed by the length change anyway.
+export const collidersChanged = () => colliderGrid.changed();
+// Colliders near (x, z) within r, in list order: loop these, not all of `colliders`, every frame.
+export const collidersNear = (x, z, r) => colliderGrid.near(x, z, r);
 export const animated = []; // (t) => void
 export const redraws = []; // re-paint canvas textures on theme change
 
@@ -92,6 +98,7 @@ export const aabb = (minX, maxX, minZ, maxZ) => ({
 export function addCollider(obj, inset = 0.3) {
   const o = obbOf(obj, inset);
   colliders.push(o);
+  collidersChanged();
   return o.box;
 }
 
@@ -689,6 +696,7 @@ async function swapInModel(g, file, A, colliderIndex) {
   // The model's footprint replaces the blockout's in the collision list
   const obb = obbOf(model, 0.3);
   colliders[colliderIndex] = obb;
+  collidersChanged();
   const b = obb.box; // in the building's own frame
   // Move the pad out to clear the model's footprint
   const pad = g.userData.pad;
@@ -913,6 +921,7 @@ export function buildSignpost(parent, x, z, arms) {
   });
   parent.add(g);
   colliders.push(aabb(x - 0.35, x + 0.35, z - 0.35, z + 0.35));
+  collidersChanged();
 }
 
 // Wayfinding: a sign at HQ for every spoke, a welcome arch and a junction sign where each spoke
@@ -922,7 +931,7 @@ const unit = (x, z) => { const l = Math.hypot(x, z) || 1; return [x / l, z / l];
 // than the blockout, so callers ask for a margin.
 export function clearance(x, z) {
   let best = Infinity;
-  for (const k of colliders) {
+  for (const k of colliders) { // every building: clearance is a one-off at build time, not a per-frame lookup
     if (k.top === undefined) continue;
     const dx = x - k.cx, dz = z - k.cz;
     const lx = dx * k.c - dz * k.s, lz = dx * k.s + dz * k.c;

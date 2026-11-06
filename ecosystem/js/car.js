@@ -2,7 +2,7 @@
 // falls away faster than gravity (the jump), and squashes a little on landing.
 
 import * as THREE from "../vendor/three.module.min.js";
-import { M, paint, box, mesh, colliders } from "./build.js";
+import { M, paint, box, mesh, collidersNear } from "./build.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive } from "./freeze.js";
 import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD } from "./terrain.js";
@@ -93,7 +93,7 @@ export function brakeLights(car, on, glow, boosting = false) {
 }
 
 function pushOut(px, pz, r) {
-  for (const k of colliders) {
+  for (const k of collidersNear(px, pz, r)) {
     if (px < k.minX - r || px > k.maxX + r || pz < k.minZ - r || pz > k.maxZ + r) continue;
     // Into the box's own frame
     const dx = px - k.cx, dz = pz - k.cz;

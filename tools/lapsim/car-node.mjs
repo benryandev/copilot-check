@@ -8,10 +8,15 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 
 const JS_DIR = fileURLToPath(new URL("../../ecosystem/js/", import.meta.url));
 
-export function stubbedCarSource(src = readFileSync(join(JS_DIR, "car.js"), "utf8")) {
+// grid: back collidersNear with the real collider grid (collider-grid.js) instead of the lapsim's plain list walk.
+export function stubbedCarSource(src = readFileSync(join(JS_DIR, "car.js"), "utf8"), { grid = false } = {}) {
+  const gridUrl = pathToFileURL(join(JS_DIR, "collider-grid.js")).href;
+  const buildStub = grid
+    ? `import { createColliderGrid } from "${gridUrl}"; export const colliders = []; const g = createColliderGrid(colliders); export const collidersNear = (x, z, r) => g.near(x, z, r); export const collidersChanged = () => g.changed();`
+    : "export const colliders = []; export const collidersNear = () => colliders;";
   const stubs = [
     [/^import \* as THREE from .*$/m, "const THREE = {};"],
-    [/^import \{[^}]*\} from "\.\/build\.js";$/m, "export const colliders = [];"],
+    [/^import \{[^}]*\} from "\.\/build\.js";$/m, buildStub],
     [/^import \{ GLTFLoader \} from .*$/m, ""],
     [/^import \{ markLive \} from .*$/m, "const markLive = (o) => o;"],
     [/^import \{ glowIntensity \} from .*$/m, "const glowIntensity = () => 1;"],
@@ -25,10 +30,10 @@ export function stubbedCarSource(src = readFileSync(join(JS_DIR, "car.js"), "utf
 }
 
 /** A fresh copy of the car module, so each simulator owns its own collider list. */
-export async function loadStepCar() {
+export async function loadStepCar(opts) {
   const dir = mkdtempSync(join(tmpdir(), "lapsim-car-"));
   const file = join(dir, "car-stubbed.mjs");
-  writeFileSync(file, stubbedCarSource());
+  writeFileSync(file, stubbedCarSource(undefined, opts));
   const m = await import(pathToFileURL(file).href);
-  return { stepCar: m.stepCar, colliders: m.colliders, CAR_R: m.CAR_R };
+  return { stepCar: m.stepCar, pushOut: m.pushOut, collidersChanged: m.collidersChanged, colliders: m.colliders, CAR_R: m.CAR_R };
 }
