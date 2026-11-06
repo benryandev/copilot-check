@@ -193,11 +193,23 @@ function drawHud() {
 }
 
 // ── Finish sheet ───────────────────────────────────────────────────────
+// The device's saved best, opened from the Map's Lap record row: the finish sheet with that lap in it, so posting it is
+// the same form, the same retries and the same messages as after a lap
+export function openBest() {
+  const b = offerBest(curBest(), Infinity);
+  if (!b) return;
+  finished = { ms: b.ms, splits: b.splits, trace: b.trace, prevBest: null, posted: false, saved: true };
+  openFinish();
+}
+
 function openFinish() {
   const f = finished;
+  if (f.saved) $("race-title").textContent = "Your best lap";
+  else $("race-title").textContent = "Lap complete";
   $("race-result").textContent = formatTime(f.ms);
   let text =
-    !f.prevBest ? "Your first full lap. It's your best so far."
+    f.saved ? "Saved on this device and not on the board yet. Add your name and post it."
+    : !f.prevBest ? "Your first full lap. It's your best so far."
     : f.ms < f.prevBest.ms ? `New best, ${gap(f.ms - f.prevBest.ms).slice(1)} faster than your last best (${formatTime(f.prevBest.ms)}).`
     : f.ms === f.prevBest.ms ? "Exactly your best lap."
     : `${gap(f.ms - f.prevBest.ms).slice(1)} slower than your best (${formatTime(f.prevBest.ms)}).`;

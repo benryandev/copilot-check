@@ -35,8 +35,8 @@ import { celebrationNote } from "./race-live-math.js";
 import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
-import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, topList, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref } from "./race.js";
-import { venueRecord } from "./map-math.js";
+import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, topList, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest } from "./race.js";
+import { venueRecord, unpostedBest } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects } from "./peers.js";
@@ -1114,7 +1114,18 @@ export async function runWorld(entry) {
     fillVenueRecord(card);
     li.append(card);
     ul.append(li);
-    return [h, ul];
+    // A best that never made the board (refused, offline, a missed tap) can be posted from here, no lap needed
+    const offer = unpostedBest(deviceBest(), formatTime);
+    if (!offer) return [h, ul];
+    const row = Object.assign(document.createElement("div"), { className: "map-group-row map-best" });
+    const post = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Post my best" });
+    post.setAttribute("aria-label", `Post your best lap, ${formatTime(offer.best.ms)}, to the leaderboard`);
+    post.addEventListener("click", () => {
+      $("map").close();
+      openBest();
+    });
+    row.append(Object.assign(document.createElement("p"), { className: "muted", textContent: offer.text }), post);
+    return [h, ul, row];
   }
   function fillVenueRecord(card) {
     const r = venueRecord(raceBoard(), deviceBest(), formatTime);

@@ -8,3 +8,9 @@ export function venueRecord(board, best, fmt) {
   if (best) return { source: "device", title: "Your best lap", text: `${fmt(best.ms)} on this device` };
   return { source: null, title: "Lap record", text: board?.status === "offline" ? "The board is offline. Race a lap to set your best." : "No laps yet. Race one to set the first." };
 }
+
+/** The device's best when it never made the board and can be posted (it has its splits), with the line the Map shows
+ * under the Lap record (6 Nov 2026: a refused lap could only be posted from a finish card). Else null. */
+export function unpostedBest(best, fmt) {
+  return best && Array.isArray(best.splits) && !best.posted ? { best, text: "Not on the board yet." } : null; // the card above already shows the time
+}
