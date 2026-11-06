@@ -23,14 +23,14 @@ test('the venue page shares the hub\'s HUD and sheets', () => {
 });
 
 // Lagoon v2 Task 5: on 375 wide the Music row sat under the sticky Keep driving bar until the sheet was scrolled. The venue's
-// four settings sit in .map-rows, a two-column grid at 480 and under (Graphics across both); the hub's sheet is as it was.
-test('the venue Map wraps its four settings in .map-rows under .sheet--venue; the hub has neither', () => {
+// five settings (Ghost joined on 6 Nov) sit in .map-rows, a two-column grid at 480 and under (Graphics across both); the hub's sheet is as it was.
+test('the venue Map wraps its five settings in .map-rows under .sheet--venue; the hub has neither', () => {
   const map = /<dialog id="map"[\s\S]*?<\/dialog>/.exec(venue)[0];
   assert.match(map, /^<dialog id="map" class="sheet sheet--venue"/);
   const rows = /<div class="map-rows">([\s\S]*?)<\/div>\s*<div class="sheet-actions">/.exec(map);
   assert.ok(rows, 'a .map-rows holds the settings and ends before the action bar');
-  assert.equal((rows[1].match(/<fieldset class="quality/g) || []).length, 4);
-  assert.deepEqual([...rows[1].matchAll(/<legend>([^<]*)<\/legend>/g)].map((m) => m[1]), ['Theme', 'Graphics', 'Sound', 'Music']);
+  assert.equal((rows[1].match(/<fieldset class="quality/g) || []).length, 5);
+  assert.deepEqual([...rows[1].matchAll(/<legend>([^<]*)<\/legend>/g)].map((m) => m[1]), ['Theme', 'Graphics', 'Sound', 'Music', 'Ghost']);
   assert.doesNotMatch(hub, /sheet--venue|map-rows/);
   const css = readFileSync('ecosystem/ecosystem.css', 'utf8');
   assert.match(css, /@media \(max-width: 480px\) \{[^}]*\.sheet--venue \.map-rows \{ display: grid; grid-template-columns: 1fr 1fr;/);

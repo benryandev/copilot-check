@@ -1,4 +1,4 @@
-// RealFi Raceway, the build: start/finish gantry, checkpoint gates (seen, not solid), tyre walls
+// RealFi Raceway, the build: start/finish gantry, checkpoint flags (seen, not solid), tyre walls
 // on the outside of the tight corners, the top 10 board, and RealFi crates, cones and bales to
 // knock about. The timing lives in race.js; the track itself is a road in content.js.
 
@@ -6,6 +6,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { raceGates, trackAt, trackDef, terrainHeight, TRACK_HALF, GATE_HALF, districts } from "./terrain.js";
 import { boardHeader, brandFor, racewayProps } from "./sponsor-math.js";
 import { wallSpots, wallBoxes } from "./walls-math.js";
+import { checkpointFlags, FLAG_W, FLAG_H } from "./flags-math.js";
 import { MARKER, markerPos, drapedRing, drapedDisc } from "./focus-math.js";
 import {
   M, accent, box, cyl, mesh, canvasTexture, colliders, redraws, groupFor, addCollider, addProp, orientedBox, tintedBasic, makeLabel,
@@ -95,33 +96,49 @@ function buildGantry(parent, gate) {
   lineAcross(parent, gate, 1.6, new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -4 }));
 }
 
-// Checkpoint gates: two slim poles and a banner, nothing solid
+// Checkpoint gates: a flag at each edge of the road and a thin line across it, nothing overhead (flags-math.js), so the
+// road ahead stays in view; nothing solid
 function buildGate(parent, gate, lineMat) {
   const g = new THREE.Group();
   g.position.set(gate.x, terrainHeight(gate.x, gate.z), gate.z);
   g.rotation.y = yawOf(gate);
-  const half = (gate.w ?? GATE_HALF) + 0.3; // each gate at its own half-width
-  const A = accent(D().colour);
-  for (const x of [-half, half]) {
-    const pole = cyl(0.14, 6.6, M.trim, x, 0, 0, 8);
-    pole.castShadow = false;
-    g.add(pole);
-  }
-  g.add(box(half * 2, 0.22, 0.22, A, 0, 6.4, 0));
   const n = raceGates.length - 1;
-  const b = banner(7.2, 1.2, 1024, (ctx, w, h) => {
-    ctx.fillStyle = B().band;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = B().accent;
-    ctx.fillRect(0, h - 10, w, 10);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "500 64px 'Geist Mono', monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`CHECKPOINT ${gate.i} OF ${n}`, w / 2, h / 2 - 2);
-  });
-  b.position.y = 5.6;
-  g.add(b);
+  for (const f of checkpointFlags(gate.w ?? GATE_HALF)) {
+    const flag = new THREE.Group();
+    flag.position.set(f.x, 0, 0);
+    flag.rotation.y = f.yaw;
+    const pole = cyl(0.08, FLAG_H + 0.75, M.trim, -f.side * (FLAG_W / 2 + 0.06), 0, 0, 8); // on the flag's road-side edge
+    pole.castShadow = false;
+    const b = banner(FLAG_W, FLAG_H, 320, (ctx, w, h) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); // drawn more than once (the logo's load redraws every banner)
+      ctx.fillStyle = B().band;
+      ctx.fillRect(0, 0, w, h);
+      // A chequered column down the edge away from the road, as the driver sees it (the canvas's right is on their right)
+      const sq = w * 0.16, out = f.side > 0, cx = out ? w - 2 * sq : 0;
+      for (let j = 0; j * sq < h; j++) for (let i = 0; i < 2; i++) {
+        ctx.fillStyle = (i + j) % 2 ? "#111111" : "#f5f5f5";
+        ctx.fillRect(cx + i * sq, j * sq, sq, sq);
+      }
+      ctx.fillStyle = B().accent;
+      ctx.fillRect(out ? cx - 10 : 2 * sq, 0, 10, h);
+      const tw = w - 2 * sq - 10, tx = out ? 0 : 2 * sq + 10; // the text column
+      ctx.translate(tx, 0);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "700 92px 'Geist Mono', monospace";
+      ctx.fillText(`${gate.i}/${n}`, tw / 2, 80, tw - 24);
+      ctx.save();
+      ctx.translate(tw / 2, (h + 150) / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.font = "700 112px 'Geist Mono', monospace";
+      ctx.fillText("CHECKPOINT", 0, 4, h - 210);
+      ctx.restore();
+    });
+    b.position.y = f.y;
+    flag.add(pole, b);
+    g.add(flag);
+  }
   parent.add(g);
   lineAcross(parent, gate, 0.6, lineMat);
 }

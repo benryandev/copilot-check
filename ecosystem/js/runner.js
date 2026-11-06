@@ -35,7 +35,7 @@ import { celebrationNote } from "./race-live-math.js";
 import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
-import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, topList, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest } from "./race.js";
+import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, topList, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref } from "./race.js";
 import { venueRecord } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
@@ -1231,6 +1231,10 @@ export async function runWorld(entry) {
   soundChip.addEventListener("click", () => sound.setOn(!sound.state().on));
   document.querySelectorAll("[data-sound]").forEach((b) => b.addEventListener("click", () => { sound.unlock(); sound.setOn(b.dataset.sound === "on"); }));
   document.querySelectorAll("[data-music]").forEach((b) => b.addEventListener("click", () => { sound.unlock(); sound.setMusic(b.dataset.music === "on"); }));
+  // The Ghost row: shows or hides the #1 lap's ghost car, saved in this browser
+  const drawGhostPref = () => document.querySelectorAll("[data-ghost]").forEach((b) => setAttr(b, "aria-pressed", String((b.dataset.ghost === "on") === ghostShown())));
+  document.querySelectorAll("[data-ghost]").forEach((b) => b.addEventListener("click", () => { setGhostPref(b.dataset.ghost === "on"); drawGhostPref(); }));
+  drawGhostPref();
   document.querySelectorAll("[data-quality]").forEach((b) =>
     b.addEventListener("click", () => {
       qualityPref = b.dataset.quality;

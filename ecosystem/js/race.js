@@ -3,6 +3,7 @@
 // the board driven beside you. The game works the same when the worker can't be reached; the board
 // just says so and there's no ghost.
 
+import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, groundHeight } from "./terrain.js";
@@ -159,6 +160,14 @@ function finish(t) {
 
 // ── Live races (race-live.js) borrow the HUD's second line and hide the ghost while a race is on ──
 let liveLine = null, ghostHidden = false;
+// The Ghost setting in Map view (runner.js wires the chips): saved in this browser, on unless turned off
+let ghostPref = (() => { try { return ghostOn(localStorage.getItem(GHOST_KEY)); } catch { return true; } })();
+export const ghostShown = () => ghostPref;
+export function setGhostPref(on) {
+  ghostPref = !!on;
+  try { localStorage.setItem(GHOST_KEY, ghostPref ? "on" : "off"); } catch { /* private mode: this visit only */ }
+  if (!ghostPref && ghost) ghost.group.visible = false;
+}
 export function setLiveLine(text) { liveLine = text || null; lastSub = ""; }
 export function setGhostHidden(on) { ghostHidden = !!on; if (ghostHidden && ghost) ghost.group.visible = false; }
 
@@ -445,8 +454,8 @@ function buildGhost() {
     body.scale.set(1, 1, 1);
     body.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = false; o.renderOrder = 3; } });
     group.add(body);
-    // The name tag: who you're racing and their time
-    const tag = nameTag(() => (ghostData ? `${ghostData.name}  ${formatTime(ghostData.ms)}` : ""), { colour: GHOST_COLOUR });
+    // The name tag: who you're racing (their time is on the board)
+    const tag = nameTag(() => ghostLabel(ghostData), { colour: GHOST_COLOUR });
     group.add(tag.sprite);
     group.visible = false;
     hooks.scene?.add(group);
@@ -459,7 +468,7 @@ let ghostFly = null;
 function ghostTick(dt = 0) {
   if (!ghost || !ghostData) return;
   const e = previewMs ?? (lap.running ? (clock - lap.start) * 1000 : null);
-  const on = !ghostHidden && e != null && e <= ghostData.ms + 2000;
+  const on = ghostVisible({ pref: ghostPref, liveHidden: ghostHidden, elapsed: e, ms: ghostData.ms });
   if (!on) ghostFly = null;
   ghost.group.visible = on;
   if (!on) return;
