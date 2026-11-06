@@ -110,7 +110,7 @@ RING_KEYS.forEach((key, i) => {
 // The raceway: a closed loop from tracks/realfi.js. It starts on the start line (a long straight nearest Partners),
 // round a hairpin, back along an S-bend and a sweeping curve, and round a second hairpin.
 // Wider than the other roads. A short link road runs from Partners' far edge to just before the start line.
-ROADS.push({ kind: "track", from: "raceway", to: "raceway", closed: true, half: TRACK.half, points: TRACK.worldPoints });
+ROADS.push({ kind: "track", track: TRACK.id, from: "raceway", to: "raceway", closed: true, half: TRACK.half, points: TRACK.worldPoints });
 ROADS.push({
   kind: "link", from: "partners", to: "raceway",
   points: [[0, -61], [-25, -60], [-55, -55], [-76, -48], [-86, -36]].map(([x, y]) => raceLocal(x, y)),
@@ -169,8 +169,8 @@ if (fillYard) Object.assign(fillYard, { pos: [-30, -84], face: [-30, -100] });
 // qa/track-realfi-unit.mjs pins them to the published values. Change the track and give it a new id.
 // Measured 30 Oct 2026 (642.2 m a lap; 21.4 s is the fastest lap the worker accepts).
 export const RACE_TRACK = { id: TRACK.id, checkpoints: TRACK.checkpoints, length: TRACK.len };
-// Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. The n-th
-// road of kind "track" in ROADS is the n-th track's. RealFi only until the Lagoon joins (tracks-in-world Task 4).
+// Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. Each has one
+// road of kind "track" in ROADS naming it (`track: id`). RealFi only until the Lagoon joins (tracks-in-world Task 4).
 export const TRACKS = [{ key: "raceway", track: TRACK }];
 
 // Directions out of each district (to HQ and along the ring), kept clear of buildings

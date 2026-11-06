@@ -9,6 +9,8 @@ const hash = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const LAGOON = { key: 'lagoon', name: 'The Lagoon', track: 'lagoon-v2', url: '/ecosystem/tracks/lagoon/', off: 'partners', colour: 0x2fa7c9 };
 
 const PRE_VENUE = '122fc1ed0ff683d6'; // the 22 roads before venues existed (c0d26d9)
+// The track road has named its track (`track: id`, tracks-in-world Task 3) since; the hash is of the roads without that key
+const unnamed = (list) => list.map((r) => { if (r.kind !== 'track') return r; const { track, ...q } = r; return q; });
 
 test('VENUES holds the Lagoon by default, with a listing line of its own', () => {
   assert.deepEqual(VENUES.map((v) => v.key), ['lagoon']);
@@ -20,7 +22,7 @@ test('VENUES holds the Lagoon by default, with a listing line of its own', () =>
 
 test('with the Lagoon on, ROADS is the pre-venue list plus exactly the venue road', () => {
   assert.equal(ROADS.length, 23);
-  assert.equal(hash(ROADS.slice(0, 22)), PRE_VENUE, 'the first 22 are byte for byte the roads before venues');
+  assert.equal(hash(unnamed(ROADS.slice(0, 22))), PRE_VENUE, 'the first 22 are byte for byte the roads before venues');
   assert.deepEqual(ROADS.filter((r) => r.kind === 'venue').map((r) => r.to), ['lagoon']);
   assert.equal(ROADS[22].kind, 'venue'); assert.equal(ROADS[22].venue, VENUES[0]);
 });
@@ -28,7 +30,7 @@ test('with the Lagoon on, ROADS is the pre-venue list plus exactly the venue roa
 test('an empty venue list adds no road, so the pre-venue list is what the hub had with none', () => {
   const link = ROADS.find((r) => r.kind === 'link' && r.from === 'partners').points[0];
   assert.deepEqual(venueRoads([], DISTRICTS, link), []);
-  assert.equal(hash([...ROADS.slice(0, 22), ...venueRoads([], DISTRICTS, link)]), PRE_VENUE);
+  assert.equal(hash(unnamed([...ROADS.slice(0, 22), ...venueRoads([], DISTRICTS, link)])), PRE_VENUE);
 });
 
 test('a venue road joins the ring at its district\'s exit and ends 40 m from where it starts', () => {

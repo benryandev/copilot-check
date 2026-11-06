@@ -61,7 +61,7 @@ const B = resolveTrack(tinyDef('tiny-b', { origin: [200, 250], angle: 0.6 }, {
   gates: [{ s: 60 }], lifts: [{ from: 120, to: 200, height: 2 }], surface: [{ from: 10, to: 70, kind: 'tarmac' }],
   ramps: [{ s: 150, side: 1, length: 8, height: 1.5, width: 3 }],
 }));
-const road = (t) => ({ kind: 'track', from: t.id, to: t.id, closed: true, half: t.half, points: t.worldPoints });
+const road = (t) => ({ kind: 'track', track: t.id, from: t.id, to: t.id, closed: true, half: t.half, points: t.worldPoints });
 const world = (list) => ({ world: { cx: 0, cz: 0, radius: 700 }, roads: list.map(road), jumps: [], waters: [], districts: {}, stops: [], tracks: list });
 const centre = (t) => [t.pts.reduce((a, p) => a + p[0], 0) / t.pts.length, t.pts.reduce((a, p) => a + p[1], 0) / t.pts.length];
 /** Points on a 3 m grid over a track's bounding box and 40 m round it. */
@@ -139,4 +139,26 @@ test('a world with no track: nothing is a raceway and setActiveTrack refuses', (
     assert.equal(T.racewayOf(0, 0), null); assert.equal(T.inRaceway(0, 0), false); assert.equal(T.racewayWeight(0, 0), 0);
     assert.equal(T.trackDistance(0, 0), Infinity); assert.equal(T.setActiveTrack('tiny-a'), false);
   } finally { T.configureTerrain(hub); }
+});
+
+test('each track binds to the road that names it, whatever the order; a missing or doubled road throws', () => {
+  const nearA = around(A), nearB = around(B);
+  try {
+    T.configureTerrain(world([A])); const aloneA = sample(nearA);
+    T.configureTerrain(world([B])); const aloneB = sample(nearB);
+    T.configureTerrain({ ...world([A, B]), roads: [road(B), road(A)] }); // roads listed the other way round
+    assert.deepEqual(sample(nearA), aloneA, 'near A');
+    assert.deepEqual(sample(nearB), aloneB, 'near B');
+    assert.equal(T.jumps[0].road, 0, "B's ramp on B's road, the first listed");
+    assert.throws(() => T.configureTerrain({ ...world([A, B]), roads: [road(A)] }), /tiny-b has no road/);
+    assert.throws(() => T.configureTerrain({ ...world([A]), roads: [road(A), road(A)] }), /two roads/);
+    assert.throws(() => T.configureTerrain({ ...world([A]), roads: [road(A), road(B)] }), /no track tiny-b/);
+  } finally { T.configureTerrain(hub); }
+});
+test('the hub and the venue entry name their track roads', async () => {
+  const { ROADS: hubRoads } = await import('../ecosystem/js/content.js');
+  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id]);
+  const { venueEntry } = await import('../ecosystem/js/entries.js');
+  const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default, e = venueEntry(lagoon, { slug: 'lagoon' });
+  assert.deepEqual(e.terrain.roads.filter((r) => r.kind === 'track').map((r) => r.track), [e.track.id]);
 });

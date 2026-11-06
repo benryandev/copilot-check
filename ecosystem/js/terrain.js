@@ -810,7 +810,7 @@ export function buildPlazas(palette) {
 // cfg = { world: { cx, cz, radius }, roads, jumps, waters: [river-shaped bodies], tracks: resolved Track[], districts, stops,
 // bowl?: { from, to, height } }. `track: Track | null` still works, as `tracks: [track]` (lapsim, the venue entry, older tests),
 // and wins over `tracks` when both are given.
-// The n-th road of kind "track" is the n-th track's. Each track's water list adds an inlet per entry and a lake per entry of
+// A road of kind "track" names its track (`track: id`, bindRoads). Each track's water list adds an inlet per entry and a lake per entry of
 // kind "lake". The first track is active after configuration (setActiveTrack).
 // Rebuilds every per-world value in place: objects and arrays keep their identity (importers hold them), scalars read
 // by name are reassigned, and the caches are rebuilt or cleared so the old world never answers.
@@ -819,6 +819,22 @@ export const terrainConfig = () => config;
 // The configured world's districts and stops, read at call time (a venue has none; the hub has content.js's)
 export const districts = () => config.districts ?? {};
 export const stops = () => config.stops ?? [];
+// Each track's road index. A road of kind "track" names its track (`track: id`); every track then needs exactly one road and
+// every named road a track, or this throws, so no track can take another's road. Only when no track road names one (older
+// configs), or for the older single `cfg.track` (which replaces the world's own track, as `{ ...hubConfig, track }` does),
+// does the n-th track road go to the n-th track, and a track past the last road has none (-1).
+function bindRoads(list, byOrder) {
+  const trackRoads = roads.flatMap((r, i) => (r.kind === "track" ? [i] : []));
+  if (byOrder || !trackRoads.some((i) => roads[i].track != null)) return list.map((t, k) => trackRoads[k] ?? -1);
+  const ids = new Set(list.map((t) => t.id));
+  for (const i of trackRoads) if (!ids.has(roads[i].track)) throw new Error(`configureTerrain: road ${i} is a track road for no track ${roads[i].track}`);
+  return list.map((t) => {
+    const own = trackRoads.filter((i) => roads[i].track === t.id);
+    if (own.length > 1) throw new Error(`configureTerrain: two roads (${own.join(", ")}) claim track ${t.id}`);
+    if (!own.length) throw new Error(`configureTerrain: track ${t.id} has no road`);
+    return own[0];
+  });
+}
 export function configureTerrain(cfg) {
   config = cfg;
   Object.assign(WORLD, cfg.world);
@@ -828,10 +844,10 @@ export function configureTerrain(cfg) {
 
   // `track` wins when given, so `{ ...hubConfig, track }` (older tests) is that one track; `track: null` is none
   const list = cfg.track !== undefined ? (cfg.track ? [cfg.track] : []) : cfg.tracks ?? [];
-  const trackRoads = roads.flatMap((r, i) => (r.kind === "track" ? [i] : []));
+  const road = bindRoads(list, cfg.track !== undefined);
   recs = list.map((t, k) => {
-    const road = trackRoads[k] ?? -1;
-    return { track: t, road, roadS0: road >= 0 ? t.sOf(roads[road].pts[0]) : 0, poly: t.pts, crest: t.lifts?.[0] ?? { height: 0 }, tarmac: !!t.surface?.some((r) => r.kind === "tarmac"), inlets: [0, 0] };
+    const ri = road[k];
+    return { track: t, road: ri, roadS0: ri >= 0 ? t.sOf(roads[ri].pts[0]) : 0, poly: t.pts, crest: t.lifts?.[0] ?? { height: 0 }, tarmac: !!t.surface?.some((r) => r.kind === "tarmac"), inlets: [0, 0] };
   });
   roadTrack = [];
   for (const rec of recs) if (rec.road >= 0) roadTrack[rec.road] = rec;
