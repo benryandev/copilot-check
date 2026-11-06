@@ -3,7 +3,7 @@
 // track module resolved at the venue origin in a world sized to it, with only the raceway and the portal home built.
 
 import { SPAWN, MULTIPLAYER, HUB_COLOUR } from "./content.js";
-import { frameToWorld, resolveTrack, venueFrame } from "./track-math.js";
+import { resolveTrack, venueFrame } from "./track-math.js";
 import { venueArchRoad } from "./portal-math.js";
 
 const BUILDERS = ["districts", "stops", "boards", "monuments", "yard", "ridge", "windsocks", "blimp", "furniture", "signs", "props", "bridges", "raceway", "portal", "stands"];
