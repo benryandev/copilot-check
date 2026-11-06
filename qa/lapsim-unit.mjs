@@ -59,19 +59,65 @@ test('the throttle channel: full by default (the floor line has none), a lift co
   const into = sim.runLap((s) => (Math.abs(s - w.s) < 12 ? w.side * (sim.track.half + 4) : 0), { look: 9 });
   assert.ok(into.wallHits > 0, `hits counted (${into.wallHits}, wall at s ${w.s})`);
 });
-test('trackForCli configures a venue from its track module, and realfi stays the hub', async () => {
+test('trackForCli configures the hub and makes the named track the active one; realfi and lagoon are both hub tracks', async () => {
   const { trackForCli } = await import('../tools/lapsim/sim.mjs');
   const T = await import('../ecosystem/js/terrain.js');
+  const { TRACKS } = await import('../ecosystem/js/content.js');
   const hub = T.terrainConfig();
   try {
-    assert.equal((await trackForCli('realfi')).id, 'realfi-v1');
     const t = await trackForCli('lagoon');
-    assert.equal(t.id, 'lagoon-v2'); assert.equal(T.trackDef(), t, 'the terrain is configured for the venue');
+    assert.equal(t, TRACKS.find((x) => x.key === 'lagoon').track, 'the placed Lagoon, not a venue');
+    assert.equal(T.trackDef(), t); assert.equal(T.terrainConfig(), hub, 'the hub setup, no venue entry');
+    assert.deepEqual(T.tracks().map((x) => x.id), ['realfi-v1', 'lagoon-v2']);
+    const r = await trackForCli('realfi');
+    assert.equal(r.id, 'realfi-v1'); assert.equal(T.trackDef(), r);
+    T.configureTerrain({ ...hub, track: null }); // any other world: trackForCli puts the hub back
+    assert.equal((await trackForCli('lagoon')).id, 'lagoon-v2'); assert.equal(T.terrainConfig(), hub);
     await assert.rejects(trackForCli('nowhere'), /unknown track "nowhere"/);
   } finally { T.configureTerrain(hub); }
 });
 
-// The Lagoon (plan 5 task 3): its floor line, Turn 1's lift, the water jump. Each test configures the venue and restores the hub.
+// The reference laps (tracks-in-world Task 3 fixtures) replay on the hub setup to the ms recorded on the setup they were
+// made on, within 5 ms: the Lagoon's optimiser line and its board leader's ghost (recorded on the venue page's setup), and
+// RealFi's line. Like with like: each at the look, step and physics it was recorded at. The ghost's trace is in the venue
+// frame (the trace frame), so it is moved onto the placed track before the simulator reads it (ruling R2).
+const fixture = (name) => JSON.parse(readFileSync(`qa/fixtures/${name}.json`, 'utf8'));
+const physicsOf = (f) => { const { resolved, ...p } = f.physics ?? {}; return p; };
+async function hubSim(id, physics = {}) {
+  const { trackForCli } = await import('../tools/lapsim/sim.mjs');
+  const T = await import('../ecosystem/js/terrain.js');
+  const hub = T.terrainConfig(), track = await trackForCli(id);
+  return { sim: await makeSim({ track, physics }), restore: () => T.configureTerrain(hub) };
+}
+for (const [id, name] of [['lagoon', 'lagoon-line'], ['realfi', 'realfi-line']]) {
+  test(`the ${id} reference line replays on the hub to its recorded ms ± 5`, async () => {
+    const f = fixture(name), { sim, restore } = await hubSim(id, physicsOf(f));
+    try {
+      const r = sim.runLap(sim.pathFrom(f.ctrl, f.DS), { look: f.look, dt: 1 / 60, thrFn: f.thr ? sim.throttleFrom(f.thr, f.DS) : undefined });
+      assert.ok(r.valid, r.reason); assert.ok(Math.abs(r.ms - f.lapMs) <= 5, `${r.ms} vs ${f.lapMs}`); assert.equal(r.wallHits, 0);
+    } finally { restore(); }
+  });
+}
+test('the Lagoon board leader\'s ghost replays on the hub as it did on the venue page, at every recorded look', async () => {
+  const { traceToWorld } = await import('../ecosystem/js/track-math.js');
+  const f = fixture('lagoon-ghosts'), { sim, restore } = await hubSim('lagoon');
+  try {
+    for (const g of f.ghosts) {
+      const path = sim.ghostPath(g.trace.map((p) => traceToWorld(sim.track, p)));
+      for (const want of g.replays) {
+        const r = sim.runLap(path, { look: want.look, dt: 1 / 60 });
+        const at = `${g.name} look ${want.look}`;
+        assert.equal(r.valid, want.valid, `${at}: valid (${r.reason})`);
+        if (want.valid) assert.ok(Math.abs(r.ms - want.ms) <= 5, `${at}: ${r.ms} vs ${want.ms}`); else assert.equal(r.reason, want.reason, at);
+        assert.equal(r.wallHits, want.wallHits, `${at}: wall hits`);
+      }
+      const lead = g.replays.find((q) => q.look === g.replayLook);
+      assert.equal(lead.ms, g.replayMs);
+    }
+  } finally { restore(); }
+});
+
+// The Lagoon (plan 5 task 3): its floor line, Turn 1's lift, the water jump. Each test makes the hub's Lagoon active and restores the hub.
 const lagoonLine = JSON.parse(readFileSync('qa/fixtures/lapsim/line-lagoon-29694.json', 'utf8'));
 async function lagoonSim() {
   const { trackForCli } = await import('../tools/lapsim/sim.mjs');
@@ -162,10 +208,12 @@ test('the back arc (lagoon-v2): the line steers through the kink clean, and the 
     // above the same spot with the crest taken away (the flat grass). A line round the crest's shoulder fails this.
     const [lift] = t.lifts, peak = (lift.from + lift.to) / 2;
     const row = P.filter((p) => p[1] >= lift.from && p[1] < lift.to).reduce((b, p) => (Math.abs(p[1] - peak) < Math.abs(b[1] - peak) ? p : b));
+    // The flat is the venue page's ground with the crest taken away, at the same point in the venue frame
     const { venueEntry } = await import('../ecosystem/js/entries.js');
-    const up = T.groundHeight(row[7], row[8]);
+    const { worldToTrace } = await import('../ecosystem/js/track-math.js');
+    const up = T.groundHeight(row[7], row[8]), [, vx, vz] = worldToTrace(t, [0, row[7], row[8], 0]);
     T.configureTerrain(venueEntry({ ...lagoonDef, lifts: [] }, { slug: 'lagoon' }).terrain);
-    const flat = T.groundHeight(row[7], row[8]);
+    const flat = T.groundHeight(vx, vz);
     assert.ok(up - flat >= 1.5, `the brow holds the line ${(up - flat).toFixed(2)} m above the flat at s ${row[1]} (offset ${row[2]} m)`);
   } finally { restore(); }
 });

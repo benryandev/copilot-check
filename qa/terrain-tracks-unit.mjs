@@ -1,51 +1,150 @@
-// qa/terrain-tracks-unit.mjs: the terrain holds a list of tracks with one active for racing (tracks-in-world Task 3).
-// The hub fingerprint (qa/fixtures/hub-heights.json) was written from the one-track terrain before the change: the hub
-// configured with `tracks: [TRACK]` must give every value back exactly.
+// qa/terrain-tracks-unit.mjs: the terrain holds a list of tracks with one active for racing (tracks-in-world Task 3), and the
+// hub holds the Lagoon in its ground (Task 4). The hub fingerprint (qa/fixtures/hub-heights.json) was written from the
+// one-track terrain before Task 3: away from the new ground (the Lagoon, its road and the edge) every value comes back.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from '../ecosystem/js/terrain.js';
 import { resolveTrack } from '../ecosystem/js/track-math.js';
-import { ROADS, JUMPS, WATERS, TRACK, DISTRICTS, STOPS } from '../ecosystem/js/content.js';
+import { ROADS, JUMPS, WATERS, TRACK, TRACKS, DISTRICTS, STOPS, VENUES, venueRoads } from '../ecosystem/js/content.js';
+import { venueEntry } from '../ecosystem/js/entries.js';
+import lagoonDef from '../ecosystem/tracks/lagoon.js';
 
 const hub = T.terrainConfig();
 const FP = JSON.parse(readFileSync('qa/fixtures/hub-heights.json', 'utf8'));
 const r4 = (v) => Math.round(v * 1e4) / 1e4, r6 = (v) => Math.round(v * 1e6) / 1e6 + 0; // + 0: JSON has no -0
 const round = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && (v === null || typeof v !== 'object')).map(([k, v]) => [k, typeof v === 'number' ? r6(v) : v]));
 
-/** Every fingerprint value against the configured world: the first mismatch of each kind, or none. */
-function fingerprintDiffs() {
+// The hub's ground that Task 4 changes on purpose: within 60 m of the new road or of the Lagoon's zone (its centre's
+// hill frame, extent + 50 m, and its water), past 360 m from HQ (the edge rise moved out with the world), and within 30 m
+// of the arch road off Partners the hub no longer builds (ruling, Task 4: removing it is part of the task, so its verge
+// is changed ground too).
+const LAGOON = TRACKS.find((t) => t.key === 'lagoon')?.track;
+const ARCH = venueRoads(VENUES, DISTRICTS, ROADS.find((r) => r.kind === 'link' && r.from === 'partners').points[0])[0];
+const segDist = (pts, x, z) => {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2));
+    best = Math.min(best, Math.hypot(x - ax - vx * u, z - az - vz * u));
+  }
+  return best;
+};
+function changedGround() {
+  const [ax, az] = LAGOON.place.at, extent = Math.max(...LAGOON.pts.map(([x, z]) => Math.hypot(x - ax, z - az)));
+  const road = ROADS.find((r) => r.kind === 'track-road' && r.to === 'lagoon').points;
+  const lagoonWater = T.waters.filter((w, i) => i > 0 && w.kind !== 'lake'); // the hub's river is waters[0]; the Lagoon's lake sits inside its zone
+  return (x, z) => Math.hypot(x, z) > 360 || Math.hypot(x - ax, z - az) < extent + 50 + 60 || segDist(road, x, z) < 60 ||
+    lagoonWater.some((w) => segDist(w.pts, x, z) < w.half + 60) || segDist(ARCH.points, x, z) < 30;
+}
+/** Every fingerprint value against the configured world: the first mismatch of each kind, or none. `skip(x, z)` leaves out
+ * points of changed ground; the jumps are compared for the first FP.jumps.length (the hub's own, before any track's ramps). */
+function fingerprintDiffs(skip = () => false) {
   const bad = [];
+  let checked = 0;
   for (let i = 0; i < FP.count; i++) {
     const x = FP.x[i], z = FP.z[i];
+    if (skip(x, z)) continue;
+    checked++;
     if (r4(T.groundHeight(x, z)) !== FP.height[i]) { bad.push(`height at (${x}, ${z}) ${T.groundHeight(x, z)} vs ${FP.height[i]}`); break; }
   }
   for (let i = 0; i < FP.count; i++) {
     const x = FP.x[i], z = FP.z[i];
+    if (skip(x, z)) continue;
     if ((T.onTarmac(x, z) ? 1 : 0) !== FP.onTarmac[i]) { bad.push(`onTarmac at (${x}, ${z})`); break; }
   }
   for (let i = 0; i < FP.count; i++) {
     const x = FP.x[i], z = FP.z[i];
+    if (skip(x, z)) continue;
     if (r4(T.racewayWeight(x, z)) !== FP.racewayWeight[i]) { bad.push(`racewayWeight at (${x}, ${z}) ${T.racewayWeight(x, z)} vs ${FP.racewayWeight[i]}`); break; }
   }
   try { assert.deepEqual(T.raceGates.map(round), FP.raceGates); } catch { bad.push('raceGates'); }
-  try { assert.deepEqual(T.jumps.map(round), FP.jumps); } catch { bad.push('jumps'); }
+  try { assert.deepEqual(T.jumps.slice(0, FP.jumps.length).map(round), FP.jumps); } catch { bad.push('jumps'); }
+  bad.checked = checked;
   return bad;
 }
-const hubWith = (tracks) => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS, jumps: JUMPS, waters: WATERS, districts: DISTRICTS, stops: STOPS, ...tracks });
+// The hub as it was configured before the Lagoon: radius 395, RealFi alone, the Lagoon's two roads left out
+const realfiOnly = (tracks) => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS.filter((r) => r.to !== 'lagoon'), jumps: JUMPS, waters: WATERS, districts: DISTRICTS, stops: STOPS, ...tracks });
+const nearArch = (x, z) => segDist(ARCH.points, x, z) < 30;
 
-test('the hub as loaded matches the fingerprint taken before multi-track terrain', () => {
+test('the hub as loaded matches the fingerprint everywhere but the new ground', () => {
   assert.equal(FP.count, FP.x.length); assert.ok(FP.count > 9000, `${FP.count} points`);
-  assert.deepEqual(fingerprintDiffs(), []);
+  const bad = fingerprintDiffs(changedGround());
+  assert.deepEqual([...bad], []);
+  assert.ok(bad.checked > 6000, `${bad.checked} points still checked`);
 });
-test('the hub with tracks: [TRACK] matches the fingerprint exactly, and so does the older track: TRACK', () => {
+test('without the Lagoon (RealFi alone, radius 395) the hub matches the fingerprint exactly but beside the arch road it lost', () => {
   try {
-    T.configureTerrain(hubWith({ tracks: [TRACK] }));
+    T.configureTerrain(realfiOnly({ tracks: [TRACK] }));
     assert.equal(T.trackDef(), TRACK); assert.deepEqual(T.tracks(), [TRACK]);
-    assert.deepEqual(fingerprintDiffs(), []);
-    T.configureTerrain(hubWith({ track: TRACK }));
+    assert.deepEqual([...fingerprintDiffs(nearArch)], []);
+    T.configureTerrain(realfiOnly({ track: TRACK }));
     assert.deepEqual(T.tracks(), [TRACK]);
-    assert.deepEqual(fingerprintDiffs(), []);
+    assert.deepEqual([...fingerprintDiffs(nearArch)], []);
   } finally { T.configureTerrain(hub); }
+});
+
+// ── The Lagoon in the hub's ground (Task 4) ────────────────────────────
+// Every 2 m of the Lagoon and 15 m either side, the hub's ground is the venue page's: the same height within 1 cm, the same
+// tarmac and water, the same jump. Both worlds are configured in turn; the venue's points are moved by the placement.
+const rot = (t, [x, z]) => [x * Math.cos(t) - z * Math.sin(t), x * Math.sin(t) + z * Math.cos(t)];
+const moved = ([x, z]) => { const [a, b] = rot(LAGOON.place.turn, [x, z]); return [LAGOON.place.at[0] + a, LAGOON.place.at[1] + b]; };
+const venue = venueEntry(lagoonDef, { slug: 'lagoon' });
+function band(t) {
+  const out = [];
+  for (let s = 0; s < t.len; s += 2) { const p = t.at(s); for (let v = -15; v <= 15; v++) out.push({ s, v, p: [p.x + p.rx * v, p.z + p.rz * v] }); }
+  return out;
+}
+test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights within 1 cm, tarmac and water the same', () => {
+  const pts = band(venue.track);
+  let want;
+  try {
+    T.configureTerrain(venue.terrain);
+    want = pts.map(({ p }) => [T.groundHeight(...p), T.onTarmac(...p), T.onWater(...p)]);
+  } finally { T.configureTerrain(hub); }
+  let worst = 0, at = null;
+  pts.forEach(({ s, v, p }, i) => {
+    const q = moved(p), h = T.groundHeight(...q), e = Math.abs(h - want[i][0]);
+    if (e > worst) { worst = e; at = `s ${s} offset ${v}`; }
+    assert.equal(T.onTarmac(...q), want[i][1], `onTarmac at s ${s} offset ${v}`);
+    assert.equal(T.onWater(...q), want[i][2], `onWater at s ${s} offset ${v}`);
+  });
+  assert.ok(worst < 0.01, `worst height difference ${worst.toFixed(4)} m at ${at}`);
+  assert.ok(want.some((w) => w[1]) && want.some((w) => w[2]), 'the band crosses tarmac and water');
+});
+test('the Lagoon\'s jump in the hub is the venue\'s, moved: lip, landing and stunt', () => {
+  let vj;
+  try { T.configureTerrain(venue.terrain); vj = T.jumps.map((j) => ({ ...j })); } finally { T.configureTerrain(hub); }
+  assert.equal(vj.length, 1);
+  const road = T.roads.findIndex((r) => r.kind === 'track' && r.track === 'lagoon-v2');
+  const hj = T.jumps.filter((j) => j.road === road);
+  assert.equal(hj.length, 1);
+  const [a, b] = [vj[0], hj[0]];
+  const lip = (j) => [j.ox + j.fx * j.length, j.oz + j.fz * j.length], land = (j) => [j.ox + j.fx * (j.length + j.bank), j.oz + j.fz * (j.length + j.bank)];
+  for (const [what, f] of [['lip', lip], ['landing', land]]) {
+    const w = moved(f(a)), g = f(b);
+    assert.ok(Math.hypot(w[0] - g[0], w[1] - g[1]) < 1e-6, `${what}: ${g} vs ${w}`);
+  }
+  const fw = rot(LAGOON.place.turn, [a.fx, a.fz]);
+  assert.ok(Math.hypot(fw[0] - b.fx, fw[1] - b.fz) < 1e-9, 'the same way up the ramp');
+  assert.equal(b.stunt, true); assert.equal(a.stunt, true);
+  for (const k of ['bank', 'standSide', 'length', 'height', 'width']) assert.equal(b[k], a[k], k);
+});
+test('the hub holds both tracks, RealFi active; its radius is the Lagoon\'s farthest point plus 45 m, rounded up to 5 m', () => {
+  assert.deepEqual(T.tracks().map((t) => t.id), ['realfi-v1', 'lagoon-v2']);
+  assert.equal(T.trackDef(), TRACK);
+  assert.equal(T.racewayOf(...LAGOON.place.at), 'lagoon-v2', 'the infield');
+  const far = Math.max(...LAGOON.pts.map(([x, z]) => Math.hypot(x, z)));
+  assert.equal(T.WORLD.radius, Math.ceil((far + 45) / 5) * 5);
+  assert.ok(T.WORLD.radius > 395);
+  assert.deepEqual([T.WORLD.cx, T.WORLD.cz], [0, 0], 'still a circle on HQ');
+});
+test('the road to the Lagoon stays clear of its water and of the other plazas', () => {
+  const road = T.roads.find((r) => r.kind === 'track-road' && r.to === 'lagoon');
+  for (const [x, z] of road.pts) {
+    const w = T.waterInfo(x, z, 60);
+    assert.ok(w.d - w.half > 10, `water ${(w.d - w.half).toFixed(1)} m from the road at (${x.toFixed(0)}, ${z.toFixed(0)})`);
+    for (const d of Object.values(DISTRICTS)) if (d.plaza !== false && d.key !== 'collateral') assert.ok(Math.hypot(x - d.centre[0], z - d.centre[1]) > d.radius + 10, `${d.key} plaza`);
+  }
 });
 
 // ── Two small tracks in one world ──────────────────────────────────────
@@ -157,7 +256,7 @@ test('each track binds to the road that names it, whatever the order; a missing 
 });
 test('the hub and the venue entry name their track roads', async () => {
   const { ROADS: hubRoads } = await import('../ecosystem/js/content.js');
-  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id]);
+  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id, 'lagoon-v2']);
   const { venueEntry } = await import('../ecosystem/js/entries.js');
   const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default, e = venueEntry(lagoon, { slug: 'lagoon' });
   assert.deepEqual(e.terrain.roads.filter((r) => r.kind === 'track').map((r) => r.track), [e.track.id]);

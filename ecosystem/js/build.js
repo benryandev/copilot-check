@@ -1251,7 +1251,7 @@ export function addProps(scene, { planters = true } = {}) {
   }
   // Hay bales on the grass either side of each jump's landing (the river ramps have none: 10 m past their lips is the water)
   jumps.forEach((j) => {
-    if (j.road == null) return;
+    if (j.road == null || j.stunt) return; // a stunt ramp lands past water too (the Lagoon's): no bales in it
     const half = roads[j.road].half;
     const parent = roads[j.road].kind === "track" ? groupFor(scene, "raceway") : scene;
     for (const side of [-1, 1]) for (let k = 0; k < 2; k++) {

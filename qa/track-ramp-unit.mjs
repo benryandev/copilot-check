@@ -64,10 +64,12 @@ test('a lake on the ramp line never counts, even with an inlet elsewhere on the 
     assert.ok(T.jumps[0].bank > 10 && T.jumps[0].bank < 11.5, `bank ${T.jumps[0].bank} m: the inlet's far bank, not the lake's`);
   } finally { T.configureTerrain(hub); }
 });
-test('the Lagoon\'s ramp is a stunt ramp from its inlet channel; the hub keeps exactly its two river ramps', async () => {
+test('the Lagoon\'s ramp is a stunt ramp from its inlet channel; the hub keeps its two river ramps and has the Lagoon\'s', async () => {
   const { venueEntry } = await import('../ecosystem/js/entries.js');
   const { default: lagoon } = await import('../ecosystem/tracks/lagoon.js');
-  assert.deepEqual(T.jumps.filter((j) => j.stunt).map((j) => [j.ox, j.oz]), [[-82.9, 18], [-117.7, 18]], 'the hub: the river pair only');
+  const lagoonRoad = T.roads.findIndex((r) => r.kind === 'track' && r.track === 'lagoon-v2');
+  assert.deepEqual(T.jumps.filter((j) => j.stunt && j.road == null).map((j) => [j.ox, j.oz]), [[-82.9, 18], [-117.7, 18]], 'the hub: the river pair');
+  assert.deepEqual(T.jumps.filter((j) => j.stunt && j.road != null).map((j) => j.road), [lagoonRoad], 'and the Lagoon\'s ramp (tracks-in-world Task 4)');
   assert.ok(T.jumps.filter((j) => !j.stunt).every((j) => !('bank' in j) && !('standSide' in j)), 'the hub\'s other ramps gain no fields');
   try {
     T.configureTerrain(venueEntry(lagoon, { slug: 'lagoon' }).terrain);

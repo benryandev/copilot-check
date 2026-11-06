@@ -31,13 +31,14 @@ export function wallSpots(track, step = 1) {
   return spots;
 }
 
-// Pieces of four tyres, each turned along the track; a run longer than 6 m or shorter than two is one box per tyre.
-export function wallBoxes(spots) {
-  const boxes = [];
+// Pieces of four tyres, each turned along the track; a run longer than 6 m or shorter than two is one box per tyre, square to
+// the track's own frame: `turn` is a placed track's (track.place.turn, track-math.js placeTrack), so its lone tyres turn with it.
+export function wallBoxes(spots, turn = 0) {
+  const boxes = [], yaw0 = turn ? -turn : 0;
   for (let i = 0; i < spots.length; i += 4) {
     const run = spots.slice(i, i + 4);
     if (run.length < 2 || Math.abs(run.at(-1).s - run[0].s) > 6) {
-      for (const p of run) boxes.push({ cx: p.x, cz: p.z, hx: 0.5, hz: 0.5, yaw: 0 });
+      for (const p of run) boxes.push({ cx: p.x, cz: p.z, hx: 0.5, hz: 0.5, yaw: yaw0 });
       continue;
     }
     const cx = run.reduce((t, p) => t + p.x, 0) / run.length, cz = run.reduce((t, p) => t + p.z, 0) / run.length;

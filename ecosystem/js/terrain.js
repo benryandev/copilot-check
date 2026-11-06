@@ -12,7 +12,7 @@ import { standSide } from "./stunt-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
-export const WORLD = { cx: 0, cz: 0, radius: 0 }; // the hub: 395 (280 before the raceway went in beyond Partners)
+export const WORLD = { cx: 0, cz: 0, radius: 0 }; // the hub: worldRadiusFor its tracks, 610 with the Lagoon (395 before it, 280 before the raceway)
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -321,7 +321,18 @@ function placeBuilderSlots(stops) {
 let recs = [], roadTrack = []; // roadTrack[road index]: that road's record, or undefined for any other road
 const trackList = []; // the configured tracks, in order (filled in place)
 let hasRaceway = false; // some track has a road: false in a world with none, so inRaceway costs nothing there
-let anyTarmac = false; // some track has a tarmac stretch: false on the hub, so onTarmac costs nothing there
+// A disc round each track with a tarmac stretch, out to roadInfo's reach past its farthest point: outside them all onTarmac and
+// besideTarmac answer false without a road search, so they cost nothing on RealFi (no tarmac) and in the districts
+let tarmacZones = [];
+const nearTarmac = (x, z) => {
+  for (let i = 0; i < tarmacZones.length; i++) { const t = tarmacZones[i]; if ((x - t.x) ** 2 + (z - t.z) ** 2 < t.r2) return true; }
+  return false;
+};
+function tarmacZone(t) {
+  const x = t.pts.reduce((a, p) => a + p[0], 0) / t.pts.length, z = t.pts.reduce((a, p) => a + p[1], 0) / t.pts.length;
+  const r = Math.max(...t.pts.map((p) => Math.hypot(p[0] - x, p[1] - z))) + 26 + 1; // 26: roadInfo's default reach
+  return { x, z, r2: r * r };
+}
 let track = null; // the active Track, or null in a world with no timed track
 export const trackDef = () => track;
 export const tracks = () => trackList;
@@ -425,13 +436,31 @@ function flatMask(x, z, d, half = ROAD_HALF) {
   for (const j of freeJumpPads) m *= smooth(j.r, j.r + 8, Math.hypot(x - j.x, z - j.z));
   return m;
 }
-function hills(x, z) {
+function noiseHills(x, z) {
   return (
     1.6 +
     2.0 * Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.038) +
     1.1 * Math.sin((x + z) * 0.07) +
     0.5 * Math.sin(x * 0.13 - z * 0.11)
   );
+}
+// A placed track (a venue track moved into this world, track.place) keeps the venue page's hills: within its extent + HILL_FRAME
+// m of its centre (the venue bowl's `from`, entries.js) the noise is read in the track's own frame, so its infield, run-off and
+// lake banks stand as they did; over the next HILL_BLEND m it blends to this world's hills. None on a world with no placed track.
+const HILL_FRAME = 20, HILL_BLEND = 30;
+let hillFrames = [];
+function hills(x, z) {
+  for (let i = 0; i < hillFrames.length; i++) {
+    const f = hillFrames[i], dx = x - f.ax, dz = z - f.az, r = Math.hypot(dx, dz);
+    if (r >= f.to) continue;
+    const own = noiseHills(dx * f.c + dz * f.s, dz * f.c - dx * f.s); // Rot(-turn): world to the venue frame
+    return r <= f.from ? own : own + (noiseHills(x, z) - own) * smooth(f.from, f.to, r);
+  }
+  return noiseHills(x, z);
+}
+function hillFrame(t) {
+  const [ax, az] = t.place.at, extent = Math.max(...t.pts.map(([x, z]) => Math.hypot(x - ax, z - az)));
+  return { ax, az, c: Math.cos(t.place.turn), s: Math.sin(t.place.turn), from: extent + HILL_FRAME, to: extent + HILL_FRAME + HILL_BLEND };
 }
 function edgeRise(x, z) {
   const d = Math.hypot(x - WORLD.cx, z - WORLD.cz);
@@ -512,16 +541,16 @@ export function grassWeight(x, z) {
 }
 export const onDirt = (x, z) => { const info = roadInfo(x, z); return info.d < info.half + 0.3 || jumpHeight(x, z) > 0; };
 // Nearest a tarmac stretch of a track's road (within roadInfo's reach), on it or off it: grass there steers as tarmac
-// (car-math.js steerSurface). False by any track with no tarmac, as the hub's.
+// (car-math.js steerSurface). False by any track with no tarmac, as RealFi.
 export function besideTarmac(x, z) {
-  if (!anyTarmac) return false;
+  if (!nearTarmac(x, z)) return false;
   const info = roadInfo(x, z), rec = roadTrack[info.road];
   if (!rec || !rec.tarmac) return false;
   return surfaceAt(rec.track, trackS(rec, info.t * roads[rec.road].len)) === "tarmac";
 }
-// Is the point on a track's own road, on a tarmac stretch of its surface list? (False on a track with none, as the hub's.)
+// Is the point on a track's own road, on a tarmac stretch of its surface list? (False on a track with none, as RealFi.)
 export function onTarmac(x, z) {
-  if (!anyTarmac) return false;
+  if (!nearTarmac(x, z)) return false;
   const info = roadInfo(x, z), rec = roadTrack[info.road];
   if (!rec || !rec.tarmac || info.d >= info.half + 0.3) return false;
   return surfaceAt(rec.track, trackS(rec, info.t * roads[rec.road].len)) === "tarmac";
@@ -853,7 +882,7 @@ export function configureTerrain(cfg) {
   for (const rec of recs) if (rec.road >= 0) roadTrack[rec.road] = rec;
   trackList.splice(0, trackList.length, ...list);
   hasRaceway = recs.some((r) => r.road >= 0);
-  anyTarmac = recs.some((r) => r.tarmac);
+  tarmacZones = recs.filter((r) => r.tarmac).map((r) => tarmacZone(r.track));
 
   const bodies = (cfg.waters || []).filter((b) => b.points?.length >= 2);
   const inlets = [];
@@ -888,10 +917,20 @@ export function configureTerrain(cfg) {
   }
   activate(recs[0] ?? null);
   bowl = cfg.bowl?.height ? cfg.bowl : null;
+  hillFrames = list.filter((t) => t.place).map(hillFrame);
 
   kerbGapCache.clear();
   setRidgeSeries(ridgeState.closes); // the profile is scaled to the ridge road's length
 }
-// The hub, from content.js
-const hubConfig = () => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, stops: STOPS });
-configureTerrain(hubConfig());
+// The world's radius: 395 m (the districts and RealFi), or more for a placed track: its farthest point from HQ plus
+// TRACK_MARGIN (the edge rise starts 25 m inside the radius, so the track and 15 m either side stay off it), rounded up to 5 m
+const HUB_RADIUS = 395, TRACK_MARGIN = 45;
+export function worldRadiusFor(tracks) {
+  let r = HUB_RADIUS;
+  for (const t of tracks) if (t.place) r = Math.max(r, Math.ceil((Math.max(...t.pts.map(([x, z]) => Math.hypot(x, z))) + TRACK_MARGIN) / 5) * 5);
+  return r;
+}
+// The hub, from content.js: one config object, so terrainConfig() === hubConfig() says the hub is what is configured
+const HUB = { world: { cx: 0, cz: 0, radius: worldRadiusFor(TRACKS.map((t) => t.track)) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, stops: STOPS };
+export const hubConfig = () => HUB;
+configureTerrain(HUB);

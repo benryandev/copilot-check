@@ -161,7 +161,7 @@ function buildTyreWalls(parent) {
   });
   parent.add(tyres);
   // Solid in pieces of four tyres, each turned along the track
-  for (const w of wallBoxes(spots)) colliders.push(orientedBox(w.cx, w.cz, w.hx, w.hz, w.yaw));
+  for (const w of wallBoxes(spots, trackDef().place?.turn)) colliders.push(orientedBox(w.cx, w.cz, w.hx, w.hz, w.yaw));
   return spots.length;
 }
 

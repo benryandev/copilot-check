@@ -9,7 +9,8 @@ const tiny = () => ({
   jumps: [], waters: [], districts: {}, stops: [], track: resolveTrack({ id: 'tiny-v1', half: 6, points: [[-40, -20], [40, -20], [40, 20], [-40, 20]], gates: [{ s: 60 }, { s: 120 }] }),
 });
 test('the hub is configured at load: the Raceway gates and the river are there', () => {
-  assert.equal(T.raceGates.length, 6); assert.ok(T.trackLen > 642 && T.trackLen < 643); assert.equal(T.WORLD.radius, 395);
+  assert.equal(T.raceGates.length, 6); assert.ok(T.trackLen > 642 && T.trackLen < 643);
+  assert.equal(T.WORLD.radius, T.worldRadiusFor(T.tracks())); assert.ok(T.WORLD.radius > 395, 'grown for the Lagoon (tracks-in-world Task 4)');
 });
 test('reconfigure rebuilds the grid and clears caches, in place, and the hub comes back exactly', () => {
   const roadsRef = T.roads, gatesRef = T.raceGates, worldRef = T.WORLD;
@@ -61,7 +62,7 @@ test('onTarmac reads the track surface list; the hub has none', () => {
   assert.deepEqual(T.surfaceStretches(), []);
   for (let s = 0; s < T.trackLen; s += 10) { const p = T.trackAt(s); assert.equal(T.onTarmac(p.x, p.z), false); }
 });
-test('on the hub onTarmac answers false without a road search (it has no tarmac stretch)', () => {
+test('on the Raceway onTarmac answers false without a road search (the hub\'s tarmac is the Lagoon\'s, far away)', () => {
   // roadInfo is called through the module's own binding, so it cannot be stubbed from here: time it instead. onDirt is
   // one roadInfo grid search; an onTarmac that skips the search is many times cheaper. Best of 3 runs of 20,000 calls.
   const pts = []; for (let s = 0; s < T.trackLen; s += T.trackLen / 200) { const p = T.trackAt(s); pts.push([p.x, p.z]); }

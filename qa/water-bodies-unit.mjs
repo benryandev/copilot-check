@@ -3,8 +3,9 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import * as T from '../ecosystem/js/terrain.js';
 import { resolveTrack } from '../ecosystem/js/track-math.js';
 const hub = T.terrainConfig();
-test('the hub has one body, the river, and riverInfo still answers', () => {
-  assert.equal(T.waters.length, 1); assert.equal(T.onWater(-68, -114), true); assert.equal(T.waterInfo(-68, -114).body, 0);
+test('the hub has the river first, then the Lagoon\'s inlet and its lake (tracks-in-world Task 4), and riverInfo still answers', () => {
+  assert.equal(T.waters.length, 3); assert.equal(T.onWater(-68, -114), true); assert.equal(T.waterInfo(-68, -114).body, 0);
+  assert.equal(T.waters[1].bridges, false, 'the inlet: a track runs through it'); assert.equal(T.waters[2].kind, 'lake');
 });
 test('a track inlet becomes a second body across the track; the nearer body wins and the gap between two is dry', () => {
   const trk = resolveTrack({ id: 'w-v1', half: 6, points: [[0, 0], [120, 0], [120, 60], [0, 60]], gates: [{ s: 60 }], water: [{ s: 60, halfW: 7.5 }] });
@@ -57,11 +58,11 @@ const channelPts = () => T.waters[0].pts;
 // Is the point within `pad` m of the channel's bank (the mouth, where the two bodies meet)?
 const nearChannel = (x, z, pad) => segDist(channelPts(), x, z) < INLET.halfW + pad;
 
-test('the Lagoon\'s lake: a body of kind lake after the inlet, never waters[0]; the hub has none', () => withLagoon(() => {
+test('the Lagoon\'s lake: a body of kind lake after the inlet, never waters[0]; the hub\'s is the Lagoon\'s', () => withLagoon(() => {
   assert.equal(LAKE.depth, 1.2); assert.ok(LAKE.rx * 2 > 170 && LAKE.rx * 2 < 210 && LAKE.ry * 2 > 45 && LAKE.ry * 2 < 60, 'about 190 by 52');
   assert.equal(T.waters.length, 2); assert.notEqual(T.waters[0].kind, 'lake'); assert.equal(T.waters[1].kind, 'lake');
   assert.notEqual(T.river.kind, 'lake'); assert.equal(T.WATER_LEVEL, T.waters[0].level);
-  T.configureTerrain(hub); assert.ok(T.waters.every((w) => w.kind !== 'lake'), 'the hub has no lake');
+  T.configureTerrain(hub); assert.deepEqual(T.waters.map((w) => w.kind === 'lake'), [false, false, true], 'the hub\'s one lake is the Lagoon\'s, last');
 }));
 
 test('the lake is water inside and dry 1 m outside; its bed under the water level, never below −depth; the bank at grass level', () => withLagoon(() => {

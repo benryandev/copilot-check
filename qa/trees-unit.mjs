@@ -15,6 +15,14 @@ const hub = T.terrainConfig();
 const entry = venueEntry(lagoon, { slug: 'lagoon' }), R = entry.terrain.world.radius;
 const pal = { grassA: 0x93bb6c, grassB: 0x75a056, grassBase: 0x4f7d3b, wood: 0x8a6a48 };
 const withLagoon = (fn) => { T.configureTerrain(entry.terrain); try { return fn(); } finally { T.configureTerrain(hub); } };
+// The hub no longer builds the arch road (tracks-in-world Task 4; the arch trees go in Task 6): these tests put it back as
+// content.js made it, on the hub's ground, and restore the hub after
+const { VENUES, DISTRICTS, venueRoads } = await import('../ecosystem/js/content.js');
+const withArchRoad = (fn) => {
+  const link = hub.roads.find((r) => r.kind === 'link' && r.from === 'partners').points[0];
+  T.configureTerrain({ ...hub, roads: [...hub.roads, ...venueRoads(VENUES, DISTRICTS, link)] });
+  try { return fn(); } finally { T.configureTerrain(hub); }
+};
 const trees = (mesh, n = mesh.count) => { const m = new THREE.Matrix4(), p = new THREE.Vector3(), out = []; for (let i = 0; i < n; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); out.push({ x: p.x, y: p.y, z: p.z }); } return out; };
 const segDist = (pts, x, z) => { let b = Infinity; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)); b = Math.min(b, Math.hypot(x - ax - vx * u, z - az - vz * u)); } return b; };
 
@@ -69,7 +77,7 @@ test('counts per tier: the belt halves on the phone and low tiers', () => withLa
   assert.ok(Math.abs(thin.count - N / 2) <= N * 0.05);
 }));
 
-test('the hub\'s arch belt (?venues=1): across the road at the arch, the road in its gap and trees behind the arch, clear of plazas, roads, the river and the Raceway', () => {
+test('the hub\'s arch belt (?venues=1): across the road at the arch, the road in its gap and trees behind the arch, clear of plazas, roads, the river and the Raceway', () => withArchRoad(() => {
   const road = T.roads.find((r) => r.kind === 'venue');
   assert.ok(road, 'the preview has the Lagoon road');
   const scene = new THREE.Scene(), g = new THREE.Group(); scene.add(g);
@@ -98,7 +106,7 @@ test('the hub\'s arch belt (?venues=1): across the road at the arch, the road in
   assert.ok(behind >= 2, `the trees close in behind the arch (${behind} within 8 m of the road's line past its end)`);
   assert.ok(TREES.arch.width >= 50 && TREES.arch.width <= 60 && TREES.arch.depth >= 25 && TREES.arch.depth <= 30, 'a modest belt');
   belt.userData.setDensity(0.5); assert.ok(belt.count < belt.userData.total && belt.count > 0);
-});
+}));
 
 test('the runner: the ring belt on a venue, the arch belt beside each arch from the same venue road list, density from the tier', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
@@ -125,7 +133,7 @@ function driveAt(x, z, back = 14, secs = 3) {
   }
   return { closest, past };
 }
-test('the hub\'s arch belt is solid: a car driven at a drawn trunk stops at it, a tree the tier hides lets it through (R25)', () => {
+test('the hub\'s arch belt is solid: a car driven at a drawn trunk stops at it, a tree the tier hides lets it through (R25)', () => withArchRoad(() => {
   const road = T.roads.find((r) => r.kind === 'venue');
   const belt = buildArchTrees(new THREE.Scene(), road, pal), boxes = belt.userData.boxes;
   assert.equal(boxes.length, belt.userData.total, 'one box per tree');
@@ -146,7 +154,7 @@ test('the hub\'s arch belt is solid: a car driven at a drawn trunk stops at it, 
   assert.ok(driveAt(hidden.cx, hidden.cz).past > 5, 'a hidden tree lets the car through');
   belt.userData.setDensity(1); assert.ok(hidden.minX < hidden.maxX, 'and is solid again on high');
   car.colliders.length = 0;
-});
+}));
 test('the venue\'s rim belt has no colliders (R17 stands for it), and the runner adds the hub belt\'s boxes', () => withLagoon(() => {
   const belt = buildTreeBelt(new THREE.Scene(), R, pal);
   assert.equal(belt.userData.boxes, undefined);

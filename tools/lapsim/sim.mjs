@@ -1,8 +1,6 @@
 // Lap simulator: the real stepCar on the real terrain, a pursuit controller following a lateral-offset path,
 // gate timing copied from race.js raceTick. Works on any resolved Track (default: the configured one).
-import { existsSync } from "node:fs";
-import { trackDef, configureTerrain, onWater } from "../../ecosystem/js/terrain.js";
-import { venueEntry } from "../../ecosystem/js/entries.js";
+import { trackDef, configureTerrain, onWater, terrainConfig, hubConfig, tracks, setActiveTrack } from "../../ecosystem/js/terrain.js";
 import { wallSpots, wallBoxes } from "../../ecosystem/js/walls-math.js";
 import { loadStepCar } from "./car-node.mjs";
 import { resolvePhysics } from "../../ecosystem/js/car-math.js";
@@ -49,7 +47,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
   for (let s = 0; s < LEN; s += STEP) tab.push({ s, ...track.at(s) });
 
   colliders.length = 0;
-  for (const b of wallBoxes(wallSpots(track))) colliders.push(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw));
+  for (const b of wallBoxes(wallSpots(track), track.place?.turn)) colliders.push(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw));
   { // gantry posts at the start line, 1.2 m square
     const g0 = gates[0], gh = half + 2.2, yaw = Math.atan2(-g0.fx, -g0.fz);
     for (const v of [-gh, gh]) colliders.push(orientedBox(g0.x + g0.rx * v, g0.z + g0.rz * v, 0.6, 0.6, yaw));
@@ -221,15 +219,14 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
   return { runLap, pathFrom, throttleFrom, inletJump, exitJump, ghostPath, project, track, gates, LEN, N, props: propList, colliders, physics };
 }
 
-/** The CLIs take --track <id>. "realfi" is the terrain's configured track (the hub's Raceway, id "realfi-v1"). Any other
- * name is a track module, ecosystem/tracks/<id>.js: its venue entry is built as the venue page builds it (entries.js
- * venueEntry) and the terrain is configured for it, so the floor is measured on the venue's own height field. */
+/** The CLIs take --track <id>: a track of the hub, by its id or the id's name before the version ("realfi" is realfi-v1,
+ * "lagoon" is lagoon-v2). The terrain is configured for the hub (every track in its place, tracks-in-world Task 4) and that
+ * track made the active one, so every floor is measured on the hub's own height field. The venue page's setup (entries.js
+ * venueEntry) is still there for a test that compares against it: configureTerrain(entry.terrain), makeSim({ track: entry.track }). */
 export async function trackForCli(id = "realfi") {
-  const t = trackDef();
-  if (t && (t.id === id || t.id.startsWith(id + "-"))) return t;
-  const file = new URL(`../../ecosystem/tracks/${id}.js`, import.meta.url);
-  if (!/^[a-z0-9-]+$/.test(id) || !existsSync(file)) throw new Error(`unknown track "${id}" (the configured track is "${t?.id ?? "none"}" and there is no ecosystem/tracks/${id}.js)`);
-  const entry = venueEntry((await import(file.href)).default, { slug: id });
-  configureTerrain(entry.terrain);
-  return entry.track;
+  if (terrainConfig() !== hubConfig()) configureTerrain(hubConfig());
+  const t = /^[a-z0-9-]+$/.test(id) ? tracks().find((x) => x.id === id || x.id.startsWith(id + "-")) : null;
+  if (!t) throw new Error(`unknown track "${id}" (the hub's tracks are ${tracks().map((x) => x.id).join(", ")})`);
+  setActiveTrack(t.id);
+  return t;
 }

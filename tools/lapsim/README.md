@@ -42,9 +42,11 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
 
 ## Commands
 
-`--track realfi` means the terrain's configured track (the hub's Raceway). Any other name is a track module,
-`ecosystem/tracks/<name>.js`: the tool builds its venue entry as the venue page does (`entries.js` `venueEntry`) and configures
-the terrain for it, so `--track lagoon` measures the Lagoon on its own height field.
+`--track <name>` is one of the hub's tracks, by its id or the id's name before the version (`realfi` is the Raceway, `lagoon`
+the Lagoon, `lagoon-v2`). The tool configures the terrain for the hub, every track in its place, and makes that track the
+active one (`sim.mjs` `trackForCli`), so `--track lagoon` measures the Lagoon on the hub's height field, where it sits
+northeast past Collateral (tracks-in-world, 7 Nov 2026). Its heights, walls and jumps are the venue page's moved as a whole,
+and its reference laps replay there to the ms (`qa/lapsim-unit.mjs`).
 
 ```
 node tools/lapsim/opt.mjs --track realfi --seed <ghost.json|centreline|ctrl.json> --rng 11 --iters 4000 --out out.json [--amp 0.5]

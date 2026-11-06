@@ -4,7 +4,7 @@ import { jumps, jumpAt, riverInfo, groundHeight, terrainHeight, onWater } from '
 import { GRAVITY } from '../ecosystem/js/car-math.js';
 import { stuntBlend, stuntCamera, stuntTakeoff, stuntEase, STUNT_IN, STUNT_OUT, STUNT_BACK, STUNT_UP } from '../ecosystem/js/stunt-math.js';
 
-const stunt = () => jumps.filter((j) => j.stunt);
+const stunt = () => jumps.filter((j) => j.stunt && j.road == null); // the river pair (the hub's Lagoon ramp is a stunt ramp on its own road)
 const lip = (j) => ({ x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length });
 
 test('the river jump: two ramps face each other across the straight stretch, lips dry and 6 m off the water, same height', () => {
