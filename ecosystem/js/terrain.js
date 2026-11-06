@@ -3,7 +3,7 @@
 
 import * as THREE from "../vendor/three.module.min.js";
 import { createCobbles, metreUVs } from "./cobbles.js";
-import { DISTRICTS, ROADS, JUMPS, STOPS, TRACK, RIVER as HUB_RIVER, WATERS } from "./content.js";
+import { DISTRICTS, ROADS, JUMPS, STOPS, TRACKS, RIVER as HUB_RIVER, WATERS } from "./content.js";
 import { tint } from "./colours.js";
 import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
@@ -196,7 +196,7 @@ function findCrossings() {
   waters.forEach((W, wi) => {
     if (W.bridges === false) return;
     roads.forEach((r, ri) => {
-      if (ri === trackRoad) return;
+      if (r.kind === "track") return; // a track never gets a bridge or a ford
       for (let i = 0; i < W.pts.length - 1; i++) for (let j = 0; j < r.pts.length - 1; j++) {
         const [ax, az] = W.pts[i], [bx, bz] = W.pts[i + 1], [cx, cz] = r.pts[j], [dx, dz] = r.pts[j + 1];
         const den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
@@ -254,14 +254,16 @@ function placeJump(jump) {
 }
 
 // A track ramp whose line meets one of the track's own inlets within STUNT_REACH m of its lip is a stunt ramp (plan 5 Task 2;
-// R5: a lake never counts, and neither does a world's river: `first` is the waters index of the track's first inlet, and
-// channelInfo never answers a lake). It gains `bank`, lip to the far bank along the line, and `standSide`, the side of the
-// track its camera takes (stunt-math.js). A world with no inlet (the hub) returns every ramp as it was.
+// R5: a lake never counts, and neither does a world's river or another track's inlet: rec.inlets is the waters index range
+// [first, end) of the track's own inlets, and channelInfo never answers a lake). It gains `bank`, lip to the far bank along
+// the line, and `standSide`, the side of the track its camera takes (stunt-math.js). A track with no inlet (RealFi) returns
+// every ramp as it was.
 const STUNT_REACH = 30, STUNT_STEP = 0.1;
-function waterJump(j, ts, first) {
-  if (waters.length - lakes.length <= first) return j;
+function waterJump(j, ts, rec) {
+  const [first, end] = rec.inlets, track = rec.track;
+  if (end <= first) return j;
   const lx = j.ox + j.fx * j.length, lz = j.oz + j.fz * j.length;
-  const wet = (u) => { const c = channelInfo(lx + j.fx * u, lz + j.fz * u, waterMaxHalf); return c.body >= first && c.d <= c.half; };
+  const wet = (u) => { const c = channelInfo(lx + j.fx * u, lz + j.fz * u, waterMaxHalf); return c.body >= first && c.body < end && c.d <= c.half; };
   let u = 0;
   while (u <= STUNT_REACH && !wet(u)) u += STUNT_STEP;
   if (u > STUNT_REACH) return j;
@@ -310,65 +312,105 @@ function placeBuilderSlots(stops) {
   });
 }
 
-// ── RealFi Raceway: gates and the infield ──────────────────────────────
-// The configured, resolved Track (track-math.js), or null in a world with no timed track; trackRoad is its road's index
-let track = null, trackRoad = -1, trackRoadS0 = 0; // trackRoadS0: the track's s at the road's first point (0 unless `start` is elsewhere)
-let hasTarmac = false; // some stretch of the track's surface list is tarmac: false on the hub, so onTarmac costs nothing there
+// ── Tracks: the raceways, and the one active for racing ───────────────
+// One record per configured track (configureTerrain): the resolved Track (track-math.js), its road's index (-1 in a world
+// without one), roadS0 (the track's s at the road's first point: 0 unless `start` is elsewhere), its infield polygon, its
+// crest (`lifts[0]`), whether any stretch is tarmac, and `inlets`, the waters index range [first, end) of its own inlets.
+// Geometry (heights, tarmac, raceway) reads the record of the road roadInfo finds, or the polygon that holds the point, so
+// every track shapes the ground at once. Race state (trackDef, raceGates, trackPts, ...) is the active track's.
+let recs = [], roadTrack = []; // roadTrack[road index]: that road's record, or undefined for any other road
+const trackList = []; // the configured tracks, in order (filled in place)
+let hasRaceway = false; // some track has a road: false in a world with none, so inRaceway costs nothing there
+let anyTarmac = false; // some track has a tarmac stretch: false on the hub, so onTarmac costs nothing there
+let track = null; // the active Track, or null in a world with no timed track
 export const trackDef = () => track;
-// A point `s` metres along the track: position, unit forward and right (right of travel). No track: the origin, facing -z.
+export const tracks = () => trackList;
+const recOf = (id) => recs.find((r) => r.track.id === id) ?? null;
+// A point `s` metres along the active track: position, unit forward and right (right of travel). No track: the origin, facing -z.
 export function trackAt(s) {
   if (!track) return { x: 0, z: 0, fx: 0, fz: -1, rx: 1, rz: 0 };
   return track.at(s);
 }
-// The centreline polyline sampled at even spacing (s = 0 is the start line)
+// The active track's centreline polyline sampled at even spacing (s = 0 is the start line)
 export let trackPts = [], trackCum = [], trackLen = 0, TRACK_HALF = 0;
 // Gate 0 is the start/finish line, then each checkpoint in order. A gate is a segment across the
 // track, a little wider than it, so cutting across grass beside it doesn't count. GATE_HALF is the default
 // half-width; a gate's own `w` (from a per-gate `half` in the track definition) is what counts.
 export let GATE_HALF = 0;
 export const raceGates = [];
-// Inside the raceway: on or near the track, or anywhere in its infield
-let trackPoly = [];
-export function inRaceway(x, z) {
-  if (!track || trackRoad < 0) return false;
+// Each gate keeps its own half-width (a per-gate `half` in the definition); s is rounded as track.checkpoints has it
+const gateList = (t) => t.gates.map((g) => { const s = Math.round(g.s); return { i: g.i, s, ...t.at(s), w: g.w }; });
+/** A track's gates in raceGates' shape (a new list), or null for an id not configured. */
+export function gatesOf(id) {
+  const rec = recOf(id);
+  return rec ? gateList(rec.track) : null;
+}
+// The race-facing state, refilled in place for `rec` (null: no track)
+function activate(rec) {
+  track = rec ? rec.track : null;
+  trackPts = track ? track.pts : [];
+  trackCum = track ? track.cum : [];
+  trackLen = track ? track.len : 0;
+  TRACK_HALF = track ? track.half : 0;
+  GATE_HALF = track ? track.half + 1.5 : 0;
+  raceGates.splice(0, raceGates.length, ...(track ? gateList(track) : []));
+}
+/** Makes the track `id` the one raced: raceGates, trackPts, trackCum, trackLen, TRACK_HALF, GATE_HALF and trackDef(). False,
+ * and nothing changes, for an id not configured. */
+export function setActiveTrack(id) {
+  const rec = recOf(id);
+  if (!rec) return false;
+  activate(rec);
+  return true;
+}
+const inPoly = (poly, x, z) => {
   let inside = false;
-  for (let i = 0, j = trackPoly.length - 1; i < trackPoly.length; j = i++) {
-    const [xi, zi] = trackPoly[i], [xj, zj] = trackPoly[j];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
-  if (inside) return true;
-  const info = roadInfo(x, z, 30);
-  return info.road === trackRoad && info.d < 30;
+  return inside;
+};
+/** The id of the track whose raceway holds the point (on or within 30 m of its road, or anywhere in its infield), or null. */
+export function racewayOf(x, z) {
+  if (!hasRaceway) return null;
+  for (const rec of recs) if (rec.road >= 0 && inPoly(rec.poly, x, z)) return rec.track.id;
+  const info = roadInfo(x, z, 30), rec = roadTrack[info.road];
+  return rec && info.d < 30 ? rec.track.id : null;
 }
-// How much a point counts as raceway for the car's grass rule: 1 on or inside it, 0 in open country, and a
+// Inside any track's raceway
+export const inRaceway = (x, z) => racewayOf(x, z) !== null;
+// How much a point counts as raceway for the car's grass rule: 1 on or inside one, 0 in open country, and a
 // 10 m fade past the 30 m margin so the top speed changes on a slope rather than at an invisible line.
 export const RACEWAY_FADE = 10;
 export function racewayWeight(x, z) {
-  if (!track || trackRoad < 0) return 0;
+  if (!hasRaceway) return 0;
   if (inRaceway(x, z)) return 1;
   const info = roadInfo(x, z, 30 + RACEWAY_FADE);
-  if (info.road !== trackRoad) return 0;
+  if (!roadTrack[info.road]) return 0;
   return Math.max(0, Math.min(1, (30 + RACEWAY_FADE - info.d) / RACEWAY_FADE));
 }
-// Distance to the nearest point of the track (for skipping it when far away)
-export function trackDistance(x, z) {
+// Distance to the nearest point of one track (the active one by default; for skipping it when far away). Infinity for none.
+export function trackDistance(x, z, id = track?.id) {
+  const rec = recOf(id);
+  if (!rec) return Infinity;
   let best = Infinity;
-  for (let i = 0; i < trackPoly.length; i += 4) best = Math.min(best, Math.hypot(x - trackPoly[i][0], z - trackPoly[i][1]));
+  for (let i = 0; i < rec.poly.length; i += 4) best = Math.min(best, Math.hypot(x - rec.poly[i][0], z - rec.poly[i][1]));
   return best;
 }
-// A gentle crest along the far side of the track: metres of lift at `s` along it
-// The track's first lift (the hub: { from: 330, to: 425, height: 2.2 }, over the S-bend), or none
-let CREST = { height: 0 };
-const crest = (s) => (s <= CREST.from || s >= CREST.to ? 0 : CREST.height * 0.5 * (1 - Math.cos(((s - CREST.from) / (CREST.to - CREST.from)) * Math.PI * 2)));
-// The track road's parameter runs from its points[0]; the track's own arc length runs from its `start`.
-// These two convert between them (metres, wrapped to a lap); trackRoadS0 is the offset, 0 on the hub.
-const wrapLap = (s) => (s >= 0 && s < track.len ? s : ((s % track.len) + track.len) % track.len); // in range: untouched, so the hub's s stay exact
-const trackS = (roadS) => wrapLap(trackRoadS0 + roadS);
-const roadS = (sT) => wrapLap(sT - trackRoadS0);
+// A gentle crest along the far side of a track: metres of lift at `s` along it, from its first lift (the hub's:
+// { from: 330, to: 425, height: 2.2 }, over the S-bend), or none
+const crest = (c, s) => (s <= c.from || s >= c.to ? 0 : c.height * 0.5 * (1 - Math.cos(((s - c.from) / (c.to - c.from)) * Math.PI * 2)));
+// A track road's parameter runs from its points[0]; the track's own arc length runs from its `start`.
+// These two convert between them (metres, wrapped to a lap); rec.roadS0 is the offset, 0 on the hub.
+const wrapLap = (len, s) => (s >= 0 && s < len ? s : ((s % len) + len) % len); // in range: untouched, so the hub's s stay exact
+const trackS = (rec, roadS) => wrapLap(rec.track.len, rec.roadS0 + roadS);
+const roadS = (rec, sT) => wrapLap(rec.track.len, sT - rec.roadS0);
 function trackLift(info) {
-  if (info.road !== trackRoad || trackRoad < 0 || !CREST.height) return 0;
+  const rec = roadTrack[info.road];
+  if (!rec || !rec.crest.height) return 0;
   // The road's t runs from points[0]; the crest is placed in the track's own arc length, which starts at its `start`
-  return crest(trackS(info.t * roads[trackRoad].len)) * (1 - smooth(track.half + 3, 22, info.d));
+  return crest(rec.crest, trackS(rec, info.t * roads[rec.road].len)) * (1 - smooth(rec.track.half + 3, 22, info.d));
 }
 
 // ── Height field ───────────────────────────────────────────────────────
@@ -406,7 +448,7 @@ function bowlRise(x, z, info) {
   const r = Math.hypot(x - WORLD.cx, z - WORLD.cz);
   if (r <= bowl.from) return 0;
   const w = waterInfo(x, z, waterMaxHalf + BOWL_OPEN);
-  const road = info.road >= 0 && info.road !== trackRoad ? smooth(2, ROAD_OPEN, info.d - info.half) : 1;
+  const road = info.road >= 0 && roads[info.road].kind !== "track" ? smooth(2, ROAD_OPEN, info.d - info.half) : 1;
   return bowl.height * smooth(bowl.from, bowl.to, r) * smooth(2, BOWL_OPEN, w.d - w.half) * road;
 }
 
@@ -469,30 +511,31 @@ export function grassWeight(x, z) {
   return flatMask(x, z, info.d, info.half) * smooth(w.half + 0.5, w.half + 3, w.d);
 }
 export const onDirt = (x, z) => { const info = roadInfo(x, z); return info.d < info.half + 0.3 || jumpHeight(x, z) > 0; };
-// Nearest a tarmac stretch of the track's road (within roadInfo's reach), on it or off it: grass there steers as tarmac
-// (car-math.js steerSurface). False on a track with no tarmac, as the hub's.
+// Nearest a tarmac stretch of a track's road (within roadInfo's reach), on it or off it: grass there steers as tarmac
+// (car-math.js steerSurface). False by any track with no tarmac, as the hub's.
 export function besideTarmac(x, z) {
-  if (!hasTarmac || trackRoad < 0) return false;
-  const info = roadInfo(x, z);
-  if (info.road !== trackRoad) return false;
-  return surfaceAt(track, trackS(info.t * roads[trackRoad].len)) === "tarmac";
+  if (!anyTarmac) return false;
+  const info = roadInfo(x, z), rec = roadTrack[info.road];
+  if (!rec || !rec.tarmac) return false;
+  return surfaceAt(rec.track, trackS(rec, info.t * roads[rec.road].len)) === "tarmac";
 }
-// Is the point on the track's own road, on a tarmac stretch of its surface list? (False on a track with none, as the hub's.)
+// Is the point on a track's own road, on a tarmac stretch of its surface list? (False on a track with none, as the hub's.)
 export function onTarmac(x, z) {
-  if (!hasTarmac || trackRoad < 0) return false;
-  const info = roadInfo(x, z);
-  if (info.road !== trackRoad || info.d >= info.half + 0.3) return false;
-  return surfaceAt(track, trackS(info.t * roads[trackRoad].len)) === "tarmac";
+  if (!anyTarmac) return false;
+  const info = roadInfo(x, z), rec = roadTrack[info.road];
+  if (!rec || !rec.tarmac || info.d >= info.half + 0.3) return false;
+  return surfaceAt(rec.track, trackS(rec, info.t * roads[rec.road].len)) === "tarmac";
 }
-// The tarmac stretches in the track road's own arc length (what the road mesh is built in), sorted by `from`;
-// a stretch that crosses the road's start is split in two.
-export function surfaceStretches() {
-  if (!track) return [];
-  const out = [];
+// A track's tarmac stretches (the active track's by default) in its road's own arc length (what the road mesh is built in),
+// sorted by `from`; a stretch that crosses the road's start is split in two.
+export function surfaceStretches(id = track?.id) {
+  const rec = recOf(id);
+  if (!rec) return [];
+  const track = rec.track, out = [];
   for (const r of track.surface ?? []) {
     if (r.kind !== "tarmac") continue;
     // The span is kept in track metres so a stretch that wraps in the track's s, or only in the road's s, splits correctly
-    const span = r.from <= r.to ? r.to - r.from : track.len - r.from + r.to, from = roadS(r.from), end = from + span;
+    const span = r.from <= r.to ? r.to - r.from : track.len - r.from + r.to, from = roadS(rec, r.from), end = from + span;
     if (end <= track.len) out.push({ from, to: end, kind: r.kind });
     else out.push({ from: 0, to: end - track.len, kind: r.kind }, { from, to: track.len, kind: r.kind });
   }
@@ -623,17 +666,21 @@ export function buildRoads(palette) {
     m.renderOrder = 1;
     group.add(m);
   }
-  // Tarmac stretches on the track road: a dark ribbon and two edge lines. Nothing is made where there are none (the hub).
+  // Tarmac stretches on each track road: a dark ribbon and two edge lines. Nothing is made where there are none (the hub).
   const tarmacMats = [];
-  const stretches = surfaceStretches();
-  if (stretches.length && trackRoad >= 0) {
-    const road = roads[trackRoad];
-    const mk = (factor, order) => {
-      const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: factor });
-      m.userData.order = order; tarmacMats.push(m); return m;
-    };
-    const ribbonMat = mk(-3, 2), lineMat = mk(-4, 3);
-    ribbonMat.userData.key = "tarmac"; lineMat.userData.key = "tarmacLine";
+  let ribbonMat = null, lineMat = null; // made with the first stretch, shared by every track
+  for (const rec of recs) {
+    const stretches = surfaceStretches(rec.track.id);
+    if (!stretches.length || rec.road < 0) continue;
+    const road = roads[rec.road];
+    if (!ribbonMat) {
+      const mk = (factor, order) => {
+        const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: factor });
+        m.userData.order = order; tarmacMats.push(m); return m;
+      };
+      ribbonMat = mk(-3, 2); lineMat = mk(-4, 3);
+      ribbonMat.userData.key = "tarmac"; lineMat.userData.key = "tarmacLine";
+    }
     for (const st of stretches) {
       const sub = sliceRoad(road, st.from, st.to);
       if (sub.pts.length < 2) continue;
@@ -760,8 +807,11 @@ export function buildPlazas(palette) {
 }
 
 // ── Configuration ──────────────────────────────────────────────────────
-// cfg = { world: { cx, cz, radius }, roads, jumps, waters: [river-shaped bodies], track: resolved Track | null, districts, stops,
-// bowl?: { from, to, height } }. The track's water list adds an inlet per entry and a lake per entry of kind "lake".
+// cfg = { world: { cx, cz, radius }, roads, jumps, waters: [river-shaped bodies], tracks: resolved Track[], districts, stops,
+// bowl?: { from, to, height } }. `track: Track | null` still works, as `tracks: [track]` (lapsim, the venue entry, older tests),
+// and wins over `tracks` when both are given.
+// The n-th road of kind "track" is the n-th track's. Each track's water list adds an inlet per entry and a lake per entry of
+// kind "lake". The first track is active after configuration (setActiveTrack).
 // Rebuilds every per-world value in place: objects and arrays keep their identity (importers hold them), scalars read
 // by name are reassigned, and the caches are rebuilt or cleared so the old world never answers.
 let config = null;
@@ -774,13 +824,30 @@ export function configureTerrain(cfg) {
   Object.assign(WORLD, cfg.world);
   roads.splice(0, roads.length, ...cfg.roads.map(sampled));
   grid = bucket(roads);
-  trackRoad = roads.findIndex((r) => r.kind === "track");
   RIDGE_ROAD = roads.findIndex((r) => r.kind === "ridge");
 
-  const bodies = (cfg.waters || []).filter((b) => b.points?.length >= 2), trackWater = cfg.track?.water || [];
-  const inlets = trackWater.filter((w) => w.kind !== "lake").map((w) => inletBody(cfg.track, w, HUB_RIVER)); // an inlet is cut and levelled like the hub river
+  // `track` wins when given, so `{ ...hubConfig, track }` (older tests) is that one track; `track: null` is none
+  const list = cfg.track !== undefined ? (cfg.track ? [cfg.track] : []) : cfg.tracks ?? [];
+  const trackRoads = roads.flatMap((r, i) => (r.kind === "track" ? [i] : []));
+  recs = list.map((t, k) => {
+    const road = trackRoads[k] ?? -1;
+    return { track: t, road, roadS0: road >= 0 ? t.sOf(roads[road].pts[0]) : 0, poly: t.pts, crest: t.lifts?.[0] ?? { height: 0 }, tarmac: !!t.surface?.some((r) => r.kind === "tarmac"), inlets: [0, 0] };
+  });
+  roadTrack = [];
+  for (const rec of recs) if (rec.road >= 0) roadTrack[rec.road] = rec;
+  trackList.splice(0, trackList.length, ...list);
+  hasRaceway = recs.some((r) => r.road >= 0);
+  anyTarmac = recs.some((r) => r.tarmac);
+
+  const bodies = (cfg.waters || []).filter((b) => b.points?.length >= 2);
+  const inlets = [];
+  for (const rec of recs) { // each track's inlets in turn, after the world's own bodies; an inlet is cut and levelled like the hub river
+    const own = (rec.track.water || []).filter((w) => w.kind !== "lake").map((w) => inletBody(rec.track, w, HUB_RIVER));
+    rec.inlets = [bodies.length + inlets.length, bodies.length + inlets.length + own.length];
+    inlets.push(...own);
+  }
   const channels = [...bodies, ...inlets].map((b) => ({ fords: [], bridges: true, ...sampled(b) }));
-  const lakeList = trackWater.filter((w) => w.kind === "lake").map((w, i) => ({ ...lakeBody(cfg.track, w, HUB_RIVER), body: channels.length + i }));
+  const lakeList = recs.flatMap((rec) => (rec.track.water || []).filter((w) => w.kind === "lake").map((w) => lakeBody(rec.track, w, HUB_RIVER))).map((L, i) => ({ ...L, body: channels.length + i }));
   waters.splice(0, waters.length, ...channels, ...lakeList); // lakes last: waters[0] is river-shaped whenever there is one
   lakes = lakeList;
   river = channels[0] ?? NO_RIVER;
@@ -790,34 +857,25 @@ export function configureTerrain(cfg) {
   WATER_LEVEL = waters[0]?.level ?? 0;
   crossings.splice(0, crossings.length, ...findCrossings());
 
-  track = cfg.track ?? null;
-  hasTarmac = !!track?.surface?.some((r) => r.kind === "tarmac");
-  trackRoadS0 = track && trackRoad >= 0 ? track.sOf(roads[trackRoad].pts[0]) : 0;
-  // The track's ramps are given in track s; placeJump measures road s from points[0]
-  const ramps = track && trackRoad >= 0 ? (track.ramps || []).map(({ s, side, length, height, width }) => ({ road: trackRoad, s: roadS(s), side, length, height, width })) : [];
-  jumps.splice(0, jumps.length, ...(cfg.jumps || []).map(placeJump), ...ramps.map(placeJump).map((j, i) => waterJump(j, track.ramps[i].s, bodies.length)));
+  // Each track's ramps are given in track s; placeJump measures road s from points[0]
+  const ramps = recs.flatMap((rec) => (rec.road < 0 ? [] : (rec.track.ramps || []).map(({ s, side, length, height, width }) =>
+    waterJump(placeJump({ road: rec.road, s: roadS(rec, s), side, length, height, width }), s, rec))));
+  jumps.splice(0, jumps.length, ...(cfg.jumps || []).map(placeJump), ...ramps);
   freeJumpPads.splice(0, freeJumpPads.length, ...jumps.filter((j) => j.road == null).map(freeJumpPad));
   builderSlots.splice(0, builderSlots.length, ...placeBuilderSlots(cfg.stops || []));
   plazas.splice(0, plazas.length, ...Object.values(cfg.districts || {}).filter((d) => d.plaza !== false));
 
-  trackPts = track ? track.pts : [];
-  trackCum = track ? track.cum : [];
-  trackLen = track ? track.len : 0;
-  TRACK_HALF = track ? track.half : 0;
-  GATE_HALF = track ? track.half + 1.5 : 0;
-  trackPoly = trackPts;
-  // Each gate keeps its own half-width (a per-gate `half` in the definition); s is rounded as track.checkpoints has it
-  raceGates.splice(0, raceGates.length, ...(track ? track.gates.map((g) => { const s = Math.round(g.s); return { i: g.i, s, ...trackAt(s), w: g.w }; }) : []));
-  if (track && trackRoad >= 0) {
-    const drift = Math.abs(roads[trackRoad].len - track.len);
-    if (drift > 0.5) console.warn(`[eco] raceway: the road is ${roads[trackRoad].len.toFixed(1)} m but the track's lap is ${track.len.toFixed(1)} m`);
+  for (const rec of recs) {
+    if (rec.road < 0) continue;
+    const drift = Math.abs(roads[rec.road].len - rec.track.len);
+    if (drift > 0.5) console.warn(`[eco] raceway: the road is ${roads[rec.road].len.toFixed(1)} m but ${rec.track.id}'s lap is ${rec.track.len.toFixed(1)} m`);
   }
-  CREST = track?.lifts?.[0] ?? { height: 0 };
+  activate(recs[0] ?? null);
   bowl = cfg.bowl?.height ? cfg.bowl : null;
 
   kerbGapCache.clear();
   setRidgeSeries(ridgeState.closes); // the profile is scaled to the ridge road's length
 }
 // The hub, from content.js
-const hubConfig = () => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS, jumps: JUMPS, waters: WATERS, track: TRACK, districts: DISTRICTS, stops: STOPS });
+const hubConfig = () => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, stops: STOPS });
 configureTerrain(hubConfig());

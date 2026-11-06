@@ -169,6 +169,9 @@ if (fillYard) Object.assign(fillYard, { pos: [-30, -84], face: [-30, -100] });
 // qa/track-realfi-unit.mjs pins them to the published values. Change the track and give it a new id.
 // Measured 30 Oct 2026 (642.2 m a lap; 21.4 s is the fastest lap the worker accepts).
 export const RACE_TRACK = { id: TRACK.id, checkpoints: TRACK.checkpoints, length: TRACK.len };
+// Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. The n-th
+// road of kind "track" in ROADS is the n-th track's. RealFi only until the Lagoon joins (tracks-in-world Task 4).
+export const TRACKS = [{ key: "raceway", track: TRACK }];
 
 // Directions out of each district (to HQ and along the ring), kept clear of buildings
 for (const key of RING_KEYS) {
