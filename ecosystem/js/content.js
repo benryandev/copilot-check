@@ -184,11 +184,12 @@ for (const key of RING_KEYS) {
 
 // ── The Lagoon (tracks-in-world, 7 Nov 2026): its venue track moved into the hub, northeast past Earn & Collateral ──
 // Placed by its venue frame (track-math.js placeTrack): world = at + Rot(turn) · venue. Ben's sketch (map "A") put the centre
-// at (355, -288) turned -0.68; the centre is kept and the turn is 0.85, so the start straight's outside at s 65 (track.home,
-// where the venue page's road home left it) faces the ring (8 degrees off HQ) and its road, 210 m, runs straight from
-// Collateral. The closest point is 383 m from HQ, 169 m from RealFi and 155 m from the Earn and Collateral plazas
-// (qa/content-unit.mjs); the farthest, 560 m from HQ, sets the world's radius (terrain.js worldRadiusFor: 610).
-export const LAGOON_PLACE = { at: [355, -288], turn: 0.85 };
+// at (355, -288) turned -0.68; that turn points the start straight's outside at s 65 (track.home, where the venue page's road
+// home left it) away from the ring. Turned 0.52 it faces the ring, and the centre moves in to keep the Lagoon about 300 m
+// from HQ, as Ben agreed (about a 12 second drive): the closest point is 297 m from HQ, 161 m from RealFi, 63 m from Earn's
+// plaza and 104 m from Collateral's, and over 110 m from the Earn ring roads (qa/content-unit.mjs). Its road runs 140 m from
+// Collateral; its farthest point, 483 m from HQ, sets the world's radius (terrain.js worldRadiusFor: 530).
+export const LAGOON_PLACE = { at: [249, -275], turn: 0.52 };
 export const LAGOON = placeTrack(lagoon, LAGOON_PLACE);
 DISTRICTS.lagoon = { key: "lagoon", name: LAGOON.name, colour: 0x2fa7c9, board: null, ring: -1, centre: LAGOON_PLACE.at, radius: 165, plaza: false };
 // Where a track's road meets it, from its `home` ({ s, side }): square off the centreline at s, clear of the track's edge by

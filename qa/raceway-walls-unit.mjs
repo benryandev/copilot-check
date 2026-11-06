@@ -27,7 +27,7 @@ test('wallBoxes groups four tyres per piece and falls back to one box per tyre',
 test('a placed track\'s wall boxes are its venue boxes moved and turned', async () => {
   const { placeTrack } = await import('../ecosystem/js/track-math.js');
   const { venueEntry } = await import('../ecosystem/js/entries.js');
-  const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default, place = { at: [355, -288], turn: 0.85 };
+  const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default, place = { at: [249, -275], turn: 0.52 };
   const v = venueEntry(lagoon, { slug: 'lagoon' }).track, p = placeTrack(lagoon, place);
   const a = wallBoxes(wallSpots(v)), b = wallBoxes(wallSpots(p), place.turn);
   assert.equal(a.length, b.length); assert.ok(a.some((w) => w.hx === 0.5), 'some lone tyres to check');

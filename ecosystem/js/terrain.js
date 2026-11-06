@@ -12,7 +12,7 @@ import { standSide } from "./stunt-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
-export const WORLD = { cx: 0, cz: 0, radius: 0 }; // the hub: worldRadiusFor its tracks, 610 with the Lagoon (395 before it, 280 before the raceway)
+export const WORLD = { cx: 0, cz: 0, radius: 0 }; // the hub: worldRadiusFor its tracks, 530 with the Lagoon (395 before it, 280 before the raceway)
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

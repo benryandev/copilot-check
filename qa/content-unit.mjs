@@ -63,13 +63,27 @@ test('the road to the Lagoon leaves a Collateral ring exit and meets the track w
 
 test('the Lagoon\'s start straight faces the ring, and the track clears Earn, Collateral and RealFi', () => {
   const m = homeMouth(placed), l = Math.hypot(m.x, m.z), cos = (-m.x * m.nx - m.z * m.nz) / l;
-  assert.ok(cos > Math.cos((15 * Math.PI) / 180), `the home's side points within 15 degrees of HQ (${(Math.acos(cos) * 180 / Math.PI).toFixed(1)})`);
+  assert.ok(cos > Math.cos((30 * Math.PI) / 180), `the home's side points within 30 degrees of HQ (${(Math.acos(cos) * 180 / Math.PI).toFixed(1)})`);
+  // and straight back along its road to where the road leaves Collateral's exit (its second point): one straight, no bend
+  const road = ROADS.find((r) => r.kind === 'track-road' && r.to === 'lagoon'), [bx, bz] = road.points[1], bl = Math.hypot(bx - m.x, bz - m.z);
+  const off = Math.asin(Math.abs((m.nx * (bz - m.z) - m.nz * (bx - m.x)) / bl)) * 180 / Math.PI;
+  assert.ok(off < 1, `the road runs straight from Collateral to the home (${off.toFixed(2)} degrees off its line)`);
   for (const k of ['earn', 'collateral']) {
     const d = DISTRICTS[k], gap = Math.min(...placed.pts.map(([x, z]) => Math.hypot(x - d.centre[0], z - d.centre[1]))) - d.radius;
     assert.ok(gap >= 25, `${k}: ${gap.toFixed(1)} m from its plaza's edge`);
   }
   let rf = Infinity; for (const [x, z] of placed.pts) for (const [a, b] of TRACK.pts) rf = Math.min(rf, Math.hypot(x - a, z - b));
   assert.ok(rf >= 150, `RealFi ${rf.toFixed(1)} m`);
+  // It sits behind Earn: clear of the ring roads either side of Earn's plaza too
+  const segDist = (pts, x, z) => { let b = Infinity; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)); b = Math.min(b, Math.hypot(x - ax - vx * u, z - az - vz * u)); } return b; };
+  for (const [a, b] of [['earn', 'collateral'], ['perps', 'earn']]) {
+    const ring = ROADS.find((r) => r.kind === 'ring' && ((r.from === a && r.to === b) || (r.from === b && r.to === a)));
+    const gap = Math.min(...placed.pts.map(([x, z]) => segDist(ring.points, x, z)));
+    assert.ok(gap >= 25, `the ${a}–${b} ring road: ${gap.toFixed(1)} m`);
+  }
+  // About 300 m from HQ at its closest (Ben, 7 Nov 2026)
+  const near = Math.min(...placed.pts.map(([x, z]) => Math.hypot(x, z)));
+  assert.ok(near > 280 && near < 320, `closest point ${near.toFixed(0)} m from HQ`);
 });
 
 test('an empty venue list adds no road, so the pre-venue list is what the hub had with none', () => {
