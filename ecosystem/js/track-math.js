@@ -80,3 +80,34 @@ export function resolveTrack(def) {
 
   return { ...def, half, toWorld, worldPoints, curve, pts, cum, len, at, sOf, gates, checkpoints };
 }
+
+// Rot(t)(x, z) = (x cos t - z sin t, x sin t + z cos t)
+const rotate = (t, x, z) => { const c = Math.cos(t), s = Math.sin(t); return [x * c - z * s, x * s + z * c]; };
+
+// A venue track moved into the main world: world = at + Rot(turn) * venue, the venue frame being entries.js venueEntry's
+// (centroid at the origin, angle 0). In frameToWorld's terms that is angle = turn, origin = at - Rot(turn) * centroid.
+// `mod` is a venue track (plain data) or a function of a frame. Headings change by -turn (the car faces (-sin h, -cos h)).
+export function placeTrack(mod, place) {
+  const defAt = (frame) => (typeof mod === "function" ? mod(frame) : { ...mod, frame });
+  const zero = frameToWorld({ origin: [0, 0], angle: 0 });
+  const w = defAt({ origin: [0, 0], angle: 0 }).points.map(([x, y]) => zero(x, y));
+  const cx = w.reduce((a, p) => a + p[0], 0) / w.length, cz = w.reduce((a, p) => a + p[1], 0) / w.length;
+  const [rx, rz] = rotate(place.turn, cx, cz);
+  const track = resolveTrack(defAt({ origin: [place.at[0] - rx, place.at[1] - rz], angle: place.turn }));
+  track.place = place;
+  return track;
+}
+
+// Lap-trace samples are [t ms, x, z, heading]. A track with no place (RealFi) is already in world coordinates.
+export function traceToWorld(track, [t, x, z, h]) {
+  const pl = track.place;
+  if (!pl) return [t, x, z, h];
+  const [rx, rz] = rotate(pl.turn, x, z);
+  return [t, pl.at[0] + rx, pl.at[1] + rz, h - pl.turn];
+}
+export function worldToTrace(track, [t, x, z, h]) {
+  const pl = track.place;
+  if (!pl) return [t, x, z, h];
+  const [vx, vz] = rotate(-pl.turn, x - pl.at[0], z - pl.at[1]);
+  return [t, vx, vz, h + pl.turn];
+}
