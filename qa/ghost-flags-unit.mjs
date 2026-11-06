@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible } from '../ecosystem/js/ghost-math.js';
-import { checkpointFlags, FLAG_W, FLAG_H, FLAG_TOE } from '../ecosystem/js/flags-math.js';
+import { checkpointFlags, FLAG_W, FLAG_H, FLAG_TOE, FLAG_BASE } from '../ecosystem/js/flags-math.js';
 
 test('the ghost label is the name alone, the time stays on the board', () => {
   assert.equal(ghostLabel({ name: 'SellOuT', ms: 30663 }), 'SellOuT');
@@ -40,14 +40,15 @@ test('checkpoint flags: one each side, wholly outside the gate, nothing over the
   for (const half of [6, 7.5]) {
     const flags = checkpointFlags(half);
     assert.equal(flags.length, 2);
-    const [l, r] = flags;
-    assert.equal(l.side, -1); assert.equal(r.side, 1);
+    const [a, b] = flags; // side -1 and +1 (the gate's -x and +x)
+    assert.equal(a.side, -1); assert.equal(b.side, 1);
     for (const f of flags) {
       assert.ok(Math.abs(f.x) - FLAG_W / 2 >= half + 0.5, `inner edge clear of the road at half ${half}`);
       assert.equal(f.yaw, f.side * FLAG_TOE);
-      assert.equal(f.y, 0.6 + FLAG_H / 2);
+      assert.equal(f.y, FLAG_BASE + FLAG_H / 2);
+      assert.ok(f.y - FLAG_H / 2 >= 1.15, 'the flag clears a tyre wall (stacks 1.08 m tall) where a gate sits at a wall');
     }
-    assert.equal(l.x, -r.x);
+    assert.equal(a.x, -b.x);
   }
   assert.ok(FLAG_TOE > 0 && FLAG_TOE <= 0.35, 'a slight turn, not side-on');
 });

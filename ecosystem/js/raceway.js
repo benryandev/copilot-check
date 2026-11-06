@@ -6,7 +6,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { raceGates, trackAt, trackDef, terrainHeight, TRACK_HALF, GATE_HALF, districts } from "./terrain.js";
 import { boardHeader, brandFor, racewayProps } from "./sponsor-math.js";
 import { wallSpots, wallBoxes } from "./walls-math.js";
-import { checkpointFlags, FLAG_W, FLAG_H } from "./flags-math.js";
+import { checkpointFlags, FLAG_W, FLAG_H, FLAG_BASE } from "./flags-math.js";
 import { MARKER, markerPos, drapedRing, drapedDisc } from "./focus-math.js";
 import {
   M, accent, box, cyl, mesh, canvasTexture, colliders, redraws, groupFor, addCollider, addProp, orientedBox, tintedBasic, makeLabel,
@@ -107,13 +107,13 @@ function buildGate(parent, gate, lineMat) {
     const flag = new THREE.Group();
     flag.position.set(f.x, 0, 0);
     flag.rotation.y = f.yaw;
-    const pole = cyl(0.08, FLAG_H + 0.75, M.trim, -f.side * (FLAG_W / 2 + 0.06), 0, 0, 8); // on the flag's road-side edge
+    const pole = cyl(0.08, FLAG_BASE + FLAG_H + 0.15, M.trim, -f.side * (FLAG_W / 2 + 0.06), 0, 0, 8); // on the flag's road-side edge
     pole.castShadow = false;
     const b = banner(FLAG_W, FLAG_H, 320, (ctx, w, h) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0); // drawn more than once (the logo's load redraws every banner)
       ctx.fillStyle = B().band;
       ctx.fillRect(0, 0, w, h);
-      // A chequered column down the edge away from the road, as the driver sees it (the canvas's right is on their right)
+      // A chequered column down the flag's road-side edge on the face a driver sees coming in, so the pair frames the road
       const sq = w * 0.16, out = f.side > 0, cx = out ? w - 2 * sq : 0;
       for (let j = 0; j * sq < h; j++) for (let i = 0; i < 2; i++) {
         ctx.fillStyle = (i + j) % 2 ? "#111111" : "#f5f5f5";
