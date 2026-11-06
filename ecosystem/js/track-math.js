@@ -84,15 +84,23 @@ export function resolveTrack(def) {
 // Rot(t)(x, z) = (x cos t - z sin t, x sin t + z cos t)
 const rotate = (t, x, z) => { const c = Math.cos(t), s = Math.sin(t); return [x * c - z * s, x * s + z * c]; };
 
-// A venue track moved into the main world: world = at + Rot(turn) * venue, the venue frame being entries.js venueEntry's
-// (centroid at the origin, angle 0). In frameToWorld's terms that is angle = turn, origin = at - Rot(turn) * centroid.
-// `mod` is a venue track (plain data) or a function of a frame. Headings change by -turn (the car faces (-sin h, -cos h)).
-export function placeTrack(mod, place) {
+// The venue frame shared by venueEntry and placeTrack: defAt(frame) builds the track definition for a frame, and c is the
+// centroid of its points (so a track resolved at origin -c, angle 0 sits centred on the origin). `mod` is a venue track
+// (plain data) or a function of a frame.
+export function venueFrame(mod) {
   const defAt = (frame) => (typeof mod === "function" ? mod(frame) : { ...mod, frame });
   const zero = frameToWorld({ origin: [0, 0], angle: 0 });
   const w = defAt({ origin: [0, 0], angle: 0 }).points.map(([x, y]) => zero(x, y));
-  const cx = w.reduce((a, p) => a + p[0], 0) / w.length, cz = w.reduce((a, p) => a + p[1], 0) / w.length;
-  const [rx, rz] = rotate(place.turn, cx, cz);
+  const c = [w.reduce((a, p) => a + p[0], 0) / w.length, w.reduce((a, p) => a + p[1], 0) / w.length];
+  return { defAt, c };
+}
+
+// A venue track moved into the main world: world = at + Rot(turn) * venue, the venue frame being venueEntry's
+// (centroid at the origin, angle 0). In frameToWorld's terms that is angle = turn, origin = at - Rot(turn) * centroid.
+// Headings change by -turn (the car faces (-sin h, -cos h)).
+export function placeTrack(mod, place) {
+  const { defAt, c } = venueFrame(mod);
+  const [rx, rz] = rotate(place.turn, c[0], c[1]);
   const track = resolveTrack(defAt({ origin: [place.at[0] - rx, place.at[1] - rz], angle: place.turn }));
   track.place = place;
   return track;

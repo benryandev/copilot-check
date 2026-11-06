@@ -62,3 +62,10 @@ test('RealFi has no placement: both trace functions return the input unchanged',
   assert.deepEqual(worldToTrace(t, p), p);
   assert.equal(t.place, undefined);
 });
+
+test('placeTrack works on a function-form track (RealFi takes a frame)', () => {
+  const P = PLACES[0];
+  const ref = venueEntry(realfi, { slug: 'realfi' }).track, t = placeTrack(realfi, P);
+  assert.ok(Math.abs(t.len - ref.len) < 1e-3);
+  ref.pts.forEach((p, i) => { const w = move(P, p); assert.ok(Math.hypot(t.pts[i][0] - w[0], t.pts[i][1] - w[1]) < 1e-3); });
+});

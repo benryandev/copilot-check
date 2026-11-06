@@ -3,7 +3,7 @@
 // track module resolved at the venue origin in a world sized to it, with only the raceway and the portal home built.
 
 import { SPAWN, MULTIPLAYER, HUB_COLOUR } from "./content.js";
-import { frameToWorld, resolveTrack } from "./track-math.js";
+import { frameToWorld, resolveTrack, venueFrame } from "./track-math.js";
 import { venueArchRoad } from "./portal-math.js";
 
 const BUILDERS = ["districts", "stops", "boards", "monuments", "yard", "ridge", "windsocks", "blimp", "furniture", "signs", "props", "bridges", "raceway", "portal", "stands"];
@@ -33,10 +33,7 @@ const FLIGHT = { back: 60, height: 230, fog: 40, clouds: 150 };
 // The frame's origin is shifted so the centroid of the track's points lands on the venue origin, angle 0, which moves
 // every coordinate given in the track's own frame (the start, any gate `at`, the water) with it.
 export function venueEntry(mod, { slug }) {
-  const defAt = (frame) => (typeof mod === "function" ? mod(frame) : { ...mod, frame });
-  const zero = frameToWorld({ origin: [0, 0], angle: 0 });
-  const w = defAt({ origin: [0, 0], angle: 0 }).points.map(([x, y]) => zero(x, y));
-  const cx = w.reduce((a, p) => a + p[0], 0) / w.length, cz = w.reduce((a, p) => a + p[1], 0) / w.length;
+  const { defAt, c: [cx, cz] } = venueFrame(mod);
   const track = resolveTrack(defAt({ origin: [-cx, -cz], angle: 0 }));
   const extent = Math.max(...track.pts.map(([x, z]) => Math.hypot(x, z)));
   const radius = extent + 80;
