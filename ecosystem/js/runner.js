@@ -29,7 +29,7 @@ import {
 } from "./build.js";
 import { buildStands } from "./stands.js";
 import { buildWorldTrees, treeDensity } from "./trees.js";
-import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./car.js";
+import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights, setCarDesign, designFor } from "./car.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
 import { celebrationNote } from "./race-live-math.js";
@@ -206,7 +206,8 @@ export async function runWorld(entry) {
   }
 
   // ── Car ───────────────────────────────────────────────────────────────
-  const car = createCar(entry.carColour); // the hub green (entries.js)
+  const pinnedCar = new URLSearchParams(location.search).get("car"); // ?car=0..3 pins a design (testing)
+  const car = createCar(entry.carColour, pinnedCar != null ? Number(pinnedCar) : undefined); // the hub green (entries.js)
   scene.add(car.group);
   Object.assign(car.s, { x: entry.spawn.x, z: entry.spawn.z, heading: entry.spawn.heading, y: groundHeight(entry.spawn.x, entry.spawn.z) });
 
@@ -941,7 +942,7 @@ export async function runWorld(entry) {
   }
 
   // ── Other visitors ────────────────────────────────────────────────────
-  initPeers({ scene, car, zone: entry.zone, tierName: () => tierName, enabled: entry.multiplayer && new URLSearchParams(location.search).get("mp") !== "0", spray: sprayAt });
+  initPeers({ scene, car, zone: entry.zone, tierName: () => tierName, enabled: entry.multiplayer && new URLSearchParams(location.search).get("mp") !== "0", spray: sprayAt, onMe: (id) => { if (pinnedCar == null) setCarDesign(car, designFor(id)); } });
   const peerItem = (p) => {
     const li = document.createElement("li");
     li.className = "peers-item";

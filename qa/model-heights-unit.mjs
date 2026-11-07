@@ -14,7 +14,7 @@ test('HEIGHT matches every glb within 0.15 m, and every glb has an entry', () =>
     assert.ok(Math.abs(HEIGHT[shape] - h) < 0.15, `${shape}: table ${HEIGHT[shape]}, glb ${h.toFixed(1)}`);
   }
   const known = new Set(Object.values(FILE));
-  for (const f of readdirSync(models)) if (f.endsWith('.glb') && f !== 'car.glb') assert.ok(known.has(f), `${f} has no HEIGHT entry`);
+  for (const f of readdirSync(models)) if (f.endsWith('.glb') && !/^car(-[a-z])?\.glb$/.test(f)) assert.ok(known.has(f), `${f} has no HEIGHT entry`);
 });
 
 test('primitives have heights; an unknown shape falls back to 8 m', () => {

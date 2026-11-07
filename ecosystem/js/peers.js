@@ -5,6 +5,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { groundHeight, racewayName, onWater, districts } from "./terrain.js";
 import { paint as carPaint } from "./build.js";
+import { designBody, designFor } from "./car.js";
 import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
@@ -17,6 +18,7 @@ const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const round1 = (v) => Math.round(v * 10) / 10, round2 = (v) => Math.round(v * 100) / 100;
 
+let designSet = false;
 let hooks = {}; // { scene, car, tierName(), socket?() }
 let url = WS_DEFAULT;
 let ws = null, status = "off", me = null, attempt = 0, retry = null, everOn = false, injected = false, enabled = false;
@@ -95,6 +97,7 @@ function handle(m) {
   switch (m.t) {
     case "ok":
       me = { id: m.id, name: m.name, colour: m.colour };
+      if (!designSet) { designSet = true; hooks.onMe?.(m.id); } // our car takes the room's design for us (once: a reconnect keeps it)
       status = "on"; everOn = true; attempt = 0;
       clearAll();
       roomZones = null; keepZones(m.zones);
@@ -198,8 +201,8 @@ export function setRacers(ids) {
 }
 
 let heartbeat = null;
-export function initPeers({ scene, car, tierName, enabled: on = true, wsUrl, socket, spray, zone: z = "hub" }) {
-  hooks = { scene, car, tierName: tierName || (() => "high"), socket, spray };
+export function initPeers({ scene, car, tierName, enabled: on = true, wsUrl, socket, spray, zone: z = "hub", onMe }) {
+  hooks = { scene, car, tierName: tierName || (() => "high"), socket, spray, onMe };
   zone = zoneOf(z);
   enabled = on;
   if (!enabled) { status = "off"; emit({ type: "off" }); return; }
@@ -247,15 +250,14 @@ function buildCar(p) {
     await hooks.car?.ready;
     if (peers.get(p.id) !== p || p.building !== job) return; // left, or put away, while the model loaded
     const group = markLive(new THREE.Group(), true); // drives about: the whole car stays automatic (freeze.js)
-    const body = hooks.car.tilt.clone(true);
-    body.rotation.set(0, 0, 0);
-    body.scale.set(1, 1, 1);
+    const body = await designBody(designFor(p.id), colourOf(p.colour));
+    if (peers.get(p.id) !== p || p.building !== job) return;
     const mats = [];
     const paint = carPaint(colourOf(p.colour));
     const low = hooks.tierName() === "low";
     body.traverse((o) => {
       if (!o.isMesh) return;
-      const m = (o.material?.userData?.accent ? paint : o.material).clone(); // own copy, so this car can fade alone
+      const m = (o.material?.userData?.accent || o.material?.name === "Accent" ? paint : o.material).clone(); // own copy, so this car can fade alone
       o.material = m;
       mats.push(m);
       o.castShadow = !low;

@@ -15,7 +15,33 @@ import { steerInput } from "./stick-math.js";
 export const CAR_R = 1.6;
 const MAX_R = 9, BRAKE = 34, ROLL = 5; // top speed, pull and steering come from the surface (car-math.js SURFACES)
 
-export function createCar(colour) {
+// Car designs: every one shares the same wheel layout (size, spacing, height), so they all drive and sit alike.
+// Each player gets one picked from the room's id for them, so everyone sees the same design for the same player.
+export const CAR_DESIGNS = ["car.glb", "car-a.glb", "car-b.glb", "car-c.glb"];
+export function designFor(id) {
+  let h = 2166136261;
+  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return (h >>> 0) % CAR_DESIGNS.length;
+}
+const designs = new Map(); // file → the loading glTF, fetched once and only when a car needs it
+function loadDesign(i) {
+  const f = CAR_DESIGNS[i] ?? CAR_DESIGNS[0];
+  if (!designs.has(f)) designs.set(f, new GLTFLoader().loadAsync(`/ecosystem/models/${f}`));
+  return designs.get(f);
+}
+// A painted copy of a design, for other players' cars
+export async function designBody(i, colour) {
+  const model = (await loadDesign(i)).scene.clone(true);
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const name = o.material?.name;
+    if (name === "Accent") o.material = paint(colour);
+    else if (name === "Tyre") o.material = M.tyre;
+  });
+  return model;
+}
+
+export function createCar(colour, design = Math.floor(Math.random() * CAR_DESIGNS.length)) {
   const car = markLive(new THREE.Group(), true); // the car and everything inside it moves: never frozen (freeze.js)
   const tilt = new THREE.Group(); // pitch, roll and squash live here
   car.add(tilt);
@@ -35,21 +61,32 @@ export function createCar(colour) {
   }
   const s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, wall: false };
   const out = { group: car, tilt, body, wheels, s };
-  out.ready = upgradeCar(out, colour);
+  out.colour = colour;
+  out.design = design;
+  out.ready = upgradeCar(out, colour, design);
   return out;
+}
+
+// Switch our own car to another design (the room's pick for us arrives after the car is built)
+export function setCarDesign(car, design) {
+  if (car.design === design) return car.ready;
+  car.design = design;
+  car.ready = upgradeCar(car, car.colour, design);
+  return car.ready;
 }
 
 // Swap the box car for the Blender model once it loads (models/car.glb, made in Blender).
 // Its "Accent" material takes the theme-aware accent; wheels keep steering and spinning.
-async function upgradeCar(car, colour) {
+async function upgradeCar(car, colour, design = 0) {
   let gltf;
   try {
-    gltf = await new GLTFLoader().loadAsync("/ecosystem/models/car.glb");
+    gltf = await loadDesign(design);
   } catch (err) {
     console.warn("[eco] car model", err);
     return;
   }
-  const model = gltf.scene;
+  if (car.design !== undefined && car.design !== design) return; // a newer pick came in while this one loaded
+  const model = gltf.scene.clone(true);
   const wheels = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
