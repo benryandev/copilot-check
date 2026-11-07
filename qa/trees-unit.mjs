@@ -68,10 +68,9 @@ test('counts per tier: the belt halves on the phone and low tiers', () => withLa
   assert.ok(Math.abs(thin.count - N / 2) <= N * 0.05);
 }));
 
-test('the runner: the ring belt on a venue, the world\'s trees on the hub, density from the tier', () => {
+test('the runner: the world\'s trees on the hub (no venue ring since the venue page went), density from the tier', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.doesNotMatch(src, /buildArchTrees/);
-  assert.match(src, /if \(entry\.kind === "venue"\) treeBelts\.push\(buildTreeBelt\(scene, WORLD\.radius, pal\(\), \{ density: treeDensity\(tierName\) \}\)\)/);
+  assert.doesNotMatch(src, /buildArchTrees|buildTreeBelt/);
   assert.match(src, /treeBelts\.forEach\(\(b\) => b\.userData\.setDensity\(treeDensity\(tierName\)\)\)/);
   // Task 7: the hub's trees, kept clear of the colliders already placed, every trunk box in the colliders, the grid told
   const hub = src.slice(src.indexOf('if (entry.kind === "hub") {'));

@@ -7,10 +7,9 @@ import { guidePath, guidesForStop, sortedGuides } from './guide-render.mjs';
 export { THEME_TOGGLE };
 const DOCS = 'https://docs.strikefinance.org';
 
-// Venues (tracks on their own pages, content.js VENUES): a name, one line and a URL. The Lagoon is on (plan 5 Task 5); an
-// empty list adds nothing. A venue's own `line` wins; otherwise a plain default.
-export const venueLine = (v) => v.line || `${v.name}, a track on its own page, reached by a road off the ring.`;
-const venueList = (ctx) => ctx.venues || [];
+// Tracks (content.js TRACKS past the Raceway, tools/site-pages.mjs trackListings): a name, one line and the link into the
+// world that lands on the track's grid (/ecosystem/?track=<slug>). An empty list adds nothing.
+const trackList = (ctx) => ctx.tracks || [];
 
 // Page order: the hub, the ring clockwise from north (content.js ORDER), then the two off-ring places.
 export const ORDER = ['hub', 'perps', 'earn', 'collateral', 'partners', 'developers', 'analytics', 'community', 'token', 'chains', 'raceway', 'yard'];
@@ -62,16 +61,16 @@ ${stop.points.map((t) => `          <li>${esc(t)}</li>`).join('\n')}
       </article>`;
 }
 
-function renderVenues(venues) {
-  if (!venues.length) return '';
+function renderTracks(tracks) {
+  if (!tracks.length) return '';
   return `
-    <section class="district district-venues" id="venues" aria-labelledby="h-venues">
-      <h2 id="h-venues">Venues</h2>
-      <p class="district-line">Tracks on their own pages, each reached by a road off the ring.</p>
-${venues.map((v) => `      <article class="stop district-venues" id="venue-${esc(v.key)}">
-        <h3>${esc(v.name)}</h3>
-        <p>${esc(venueLine(v))}</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="${esc(v.url)}">Drive there</a></p>
+    <section class="district district-tracks" id="tracks" aria-labelledby="h-tracks">
+      <h2 id="h-tracks">Tracks</h2>
+      <p class="district-line">More timed laps in the world, each with its own leaderboard and the leader's ghost.</p>
+${tracks.map((t) => `      <article class="stop district-tracks" id="track-${esc(t.key)}">
+        <h3>${esc(t.name)}</h3>
+        <p>${esc(t.line)}</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="${esc(t.url)}">Drive there</a></p>
       </article>`).join('\n')}
     </section>`;
 }
@@ -164,12 +163,12 @@ export function renderStopsPage(ctx) {
       <details class="stops-jump" id="stops-jump">
         <summary>Jump to a district</summary>
         <ul>
-${nav}${venueList(ctx).length ? '\n        <li><a href="#venues">Venues</a></li>' : ''}
+${nav}${trackList(ctx).length ? '\n        <li><a href="#tracks">Tracks</a></li>' : ''}
         </ul>
       </details>
     </nav>
     <main class="stops-main" id="main">
-${order.map((k) => renderDistrict(k, ctx)).join('\n')}${renderVenues(venueList(ctx))}
+${order.map((k) => renderDistrict(k, ctx)).join('\n')}${renderTracks(trackList(ctx))}
     </main>
   </div>
   <footer class="br-band-dark">
@@ -196,12 +195,12 @@ ${entries.map((e) => `  <url>\n    <loc>${esc(e.loc)}</loc>\n    <lastmod>${esc(
 // /llms.txt (llmstxt.org): the site's name, a one-paragraph summary, then the tools, the world and the guides, each
 // entry a link and one line. The guides come from guides.json, so a new guide appears on the next site-pages run.
 // No dates inside, so the file's bytes move only when an entry does.
-export function renderLlmsTxt({ guides, venues = [] }) {
+export function renderLlmsTxt({ guides, tracks = [] }) {
   const entry = (name, url, line) => `- [${name}](${url}): ${line}`;
   const guideEntries = sortedGuides(guides).map((g) => entry(g.title, SITE + guidePath(g.slug), g.subtitle));
-  const venueSection = venues.length ? `## Venues
+  const trackSection = tracks.length ? `## Tracks
 
-${venues.map((v) => entry(v.name, SITE + v.url, venueLine(v))).join('\n')}
+${tracks.map((t) => entry(t.name, SITE + t.url, t.line)).join('\n')}
 
 ` : '';
   return `# Copilot Check
@@ -221,7 +220,7 @@ ${entry('Copilot Watch', 'https://t.me/CopilotWatchBot', 'a Telegram bot that se
 ${entry('Strike Ecosystem', SITE + '/ecosystem/', 'a drivable 3D map of Strike\'s features, with districts on dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a raceway, and a yard where every trade on Strike arrives as a crate.')}
 ${entry('Every stop, as text', SITE + '/ecosystem/stops/', 'every district and every stop in the world as plain text, what each feature does, each with a link that opens the world at that pad.')}
 
-${venueSection}## Guides
+${trackSection}## Guides
 
 ${entry('Strike guides: start here', SITE + '/ecosystem/guides/', 'plain-English guides to Strike, from what a perp is to a first small trade, each one opening inside the world.')}
 ${guideEntries.join('\n')}

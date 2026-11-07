@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STOPS, DISTRICTS, VENUES } from '../ecosystem/js/content.js';
+import { STOPS, DISTRICTS, TRACKS } from '../ecosystem/js/content.js';
+import { trackSlug } from '../ecosystem/js/deeplink-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
 import { ORDER, renderLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
 import { guidePath, renderGuidePage, renderGuidesIndex, renderGuidesModule, renderStillsCss } from './lib/guide-render.mjs';
@@ -48,6 +49,11 @@ const PAGES = [
   { path: '/ecosystem/guides/', render: 'guides-index' },
 ];
 
+// The tracks past the Raceway (RealFi is the Raceway district's stop), each listed by its link into the world, which lands
+// on its grid (deeplink-math.js). They are not pages: the old /ecosystem/tracks/<slug>/ pages redirect there (vercel.json),
+// so the sitemap and the state carry none.
+export const trackListings = (list = TRACKS) => list.filter((t) => t.line).map((t) => ({ key: t.key, name: t.track.name, url: `/ecosystem/?track=${trackSlug(t.track.id)}`, line: t.line }));
+
 export function readState() {
   try { return JSON.parse(readFileSync(join(ROOT, STATE_PATH), 'utf8')); } catch { return {}; }
 }
@@ -58,17 +64,15 @@ export function readGuides() {
 export const localToday = (ms = Date.now()) => new Date(ms + 10 * 3600 * 1000).toISOString().slice(0, 10);
 const isoToday = localToday;
 
-export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), venues = VENUES } = {}) {
+export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), tracks = trackListings() } = {}) {
   const guides = guidesFile.guides || {};
-  const base = { stops: STOPS, districts: DISTRICTS, order: ORDER, labels: LABELS, guides, venues };
+  const base = { stops: STOPS, districts: DISTRICTS, order: ORDER, labels: LABELS, guides, tracks };
   const renders = {
     stops: () => renderStopsPage({ ...base, generated: DATE_MARK }),
     'guides-index': () => renderGuidesIndex(guidesFile, base),
   };
   for (const g of Object.values(guides)) renders[g.slug] = () => renderGuidePage(g, base);
-  // A venue's page hashes its own directory (ecosystem/tracks/<slug>/); with VENUES empty this adds nothing
-  const venuePages = venues.map((v) => ({ path: v.url, files: [v.url.replace(/^\//, '').replace(/\/$/, '')] }));
-  const pages = [...PAGES, ...Object.values(guides).map((g) => ({ path: guidePath(g.slug), render: g.slug })), ...venuePages];
+  const pages = [...PAGES, ...Object.values(guides).map((g) => ({ path: guidePath(g.slug), render: g.slug }))];
   const next = {};
   const entries = pages.map((p) => {
     const hash = p.render ? sha(renders[p.render]()) : hashFiles(p.files);

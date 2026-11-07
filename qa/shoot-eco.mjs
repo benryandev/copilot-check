@@ -1,15 +1,16 @@
 // Design-QA screenshots for the ecosystem world (dev only).
-// Usage: node qa/shoot-eco.mjs [baseUrl] [--states=intro,map] [--widths=375,1280] [--themes=dark] [--page=/ecosystem/tracks/lagoon/]
-// --page shoots a venue page instead of the hub, its frames named eco-<slug>-<state>-<width>-<theme>.png (eco-lagoon-grid-375-dark.png)
-// so a venue run never overwrites the hub's: loading, intro (the direct-visit intro, the opening flight skipped with &arrive=0),
-// grid (the car on the grid once the intro closes), drive (up held until the car is past the start line and the lap clock
-// runs), peers (the car back behind the line with no lap running, three stand-ins apart on the grid in the venue's zone; a peer
+// Usage: node qa/shoot-eco.mjs [baseUrl] [--states=grid,map] [--widths=375,1280] [--themes=dark] [--track=lagoon]
+// --track shoots a track link (/ecosystem/?track=<slug>, where the old track pages redirect) instead of the plain hub visit,
+// its frames named eco-<slug>-<state>-<width>-<theme>.png (eco-lagoon-grid-375-dark.png) so a track run never overwrites the
+// hub's: loading, grid (the car on the track's grid with the track active, no intro, the opening flight skipped with
+// &arrive=0), drive (up held until the car is past the start line and the lap clock
+// runs), peers (the car back behind the line with no lap running, three stand-ins apart on the grid in the hub's zone; a peer
 // in another zone is parked, not drawn), jump (the lap run to the ramp's run-up first so the HUD counts its checkpoints, then
 // the car driven over the ramp at speed and shot in the air over the inlet, the stunt camera up), map, race (the finish sheet
-// with Lagoon times above its floor, a new best, each time stated once). raceway and ghost are hub states only: the venue is the track, so raceway would be
-// the grid again, and the ghost needs the open worker's board, which is a production check. (The portal states went with the
-// hub's arch: tracks-in-world Task 6.)
-// Shoots each state × width × theme to qa/shots/eco-<state>-<width>-<theme>.png (the venue's prefixed, above) and prints, per frame:
+// with Lagoon times above its floor, a new best, each time stated once). raceway and ghost are plain-visit states only: the
+// track run is on the track, so raceway would be the grid again, and the ghost needs the open worker's board, which is a
+// production check. (The portal states went with the hub's arch, tracks-in-world Task 6, and the venue page, Task 8.)
+// Shoots each state × width × theme to qa/shots/eco-<state>-<width>-<theme>.png (a track run's prefixed, above) and prints, per frame:
 //   - sideways scroll, sheets past the viewport, HUD pieces off-screen or overlapping each other;
 //   - tap targets under 44px on touch layouts (375 and 768 run as touch devices);
 //   - WCAG AA contrast on panel text. A translucent panel is tried over a black and a white scene and the worse
@@ -38,10 +39,11 @@ const PHONE = new Set([360, 375, 390, 430, 844]);
 const WIDTHS = (opt('widths') || ['360', '375', '390', '430', '844', '768', '1001', '1024', '1279', '1280', '1440', '1920']).map(Number);
 const THEMES = opt('themes') || ['light', 'dark'];
 const ALL = ['loading', 'arrive', 'intro', 'drive', 'boost', 'bridge', 'ford', 'stunt', 'ridge', 'windsocks', 'stop', 'plaza', 'yard', 'yardSheet', 'cabinet', 'arcade', 'peers', 'emote', 'peersSheet', 'map', 'mapEnd', 'raceway', 'walls', 'ghost', 'fireworks', 'raceGrid', 'racePos', 'raceInvite', 'race', 'deeplink', 'guide'];
-const PAGE = args.find(a => a.startsWith('--page='))?.slice(7) || null;
-const VENUE_STATES = ['loading', 'intro', 'grid', 'drive', 'peers', 'jump', 'map', 'race'];
-// A venue run's frames carry its slug (R30), so they sit beside the hub's instead of over them
-const SLUG = PAGE ? (/\/tracks\/([a-z0-9-]+)\/?/.exec(PAGE)?.[1] ?? 'venue') : null;
+const SLUG = args.find(a => a.startsWith('--track='))?.slice(8) || null;
+if (args.some(a => a.startsWith('--page='))) { console.error('--page went with the venue page (tracks-in-world Task 8): use --track=<slug>'); process.exit(2); }
+const PAGE = SLUG ? `/ecosystem/?track=${SLUG}` : null; // a track link: lands on the track's grid with it active
+const VENUE_STATES = ['loading', 'grid', 'drive', 'peers', 'jump', 'map', 'race'];
+// A track run's frames carry its slug (R30), so they sit beside the hub's instead of over them
 const PREFIX = SLUG ? `eco-${SLUG}-` : 'eco-';
 const pick = opt('states') || (PAGE ? VENUE_STATES : ALL);
 const hubFlow = !PAGE && pick.some(x => ALL.includes(x));
@@ -409,23 +411,21 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           await shot('guide', 600);
         }
       }
-      // A venue page: the car starts on the grid. Same states as the hub's where the page is the same. A direct visit plays the
-      // opening flight as the hub does (plan 5 Task 5), so it is skipped here with &arrive=0, as on the hub, and the grid is what is shot.
+      // A track link: the car starts on the track's grid with the track active and no intro. The opening flight over the track
+      // is skipped here with &arrive=0, as on the hub, and the grid is what is shot.
       if (venueFlow) {
-        await page.goto(`${base}${PAGE}?mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`${base}${PAGE}&mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
         if (pick.includes('loading')) { await sleep(150); await page.screenshot({ path: `${out}${PREFIX}loading-${tag}.png` }); }
         await page.waitForFunction(() => window.__eco && !document.getElementById('loader'), null, { timeout: 120000 });
         await page.evaluate(() => document.fonts.ready);
-        const grid = await page.evaluate(() => { const s = window.__eco.car.s; return { intro: document.getElementById('intro').open, holding: document.body.classList.contains('is-holding'), speed: s.speed, title: document.getElementById('where')?.textContent?.trim() }; });
-        // A direct visit (no record from an arch) opens the intro sheet after its flight (skipped here); a landing never does.
-        // Shot as it is shown, then closed the way a visitor would, and the grid is shot.
-        if (!grid.intro) errors.push(`a direct visit to ${PAGE} did not open #intro`);
-        else { await shot('intro', 1500); await page.click('#start'); }
-        if (grid.holding) errors.push('the venue is still holding');
+        const grid = await page.evaluate(() => { const e = window.__eco, s = e.car.s; return { intro: document.getElementById('intro').open, paused: e.paused(), speed: s.speed, active: e.activeTrack(), link: e.deepLink }; });
+        // A track link opens no intro (the visitor came to race): the car waits on the grid, the world running
+        if (grid.intro) errors.push(`a track link (${PAGE}) opened #intro`);
+        if (grid.paused) errors.push('the world is still paused on the grid');
         if (grid.speed !== 0) errors.push(`the car is not stopped on the grid (${grid.speed} m/s)`);
-        if (/lagoon\/?$/.test(PAGE) && grid.title !== 'The Lagoon') errors.push(`the HUD title is "${grid.title}", not "The Lagoon"`);
+        if (grid.link?.kind !== 'track' || grid.active !== grid.link.key) errors.push(`the track link did not make its track active (${JSON.stringify(grid.link)}, active ${grid.active})`);
         await shot('grid', 2500);
-        if (pick.includes('grid')) { const f = await gantryFit(page); console.log(`gantry ${tag} venue worst margin ${f.worst}px`); if (f.bad.length) errors.push(`grid: the start gantry is clipped (${f.bad.join('; ')})`); }
+        if (pick.includes('grid')) { const f = await gantryFit(page); console.log(`gantry ${tag} track worst margin ${f.worst}px`); if (f.bad.length) errors.push(`grid: the start gantry is clipped (${f.bad.join('; ')})`); }
         // Driving: up held until the car is over the line with the lap clock running (software frames are few, so wait on
         // the car, not the clock), then let go
         if (pick.includes('drive')) {
@@ -435,7 +435,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           if (!drove) errors.push(`drive: the car did not get over the start line (${await page.evaluate(() => `${window.__eco.car.s.speed.toFixed(1)} m/s, ${document.getElementById('race-time').textContent}`)})`);
           await shot('drive', 200);
         }
-        // Three other visitors round the car in the venue's own zone (peers.js parks a peer from another zone). The car goes
+        // Three other visitors round the car in the hub's zone (peers.js parks a peer from another zone). The car goes
         // back to the start (toStart: 14 m behind the line, stopped, no lap running), so the camera is not under the gantry and
         // the clock reads 0:00.00 with "Cross the start line"; the stand-ins sit apart on the grid, short of the line, each at
         // its own distance and side so no two cars or name tags overlap and none is under the gantry's beam
@@ -453,7 +453,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           });
           await shot('peers', 2500);
           const seen = await page.evaluate(() => { const st = window.__eco.peersState(); return st.peers.filter((p) => p.zone === st.zone).length; });
-          if (seen !== 3) errors.push(`peers: ${seen} of 3 stand-ins in the venue's zone`);
+          if (seen !== 3) errors.push(`peers: ${seen} of 3 stand-ins in the hub's zone`);
           const clock = await page.evaluate(() => document.getElementById('race-time').textContent);
           if (clock !== '0:00.00') errors.push(`peers: the lap clock runs behind the line (${clock})`);
           await page.evaluate(() => window.__eco.peersInject(null));
@@ -468,7 +468,8 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           const cps = await page.evaluate(async () => {
             const T = await import('/ecosystem/js/terrain.js'), R = await import('/ecosystem/js/race.js');
             window.__onWater = T.onWater;
-            const e = window.__eco, j = e.jumps.find((o) => o.stunt) || e.jumps[0];
+            const e = window.__eco, c0 = e.car.s, near = (o) => Math.hypot(o.ox - c0.x, o.oz - c0.z);
+            const j = e.jumps.filter((o) => o.stunt).sort((a, b) => near(a) - near(b))[0]; // the track's own water jump, not the hub's river ramps
             const x = j.ox - j.fx * 12, z = j.oz - j.fz * 12, h = Math.atan2(-j.fx, -j.fz);
             const len = T.trackLen;
             let sAt = 0, best = Infinity;
@@ -510,11 +511,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           await page.evaluate(() => window.__eco.toStart());
         }
         await page.click('#open-map');
-        if (pick.includes('map') && w <= 480) { // Lagoon v2 Task 5: portrait phones only, where the fix applies (the sheet scrolls by design at 844x390 landscape); unscrolled, the Music row must end above the sticky Keep driving bar and inside the viewport
-          const m = await page.evaluate(() => { const d = document.getElementById('map'), r = d.querySelector('[data-music]').closest('fieldset').getBoundingClientRect(), a = d.querySelector('.sheet-actions').getBoundingClientRect(); return { bottom: Math.round(r.bottom), bar: Math.round(a.top), H: innerHeight }; });
-          console.log(`map ${tag}: the Music row ends at ${m.bottom}px, the Keep driving bar starts at ${m.bar}px`);
-          if (m.bottom > m.bar || m.bottom > m.H) errors.push(`map: the Music row ends at ${m.bottom}px, under the Keep driving bar at ${m.bar}px (viewport ${m.H}px)`);
-        }
+        // (The venue Map's Music-row check went with the venue's own Map sheet: a track run shows the hub's Map.)
         await shot('map');
         await page.evaluate(() => document.querySelector('#map [data-close]').click());
         // The lap-finish sheet with Lagoon times (the floor is 29.469 s, results/lagoon.json): a new best of 0:29.794, 0.326 s

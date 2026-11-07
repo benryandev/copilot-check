@@ -1,35 +1,39 @@
 // The world's entries: what runWorld (runner.js) builds and where. Pure: no scene, no DOM, node-testable.
-// The hub is the one world, every builder on but the portal (its tracks are in it, tracks-in-world Task 6) and its terrain
-// self-configured (terrain.js hubConfig). A venue is one track module resolved at the venue origin in a world sized to it,
-// with only the raceway and the portal home built. venueEntry stays as the venue frame's reference (the tests and the lap
-// optimiser compare a placed track with it) after the venue page goes (Task 8).
+// The hub is the one world, every builder on, its tracks in it (tracks-in-world) and its terrain self-configured
+// (terrain.js hubConfig); main.js runs it. A venue is one track module resolved at the venue origin in a world sized to it,
+// with only the raceway and its stands built. No page runs it since the venue page went (tracks-in-world Task 8): it stays
+// as the venue frame's reference, which the tests and the lap optimiser compare a placed track with.
 
 import { SPAWN, MULTIPLAYER, HUB_COLOUR } from "./content.js";
 import { resolveTrack, venueFrame } from "./track-math.js";
-import { venueArchRoad } from "./portal-math.js";
 
-const BUILDERS = ["districts", "stops", "boards", "monuments", "yard", "ridge", "windsocks", "blimp", "furniture", "signs", "props", "bridges", "raceway", "portal", "stands"];
+const BUILDERS = ["districts", "stops", "boards", "monuments", "yard", "ridge", "windsocks", "blimp", "furniture", "signs", "props", "bridges", "raceway", "stands"];
 const builders = (on) => Object.fromEntries(BUILDERS.map((k) => [k, on(k)]));
 const HOME = "/ecosystem/";
 const MAX_RADIUS = 320; // the room's pose bound is 400 m; a venue world stays well inside it
 
 export function hubEntry() {
   return {
-    kind: "hub", zone: "hub", url: HOME, title: "Strike ecosystem", terrain: null, builders: builders((k) => k !== "portal"),
-    spawn: { ...SPAWN }, arrival: "flight", flight: null, track: null, portal: null, home: HOME, multiplayer: MULTIPLAYER, carColour: HUB_COLOUR,
+    kind: "hub", zone: "hub", url: HOME, title: "Strike ecosystem", terrain: null, builders: builders(() => true),
+    spawn: { ...SPAWN }, arrival: "flight", flight: null, track: null, home: HOME, multiplayer: MULTIPLAYER, carColour: HUB_COLOUR,
   };
 }
 
-// How a page opens (ruling R10, spec 7.2): through an arch, a portal record is waiting and the car lands with no intro;
-// otherwise the entry's own arrival, the opening flight that ends in the intro (hub and venue alike; runner.js asks
-// wantsArrival() for it, so reduced motion and a second visit in the tab skip straight to the intro)
-export const arrivalFor = (entry, landing) => (landing ? "portal" : entry.arrival);
-
-// A venue's opening flight (arrive.js flightPath): from high over the venue, FLIGHT.back m out from its centre on the
-// grid's side, looking at the centre so the lake and the whole track are in view, down to the chase camera on the grid.
-// The fog is pushed out past the far side of the track for the overview and closes back in on the way down, and the clouds
-// (26 to 50 m up, under the start) are moved off the venue's middle so they do not hide the track (`clouds`, sky.js clear).
+// A track's opening flight (arrive.js flightPath): from high over the track, FLIGHT.back m out from its centre on the
+// grid's side, looking at the centre so the whole track is in view, down to the chase camera on the grid. The fog is pushed
+// out past the far side of the track for the overview and closes back in on the way down, and the clouds (26 to 50 m up,
+// under the start) are moved off the track's middle so they do not hide it (`clouds`, sky.js clear). The hub flies it for a
+// track link (?track=, runner.js); venueEntry's is the same flight in the venue frame.
 const FLIGHT = { back: 60, height: 230, fog: 40, clouds: 150 };
+// The centre is where the centroid of the track's own points sits: a placed track's `place.at` (track-math.js placeTrack),
+// else the centroid of its world points (RealFi; the venue frame's origin, which venueEntry passes).
+export function trackFlight(track, centre = track.place?.at ?? track.worldPoints.reduce((a, [x, z]) => [a[0] + x / track.worldPoints.length, a[1] + z / track.worldPoints.length], [0, 0])) {
+  const [cx, cz] = centre, grid = track.at(track.len - 14);
+  const gx = grid.x - cx, gz = grid.z - cz, gl = Math.hypot(gx, gz) || 1;
+  const at = [cx + (gx / gl) * FLIGHT.back, cz + (gz / gl) * FLIGHT.back];
+  const reach = Math.max(...track.pts.map(([x, z]) => Math.hypot(x - at[0], z - at[1])));
+  return { at, height: FLIGHT.height, look: [cx, cz], clouds: FLIGHT.clouds, fog: { near: Math.round(Math.hypot(FLIGHT.back, FLIGHT.height)), far: Math.round(Math.hypot(reach, FLIGHT.height) + FLIGHT.fog) } };
+}
 
 // A track module is a function of its frame ({ origin, angle }) returning the definition; a plain definition works too.
 // The frame's origin is shifted so the centroid of the track's points lands on the venue origin, angle 0, which moves
@@ -49,12 +53,9 @@ export function venueEntry(mod, { slug }) {
   const homePts = track.home ? venueArchRoad(track, { s: track.home.s, side: track.home.side, to: radius - 60 + 5 }) : venueArchRoad(track);
   // R22: the arch is signed "Back to the World"; the venue keeps the name Strike HQ, so the where-label reads "Road to Strike HQ"
   const home = { kind: "venue", from: "raceway", to: "home", venue: { key: "home", name: "Strike HQ", sign: "Back to the World", colour: HUB_COLOUR, url: HOME }, points: homePts };
-  const gl = Math.hypot(grid.x, grid.z) || 1;
-  const at = [(grid.x / gl) * FLIGHT.back, (grid.z / gl) * FLIGHT.back];
-  const reach = Math.max(...track.pts.map(([x, z]) => Math.hypot(x - at[0], z - at[1])));
-  const flight = { at, height: FLIGHT.height, look: [0, 0], clouds: FLIGHT.clouds, fog: { near: Math.round(Math.hypot(FLIGHT.back, FLIGHT.height)), far: Math.round(Math.hypot(reach, FLIGHT.height) + FLIGHT.fog) } };
+  const flight = trackFlight(track, [0, 0]);
   return {
-    kind: "venue", zone: track.id, url: `/ecosystem/tracks/${slug}/`, title: track.name,
+    kind: "venue", zone: track.id, url: `/ecosystem/?track=${slug}`, title: track.name, // where the track lands now (deeplink-math.js)
     terrain: {
       world: { cx: 0, cz: 0, radius },
       roads: [{ kind: "track", track: track.id, from: "track", to: "track", closed: true, half: track.half, points: track.worldPoints }, home],
@@ -63,9 +64,29 @@ export function venueEntry(mod, { slug }) {
       // the belt's inner 30 m, so the belt stands on a rim and no point of the track or its run-off changes height (R2)
       bowl: { from: extent + 20, to: extent + 50, height: 6 },
     },
-    builders: builders((k) => k === "raceway" || k === "portal" || k === "stands"),
+    builders: builders((k) => k === "raceway" || k === "stands"),
     spawn: { x: grid.x, z: grid.z, heading: Math.atan2(-grid.fx, -grid.fz) }, // the car faces (-sin h, -cos h)
-    arrival: "flight", flight, track, portal: { to: HOME, from: slug }, home: HOME, multiplayer: MULTIPLAYER,
+    arrival: "flight", flight, track, home: HOME, multiplayer: MULTIPLAYER,
     carColour: track.sponsor?.colour ?? HUB_COLOUR,
   };
+}
+
+/** The venue world's road home (it shapes the venue's ground, which the tests compare the hub's with; nothing builds its
+ * arch any more): `length` m straight out sideways from the track beside the grid (the start straight at
+ * track.at(len - grid)), on the side clearer of the rest of the track. Its centreline starts `clear` m plus its own half width
+ * outside the track's edge and every point stays at least track.half + clear from the track's centreline. Points, 5 of them.
+ * Options for a track that says where its road leaves (its `home`, entries.js): `s` the track's s to leave square from (the
+ * grid's when omitted), `side` +1 the track's right or -1 its left (the clearer side when 0), and `to` a radius from the
+ * venue's origin to run out to instead of `length` (the road then ends where it crosses that circle). */
+export function venueArchRoad(track, { length = 40, clear = 4, half = 3.6, grid = 14, s = null, side = 0, to = null } = {}) {
+  const g = track.at(s ?? track.len - grid);
+  const rx = -g.fz, rz = g.fx; // the straight's right
+  const d0 = track.half + clear + half;
+  // out to the circle of radius `to`: the larger root of |g + sgn r d|² = to² (r is a unit vector)
+  const reach = (sgn) => { if (to == null) return length; const b = sgn * (g.x * rx + g.z * rz), c = g.x * g.x + g.z * g.z - to * to; return -b + Math.sqrt(b * b - c) - d0; };
+  const line = (sgn) => { const L = reach(sgn); return [0, 0.25, 0.5, 0.75, 1].map((k) => { const d = d0 + L * k; return [g.x + sgn * rx * d, g.z + sgn * rz * d]; }); };
+  if (side) return line(Math.sign(side));
+  const gap = (pts) => Math.min(...pts.map(([x, z]) => Math.min(...track.pts.map(([tx, tz]) => Math.hypot(x - tx, z - tz)))));
+  const [a, b] = [line(1), line(-1)];
+  return gap(a) >= gap(b) ? a : b;
 }

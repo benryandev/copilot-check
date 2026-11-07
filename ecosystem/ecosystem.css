@@ -72,12 +72,6 @@ body:has(#race-hud:not([hidden])) .hud-title { display: none; }
   backdrop-filter: blur(6px);
 }
 .chip:hover { border-color: var(--text-primary); }
-/* An icon chip: the venue Map's theme toggle, Copilot Check's sun and moon in a round chip (rays hidden in the dark, as on Check) */
-.chip-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
-.chip-icon .theme-toggle-svg { pointer-events: none; }
-.chip-icon .theme-toggle-rays { transform-origin: center; transition: opacity 300ms ease, transform 300ms ease; }
-.chip-icon.is-dark .theme-toggle-rays { opacity: 0; transform: scale(0.3); }
-@media (prefers-reduced-motion: reduce) { .chip-icon .theme-toggle-rays { transition: none; } }
 #theme { min-width: 4.5rem; } /* "Light" is wider than "Dark": the same width in both themes, so the title never wraps in one of them */
 
 .hud-prompt {
@@ -437,7 +431,6 @@ body:has(#touch:not([hidden])) .emote-row { bottom: calc(max(var(--space-2xs), e
   .hud-title .br-label { display: none; }
   .foot-credit { display: none; } /* phones: the disclosure and the credit link are what fit */
   body:not(.guide-page) .hud-foot a[href="/ecosystem/stops/"] { display: none; } /* the stops page link lives on the intro and in Map view; at 11 px the line has no room for it on a 360 px phone */
-  .hud-foot .foot-home { display: none; } /* a venue's way home, likewise: the arch, the intro and Map view carry it (R32) */
   .hud-foot { font-size: 0.7rem; }
   .pad-btn { width: 4rem; height: 4rem; }
   .pad-gas { width: 4.75rem; height: 4.75rem; }
@@ -475,17 +468,6 @@ body:has(#touch:not([hidden])) .emote-row { bottom: calc(max(var(--space-2xs), e
   color: var(--text-secondary);
 }
 .quality button { min-height: 44px; }
-/* The venue's Map settings (Lagoon v2 Task 5): wrapped so a phone can lay them two across, which lifts the Music row above the sticky Keep driving bar at 375 wide; the wrapper's children are not direct sheet children, so the sheet's own spacing is restated here */
-.sheet--venue .map-rows { display: flex; flex-direction: column; gap: var(--space-md); }
-@media (max-width: 480px) {
-  .sheet--venue .map-rows { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm) var(--space-md); }
-  .sheet--venue .map-rows .map-theme { order: -2; } /* Theme and Ghost share the first row, Graphics takes the next whole, then Sound and Music, */
-  .sheet--venue .map-rows .map-ghost { order: -1; } /* so a fifth setting costs no row and Music stays above the sticky bar (Ghost joined 6 Nov) */
-  .sheet--venue .map-rows fieldset:nth-child(2) { grid-column: 1 / -1; }
-  .sheet--venue > p.muted { display: none; } /* the lede (two ways out) gives way on a phone, where the buttons below say the same and its two lines pushed Music under the bar */
-  .sheet--venue .map-rows legend { float: none; flex-basis: 100%; margin: 0; } /* Sound and Music sit side by side, each with its label over its chips; beside them the label wrapped the chips onto two lines */
-}
-.map-theme { display: none; } /* a venue's Map theme row: phones with the timer panel up only (below) */
 .quality button[aria-pressed="true"] { background: var(--text-primary); color: var(--bg-page); border-color: var(--text-primary); }
 .chip-sound { min-width: 44px; justify-content: center; } /* the short "♪" label alone is narrower than a tap target */
 @media (max-width: 400px) { .chip-sound { display: none; } } /* the smallest phones: four chips do not fit beside the title; mute lives in Map view too */
@@ -588,13 +570,6 @@ body:has(#touch:not([hidden])) .arrive-key { display: none; }
 body.is-driving .hud-foot { opacity: 0; transform: translate(-50%, 0.5rem); transition-duration: 400ms; }
 body.is-driving .hud-foot a { pointer-events: none; }
 body.is-arriving :is(.hud, .touch) { opacity: 0; pointer-events: none; transition: none; } /* gone at once; they fade back in */
-body.is-holding :is(.hud, .touch) { opacity: 0; pointer-events: none; transition: none; } /* through an arch: the landing has the screen */
-body.is-porting .touch { opacity: 0; pointer-events: none; transition: none; } /* the flight out through an arch: the keys are locked, so the stick, emote and pedals go too (R33) */
-body.is-holding #loader :is(.loader-text, .loader-bar) { visibility: hidden; } /* the hold: the coin alone, no progress */
-/* The hold paints in the veil's colour (runner.js pal().sky) from the first frame, so the flight's veil hands straight over to it
-   with no flash of the page background; theme.js sets is-portal before first paint, the runner drops it on landing */
-html.is-portal:has(#world), html.is-portal:has(#world) body, html.is-portal:has(#world) .loader { background: #cfe0ec; } /* world pages only (the canvas) */
-html.is-portal.dark:has(#world), html.is-portal.dark:has(#world) body, html.is-portal.dark:has(#world) .loader { background: #0b1016; }
 @media (prefers-reduced-motion: reduce) { .arrive, .hud, .touch, .stick-knob { transition: none; } }
 /* The mark turns like the coin on HQ: two faces back to back, each hiding its reverse, so whichever face comes
    round shows the mark the right way (one flat image turned in 3D showed it mirrored for half of every turn) */
@@ -646,7 +621,6 @@ html.is-portal.dark:has(#world), html.is-portal.dark:has(#world) body, html.is-p
   .race-sub { font-size: 0.65rem; }
   .race-result { font-size: 2rem !important; }
   body:has(#race-hud:not([hidden])) :is(#theme, #sound-chip) { display: none; } /* the timer panel needs the room; sound lives in Map view too */
-  body:has(#race-hud:not([hidden])) .map-theme { display: flex; } /* and so does the theme on a venue, whose timer panel never leaves (the hub's page has no .map-theme) */
 }
 
 /* ── Live races ─────────────────────────────────────────────────────── */
@@ -671,6 +645,3 @@ body.is-focus :is(.hud:not(.focus-bar), .touch) { visibility: hidden; }
 /* ── ?fps=1 frame-time readout (dev only, fps.js) ───────────────────── */
 .fps { position: fixed; left: var(--space-2xs); top: 42%; z-index: 20; margin: 0; padding: var(--space-2xs); font: 0.75rem/1.45 var(--font-mono); white-space: pre; color: #f9fafb; background: rgb(13 13 13 / 0.78); border-radius: 4px; pointer-events: none; }
 
-/* The portal out (Task 5a): the veil the runner adds when a venue road exists, faded in over the flight's last 300 ms
-   in the sky colour; the cross-document view transition (opted in by portal.css, world pages only) carries the last frame across. */
-#portal-veil { position: fixed; inset: 0; z-index: 1000; opacity: 0; pointer-events: none; }

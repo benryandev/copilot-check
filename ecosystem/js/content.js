@@ -129,32 +129,6 @@ ROADS.push({ kind: "drive", from: "perps", to: "yard", points: [[-5, -102], [-10
   const bez = (t) => [0, 1].map((k) => (1 - t) ** 3 * p0[k] + 3 * (1 - t) ** 2 * t * p1[k] + 3 * (1 - t) * t * t * p2[k] + t ** 3 * p3[k]);
   ROADS.push({ kind: "ridge", from: "analytics", to: "developers", points: Array.from({ length: 7 }, (_, i) => bez(i / 6)) });
 }
-// ── Venues: tracks on their own pages (/ecosystem/tracks/<slug>/). The hub no longer builds their arch roads (tracks-in-world
-// Task 4: the Lagoon is in the hub's ground); the list and venueRoads stay until the venue pages go (Task 8), for the site's
-// listing (tools/site-pages.mjs) and the tests of the old arch road.
-export const VENUES = [
-  { key: "lagoon", name: "The Lagoon", track: "lagoon-v2", url: "/ecosystem/tracks/lagoon/", off: "partners", colour: 0x2fa7c9,
-    line: "A timed lap on tarmac and dirt with a jump over the water, on its own page off the ring road by Partners & Integrations." },
-];
-// Kept for QA and the portal record's flag (?venues=1): the same list with or without it now the Lagoon is on
-export function venuesPreview() {
-  return VENUES;
-}
-export const VENUE_ROAD = 40;
-// The road leaves the `off` district's ring exit farther from the Raceway's link road, and runs straight for 40 m
-// half way between the ring road's direction and straight out from HQ (clear of both the ring and the plaza).
-export function venueRoads(list, districts, link = null) {
-  return list.map((venue) => {
-    const d = districts[venue.off];
-    const far = (e) => (link ? Math.hypot(e.at[0] - link[0], e.at[1] - link[1]) : 0);
-    const exit = [...d.exits].sort((a, b) => far(b) - far(a))[0];
-    const ol = Math.hypot(...d.centre), out = [d.centre[0] / ol, d.centre[1] / ol];
-    const dx = exit.dir[0] + out[0], dz = exit.dir[1] + out[1], l = Math.hypot(dx, dz);
-    const u = [dx / l, dz / l], [x0, z0] = exit.at;
-    const points = [0, 0.25, 0.5, 0.75, 1].map((k) => [x0 + u[0] * VENUE_ROAD * k, z0 + u[1] * VENUE_ROAD * k]);
-    return { kind: "venue", from: venue.off, to: venue.key, venue, points, exit: exit.to };
-  });
-}
 export const TRACK_ROAD = ROADS.findIndex((r) => r.kind === "track");
 // Race control sits in the infield by the start straight, facing it
 const raceControl = STOPS.find((s) => s.key === "raceway");
@@ -217,8 +191,12 @@ function trackRoad(key, toward, to, join) {
 ROADS.push({ kind: "track", track: LAGOON.id, from: "lagoon", to: "lagoon", closed: true, half: LAGOON.half, points: LAGOON.worldPoints });
 ROADS.push(trackRoad("collateral", "earn", "lagoon", trackJoin(LAGOON, LAGOON_JOIN)));
 // Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. Each has one
-// road of kind "track" in ROADS naming it (`track: id`).
-export const TRACKS = [{ key: "raceway", track: TRACK }, { key: "lagoon", track: LAGOON }];
+// road of kind "track" in ROADS naming it (`track: id`). A track past the first has a `line` for the site's listings
+// (tools/site-pages.mjs), which link it as /ecosystem/?track=<slug>; RealFi is listed as the Raceway district's stop.
+export const TRACKS = [
+  { key: "raceway", track: TRACK },
+  { key: "lagoon", track: LAGOON, line: "A timed lap on tarmac and dirt with a jump over the water, in the world's northeast, reached by a road from Collateral & Stablecoins." },
+];
 
 // Jumps: a kicker on one half of a spoke, so the other half is always a flat way past.
 // `t` is how far along the road (0–1), `side` +1 right / −1 left of the direction of travel.

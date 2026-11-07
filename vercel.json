@@ -60,6 +60,23 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/ecosystem/tracks/:slug([a-z0-9-]+)",
+      "destination": "/ecosystem/?track=:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/ecosystem/tracks/:slug([a-z0-9-]+)/",
+      "destination": "/ecosystem/?track=:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/ecosystem/tracks/:slug([a-z0-9-]+)/index.html",
+      "destination": "/ecosystem/?track=:slug",
+      "statusCode": 301
+    }
+  ],
   "rewrites": [
     {
       "source": "/paper/:id",

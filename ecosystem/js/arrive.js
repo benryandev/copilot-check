@@ -1,8 +1,7 @@
 // The arrival. A loader that reports the build step by step (the world is generated, not downloaded, so each step
-// is real work), then one slow pull-in from high over Strike HQ (or, on a venue page opened directly, high over the
-// venue: entries.js venueEntry `flight`) down to the chase camera while the car drops onto the road. Any key or tap
-// skips it; it plays once per tab; reduced motion goes straight to the sheet.
-import * as THREE from "../vendor/three.module.min.js";
+// is real work), then one slow pull-in from high over Strike HQ (or, for a track link, high over that track: entries.js
+// trackFlight) down to the chase camera while the car drops onto the road. Any key or tap skips it; it plays once per
+// tab; reduced motion goes straight to the sheet.
 
 const $ = (id) => document.getElementById(id);
 // A frame and a tick, so the loader's new label is painted before the next build step blocks the thread
@@ -47,8 +46,8 @@ const cubic = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const ease = (u) => cubic(Math.max(0, (u - HOLD) / (1 - HOLD)));
 // The flight's path (pure; qa/arrive-unit.mjs): eased progress e (0 to 1) to a camera position and look point, as arrays.
 // It orbits the car from the start pose to the chase pose: the start is START (a distance, a height and a yaw off the
-// chase direction) or a fixed point { at: [x, z], height } (a venue's, over its centre), which is turned into the same
-// distance and yaw so both fly the same arc. The look slides from `look` (HQ, or the venue centre) at 6 m to the chase look.
+// chase direction) or a fixed point { at: [x, z], height } (a track's, over its centre), which is turned into the same
+// distance and yaw so both fly the same arc. The look slides from `look` (HQ, or the track's centre) at 6 m to the chase look.
 export function flightPath({ s, chase, look, start = START }) {
   const dx = chase.pos.x - s.x, dz = chase.pos.z - s.z;
   const back = Math.hypot(dx, dz), angle = Math.atan2(dx, dz);
@@ -69,13 +68,13 @@ export function flightPath({ s, chase, look, start = START }) {
   return path;
 }
 
-// The flight's clock, shared by the arrival and the landing: wall time, each step capped at MAX_STEP
+// The flight's clock: wall time, each step capped at MAX_STEP
 function wallClock() {
   let last = performance.now(), t = 0;
   return () => { const now = performance.now(); t += Math.min((now - last) / 1000, MAX_STEP); last = now; return t; };
 }
 
-// `hq` is where the flight looks first ([x, z]); `start` a venue's start pose and `fog` its overview fog (entries.js), else the hub's
+// `hq` is where the flight looks first ([x, z]); `start` a track's start pose and `fog` its overview fog (entries.js trackFlight), else the hub's
 export function startArrival({ camera, scene, sky, car, hq, start = START, fog: fogTo = FOG, chase, stepCar, settle, landed, onDone }) {
   const el = $("arrive");
   const fog = scene.fog, fog0 = fog ? { near: fog.near, far: fog.far } : null, far0 = camera.far;
@@ -88,7 +87,7 @@ export function startArrival({ camera, scene, sky, car, hq, start = START, fog: 
   document.body.classList.add("is-arriving");
   // Clouds sit at 26–50 m; the flight starts above them. Clear the corridor from the start point in to HQ.
   // The path is an arc: clear from its start and from its midpoint
-  for (const [e, r] of [[0, start.clouds ?? 70], [0.5, 60]]) sky?.userData.clearClouds?.(...path.point(e), hq[0], hq[1], r); // a venue clears its middle (entries.js)
+  for (const [e, r] of [[0, start.clouds ?? 70], [0.5, 60]]) sky?.userData.clearClouds?.(...path.point(e), hq[0], hq[1], r); // a track's flight clears its middle (entries.js)
   el.hidden = false;
   car.group.visible = false;
   camera.far = fogTo.far + 40;
@@ -149,28 +148,4 @@ export function startArrival({ camera, scene, sky, car, hq, start = START, fog: 
   }
 
   return { tick, skip: () => skip(), get active() { return active; }, progress: () => Math.min(1, t / DURATION) };
-}
-
-// The landing (Task 5b): the page was reached through an arch. The camera starts where the other page's flight drew its last
-// frame (the hand-off record's cam and look) and comes down over LAND_S to the chase pose behind the car, already placed
-// and stopped on its landing spot. No title, no skip: it is short, and the input stays locked until onDone.
-export const LAND_S = 1.5;
-export function startLanding({ camera, from, chase, onDone }) {
-  const p0 = new THREE.Vector3(...from.cam), l0 = new THREE.Vector3(...from.look);
-  const pos = new THREE.Vector3(), look = new THREE.Vector3();
-  const clock = wallClock();
-  let t = 0, active = true;
-  const place = (e) => {
-    camera.position.copy(pos.lerpVectors(p0, chase.pos, e));
-    camera.lookAt(look.lerpVectors(l0, chase.look, e));
-  };
-  place(0);
-  function tick() {
-    if (!active) return;
-    t = clock();
-    const u = Math.min(1, t / LAND_S);
-    place(cubic(u));
-    if (u >= 1) { active = false; onDone(); }
-  }
-  return { tick, get active() { return active; }, progress: () => Math.min(1, t / LAND_S) };
 }

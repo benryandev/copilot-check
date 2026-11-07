@@ -107,7 +107,7 @@ test('raceway.js builds from the track it is given; the runner builds one racewa
   assert.match(run, /tracks\(\)\.map\(/);
   assert.match(run, /buildRaceway\(g, t, gatesOf\(t\.id\)\)/);
   assert.match(run, /buildStands\(g, t, pal\(\), \{ reduceMotion \}\)/);
-  assert.match(run, /trackDistance\(camera\.position\.x, camera\.position\.z, g\.userData\.track\)/);
+  assert.match(run, /const d = districts\(\)\[key\], id = g\.userData\.track;/); assert.match(run, /trackDistance\(camera\.position\.x, camera\.position\.z, id\)/);
   assert.doesNotMatch(run, /buildArchTrees/);
 });
 

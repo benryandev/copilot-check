@@ -3,6 +3,10 @@
 //   ?stop=raceway   race HUD visible, no sheet open
 //   ?stop=getting-started  the hub's hand-placed pad, sheet open, no intro
 //   ?stop=nope      a normal visit: the intro sheet, no stop sheet
+//   ?track=lagoon   the car stopped on the Lagoon's grid with the Lagoon active, its board and ghost fetched, no intro, the
+//                   car drives; with the opening flight (?arrive=1) the flight ends there too
+//   /ecosystem/tracks/lagoon, /lagoon/, /lagoon/index.html and /lagoon/?start=1: 301 to ?track=lagoon and land on its grid
+//   ?track=nope     a normal visit: the intro sheet
 //   Copy link       with clipboard-write granted the chip says "Link copied"; without it the chip shows the URL
 // Also loads /ecosystem/stops/ and asserts no page errors there. Exits 1 on any failure.
 // Runs against http://localhost:8766 by default (PORT=8766 node qa/serve.mjs): that is the local origin the race and
@@ -24,13 +28,14 @@ async function open(path, { clipboard = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: clipboard ? ['clipboard-write', 'clipboard-read'] : [] });
   await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('eco-tier', 'low'); } catch {} });
   const page = await ctx.newPage();
-  const errs = [];
+  const errs = [], asked = [];
   page.on('pageerror', (e) => errs.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await page.goto(base + path, { waitUntil: 'load' });
+  page.on('request', (r) => { if (/\/race\/(top|ghost)\?/.test(r.url())) asked.push(r.url()); }); // the leaderboard and ghost asks
+  const res = await page.goto(base + path, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__eco && !document.getElementById('loader'), null, { timeout: 120_000 }).catch(() => {});
   await page.waitForTimeout(800);
-  return { ctx, page, errs };
+  return { ctx, page, errs, asked, res };
 }
 
 // ?stop=slp
@@ -140,6 +145,50 @@ async function drives(page) {
   check(st.intro && st.kind === null, `stop=nope: intro shown, link ignored (kind ${st.kind})`);
   check(!st.stop && !st.prompt, 'stop=nope: no stop sheet and no pad prompt at landing (the Getting started pad is outside the trigger)');
   check(errs.length === 0, `stop=nope: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
+  await ctx.close();
+}
+// ?track=lagoon (tracks-in-world Task 8): the car on the Lagoon's grid, the Lagoon the active track, its board and ghost asked
+// for, no intro, and the car drives. `where` reads the page's own terrain module (same URL, same instance).
+async function onTrackGrid(page) {
+  return page.evaluate(async () => {
+    const T = await import('/ecosystem/js/terrain.js'), e = window.__eco, c = e.car.s, g = T.trackAt(T.trackLen - 14);
+    return { active: e.activeTrack(), kind: e.deepLink.kind, key: e.deepLink.key, intro: document.getElementById('intro').open, paused: e.paused(),
+      grid: Math.hypot(c.x - g.x, c.z - g.z), speed: c.speed, url: location.pathname + location.search };
+  });
+}
+async function trackLink(path, label, { flight = false } = {}) {
+  const { ctx, page, errs, asked, res } = await open(path);
+  if (flight) await page.waitForFunction(() => window.__eco.arrival() && !window.__eco.arrival().active, null, { timeout: 120_000 }).catch(() => {});
+  const st = await onTrackGrid(page);
+  check(st.kind === 'track' && st.key === 'lagoon-v2' && st.active === 'lagoon-v2', `${label}: the Lagoon is active (link ${st.kind} ${st.key}, active ${st.active})`);
+  check(st.grid < 1 && st.speed === 0, `${label}: the car stopped on the Lagoon grid (${st.grid.toFixed(2)} m from it, ${st.speed} m/s)`);
+  check(!st.intro && !st.paused, `${label}: no intro, the world running (intro ${st.intro}, paused ${st.paused})`);
+  check(asked.some((u) => u.includes('/race/top?track=lagoon-v2')) && asked.some((u) => u.includes('/race/ghost?track=lagoon-v2')), `${label}: the Lagoon's board and ghost asked for (${asked.length} asks)`);
+  if (path.includes('/tracks/')) check(res?.request().redirectedFrom()?.url().endsWith(path) && st.url.startsWith('/ecosystem/?track=lagoon'), `${label}: redirected to ${st.url}`);
+  if (!flight) { const moved = await drives(page); check(moved > 0.1, `${label}: the car drives (${moved.toFixed(1)} m in 2 s of throttle)`); }
+  check(errs.length === 0, `${label}: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
+  await ctx.close();
+}
+await trackLink(world('track=lagoon&arrive=0'), 'track=lagoon');
+await trackLink(world('track=lagoon&arrive=1'), 'track=lagoon with the flight', { flight: true });
+for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecosystem/tracks/lagoon/index.html', '/ecosystem/tracks/lagoon/?start=1']) await trackLink(`${p}${p.includes('?') ? '&' : '?'}mp=0&arrive=0`, p);
+// The flight over the Lagoon: it starts high over the track, not over HQ
+{
+  const { ctx, page, errs } = await open(world('track=lagoon&arrive=1'));
+  const st = await page.evaluate(async () => {
+    const C = await import('/ecosystem/js/content.js'), [ax, az] = C.LAGOON_PLACE.at, cam = window.__eco.camera.position, a = window.__eco.arrival();
+    return { active: !!a?.active, progress: a?.progress?.() ?? null, fromLagoon: Math.hypot(cam.x - ax, cam.z - az), fromHq: Math.hypot(cam.x, cam.z), y: cam.y };
+  });
+  check(st.active && st.fromLagoon < st.fromHq && st.fromLagoon < 200 && st.y > 60, `track=lagoon flight: over the Lagoon (camera ${st.fromLagoon.toFixed(0)} m from it, ${st.fromHq.toFixed(0)} m from HQ, ${st.y.toFixed(0)} m up, progress ${st.progress?.toFixed(2)})`);
+  check(errs.length === 0, `track=lagoon flight: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
+  await ctx.close();
+}
+// ?track=nope: a normal visit
+{
+  const { ctx, page, errs } = await open(world('track=nope&arrive=0'));
+  const st = await page.evaluate(() => ({ intro: document.getElementById('intro').open, kind: window.__eco.deepLink.kind, active: window.__eco.activeTrack() }));
+  check(st.intro && st.kind === null && st.active === 'realfi-v1', `track=nope: intro shown, link ignored (kind ${st.kind}, active ${st.active})`);
+  check(errs.length === 0, `track=nope: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
 // The stops page

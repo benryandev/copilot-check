@@ -2,9 +2,9 @@
 // The venue test uses a tiny fixture track (controller ruling R1); the Lagoon's own test comes with its module (Task 3).
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { hubEntry, venueEntry, arrivalFor } from '../ecosystem/js/entries.js';
+import { hubEntry, venueEntry, trackFlight } from '../ecosystem/js/entries.js';
 
-const BUILDERS = ['districts', 'stops', 'boards', 'monuments', 'yard', 'ridge', 'windsocks', 'blimp', 'furniture', 'signs', 'props', 'bridges', 'raceway', 'portal', 'stands'];
+const BUILDERS = ['districts', 'stops', 'boards', 'monuments', 'yard', 'ridge', 'windsocks', 'blimp', 'furniture', 'signs', 'props', 'bridges', 'raceway', 'stands'];
 // A rectangle 80 by 40 whose centre sits at (100, 50), so centring has work to do
 const tiny = ({ origin, angle }) => ({
   id: 'tiny-v1', name: 'Tiny', sponsor: null, half: 6, frame: { origin, angle },
@@ -12,12 +12,12 @@ const tiny = ({ origin, angle }) => ({
   gates: [{ s: 40 }, { s: 120 }], ramps: [], walls: [], lifts: [], water: [], surface: [], stands: [],
 });
 
-test('hubEntry is the hub, every builder on but the portal (its tracks are in its world: tracks-in-world Task 6)', () => {
+test('hubEntry is the hub, every builder on (its tracks are in its world; the portal builder went with the venue page)', () => {
   const e = hubEntry();
   assert.equal(e.kind, 'hub'); assert.equal(e.zone, 'hub');
   assert.deepEqual(Object.keys(e.builders).sort(), [...BUILDERS].sort());
-  for (const k of BUILDERS) assert.equal(e.builders[k], k !== 'portal', `builder ${k}`);
-  assert.equal(e.terrain, null); assert.equal(e.track, null); assert.equal(e.portal, null);
+  for (const k of BUILDERS) assert.equal(e.builders[k], true, `builder ${k}`);
+  assert.equal(e.terrain, null); assert.equal(e.track, null); assert.equal('portal' in e, false);
   assert.deepEqual(e.spawn, { x: 0, z: 14, heading: 0 });
   assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/'); assert.equal(e.multiplayer, true);
 });
@@ -35,17 +35,17 @@ test('venueEntry centres the track, sizes the world and turns the hub builders o
     assert.equal(e.terrain.track, e.track);
     assert.equal(e.terrain.roads.length, 2); // the track, then the road home (Task 5b)
     assert.equal(e.terrain.roads[1].kind, 'venue'); assert.equal(e.terrain.roads[1].venue.url, '/ecosystem/'); assert.equal(e.terrain.roads[1].venue.name, 'Strike HQ');
-    assert.equal(e.url, '/ecosystem/tracks/tiny/');
+    assert.equal(e.url, '/ecosystem/?track=tiny', 'where the track lands now');
     const r = e.terrain.roads[0];
     assert.equal(r.kind, 'track'); assert.equal(r.closed, true); assert.equal(r.half, 6); assert.deepEqual(r.points, pts);
     assert.deepEqual(e.terrain.jumps, []); assert.deepEqual(e.terrain.waters, []); assert.deepEqual(e.terrain.districts, {}); assert.deepEqual(e.terrain.stops, []);
     assert.deepEqual(Object.keys(e.builders).sort(), [...BUILDERS].sort());
-    for (const k of BUILDERS) assert.equal(e.builders[k], k === 'raceway' || k === 'portal' || k === 'stands', `builder ${k}`);
+    for (const k of BUILDERS) assert.equal(e.builders[k], k === 'raceway' || k === 'stands', `builder ${k}`);
     const g = e.track.at(e.track.len - 14);
     assert.ok(Math.abs(e.spawn.x - g.x) < 1e-9 && Math.abs(e.spawn.z - g.z) < 1e-9, 'spawn on the grid');
     assert.ok(Math.abs(-Math.sin(e.spawn.heading) - g.fx) < 1e-9 && Math.abs(-Math.cos(e.spawn.heading) - g.fz) < 1e-9, 'facing along the track');
-    assert.equal(e.arrival, 'flight', 'a direct visit plays the opening flight (R10); a waiting record lands instead (arrivalFor)'); assert.equal(e.home, '/ecosystem/');
-    assert.deepEqual(e.portal, { to: '/ecosystem/', from: 'tiny' });
+    assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/');
+    assert.equal('portal' in e, false);
     assert.equal(e.multiplayer, true);
   }
 });
@@ -97,8 +97,8 @@ test('venueEntry on the Lagoon: centred, sized under the 320 m ceiling, hub buil
   const pts = e.terrain.track.worldPoints;
   const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   assert.ok(Math.abs(cx) < 1 && Math.abs(cz) < 1, 'centred');
-  assert.deepEqual(e.terrain.districts, {}); assert.equal(e.builders.districts, false); assert.equal(e.builders.raceway, true); assert.equal(e.builders.portal, true);
-  assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/'); assert.deepEqual(e.portal, { to: '/ecosystem/', from: 'lagoon' });
+  assert.deepEqual(e.terrain.districts, {}); assert.equal(e.builders.districts, false); assert.equal(e.builders.raceway, true); assert.equal(e.builders.stands, true);
+  assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/');
   assert.equal(e.track.gates.length, 12); assert.equal(e.track.water.length, 2, 'the inlet and the lake');
   assert.equal(e.carColour, 0x22c55e, 'no sponsor: the hub green');
 });
@@ -123,19 +123,14 @@ test('the road home on a venue: named Strike HQ, its arch signed Back to the Wor
     const home = e.terrain.roads.find((r) => r.kind === 'venue').venue;
     assert.equal(home.name, 'Strike HQ'); assert.equal(home.sign, 'Back to the World'); assert.equal(home.key, 'home');
   }
-  const src = readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8');
-  assert.match(src, /export function buildVenueArch\(scene, venue, road\) \{\s*buildArch\(groupFor\(scene, road\.from\), road, \{ name: venue\.sign \?\? venue\.name,/, 'buildVenueArch paints the sign, else the name');
-  const run = readFileSync(new URL('../ecosystem/js/runner.js', import.meta.url), 'utf8');
-  assert.match(run, /entry\.kind === "venue" \? "Back to the World" : "Venues"/, 'the Map group on a venue');
-  assert.match(run, /r\.kind === "venue" \? `Road to \$\{r\.venue\.name\}`/, 'the where-label names the destination');
+  // Nothing builds the arch any more (tracks-in-world Task 8): the venue page and its portal are gone
+  assert.doesNotMatch(readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8'), /buildVenueArch/);
+  assert.doesNotMatch(readFileSync(new URL('../ecosystem/js/runner.js', import.meta.url), 'utf8'), /buildVenueArch|portal|readPortal|is-holding/i);
 });
 
-// Ruling R10 (plan 4) and spec 7.2: a venue opened directly plays the opening flight as the hub does; a waiting portal record wins
-test('arrivalFor: a waiting portal record lands, otherwise the entry\'s own arrival (the flight, hub and venue alike)', () => {
-  const venue = venueEntry(tiny, { slug: 'tiny' }), hub = hubEntry(), rec = { to: '/ecosystem/tracks/tiny/' };
-  assert.equal(arrivalFor(venue, null), 'flight'); assert.equal(arrivalFor(hub, null), 'flight');
-  assert.equal(arrivalFor(venue, rec), 'portal'); assert.equal(arrivalFor(hub, rec), 'portal');
-  assert.equal(hub.flight, null, 'the hub keeps its own start over the grass east of HQ (arrive.js START)');
+test('the hub keeps its own opening start over the grass east of HQ (arrive.js START)', () => {
+  assert.equal(hubEntry().flight, null);
+  assert.equal(hubEntry().arrival, 'flight');
 });
 
 test('a venue\'s opening flight starts high over its centre, looking at it, with the fog pushed out to show the whole track', async () => {
@@ -146,4 +141,26 @@ test('a venue\'s opening flight starts high over its centre, looking at it, with
   assert.ok(f.height >= 150, `high (${f.height} m)`);
   const far = Math.max(...e.track.pts.map(([x, z]) => Math.hypot(x - f.at[0], z - f.at[1])));
   assert.ok(f.fog.far > Math.hypot(far, f.height) + 20, 'the far side of the track is inside the fog');
+});
+
+// tracks-in-world Task 8: a track link (?track=) flies in over that track in the hub. trackFlight is FLIGHT's shape for any
+// track; the placed Lagoon's is its venue flight moved by the placement (at + Rot(turn) · venue), with the same fog.
+test('trackFlight: the placed Lagoon\'s flight is the venue flight moved and turned by its place; RealFi\'s is over its own centre', async () => {
+  const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default;
+  const { TRACKS, LAGOON_PLACE } = await import('../ecosystem/js/content.js');
+  const v = venueEntry(lagoon, { slug: 'lagoon' }).flight, placed = TRACKS.find((t) => t.key === 'lagoon').track, f = trackFlight(placed);
+  const { at: [ax, az], turn } = LAGOON_PLACE, c = Math.cos(turn), s = Math.sin(turn);
+  const moved = ([x, z]) => [ax + x * c - z * s, az + x * s + z * c];
+  assert.deepEqual(f.look, LAGOON_PLACE.at, 'it looks at the placed centre');
+  const [mx, mz] = moved(v.at);
+  assert.ok(Math.hypot(f.at[0] - mx, f.at[1] - mz) < 0.01, `start ${f.at} vs the venue start moved ${[mx, mz]}`);
+  assert.deepEqual({ height: f.height, clouds: f.clouds, fog: f.fog }, { height: v.height, clouds: v.clouds, fog: v.fog });
+  // RealFi (no place): over the centroid of its own points, on the grid's side, the far side inside the fog
+  const realfi = TRACKS[0].track, r = trackFlight(realfi), wp = realfi.worldPoints;
+  const cx = wp.reduce((a, p) => a + p[0], 0) / wp.length, cz = wp.reduce((a, p) => a + p[1], 0) / wp.length;
+  assert.ok(Math.hypot(r.look[0] - cx, r.look[1] - cz) < 1e-9 && Math.abs(Math.hypot(r.at[0] - cx, r.at[1] - cz) - 60) < 1e-9);
+  const g = realfi.at(realfi.len - 14);
+  assert.ok((r.at[0] - cx) * (g.x - cx) + (r.at[1] - cz) * (g.z - cz) > 0, 'on the grid\'s side');
+  const far = Math.max(...realfi.pts.map(([x, z]) => Math.hypot(x - r.at[0], z - r.at[1])));
+  assert.ok(r.fog.far > Math.hypot(far, r.height) + 20);
 });

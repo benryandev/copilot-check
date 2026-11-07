@@ -5,7 +5,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from '../ecosystem/js/terrain.js';
 import { resolveTrack } from '../ecosystem/js/track-math.js';
-import { ROADS, JUMPS, WATERS, TRACK, TRACKS, DISTRICTS, STOPS, VENUES, venueRoads, LAGOON_JOIN } from '../ecosystem/js/content.js';
+import { ROADS, JUMPS, WATERS, TRACK, TRACKS, DISTRICTS, STOPS, LAGOON_JOIN } from '../ecosystem/js/content.js';
 import { venueEntry } from '../ecosystem/js/entries.js';
 import lagoonDef from '../ecosystem/tracks/lagoon.js';
 
@@ -19,7 +19,9 @@ const round = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 // of the arch road off Partners the hub no longer builds (ruling, Task 4: removing it is part of the task, so its verge
 // is changed ground too).
 const LAGOON = TRACKS.find((t) => t.key === 'lagoon')?.track;
-const ARCH = venueRoads(VENUES, DISTRICTS, ROADS.find((r) => r.kind === 'link' && r.from === 'partners').points[0])[0];
+// The arch road's centreline as content.js venueRoads built it for the Lagoon (the list and the function went with the venue
+// page, tracks-in-world Task 8), frozen here so the fingerprint's exclusion stays where the old road was
+const ARCH = { points: [[172.53264289172213, 49.698843361438385], [181.59572076208863, 45.47266074403139], [190.65879863245513, 41.24647812662439], [199.72187650282163, 37.02029550921739], [208.78495437318813, 32.7941128918104]] };
 const segDist = (pts, x, z) => {
   let best = Infinity;
   for (let i = 0; i < pts.length - 1; i++) {

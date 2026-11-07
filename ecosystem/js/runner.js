@@ -1,5 +1,5 @@
-// The world's runner: scene assembly, input, camera, sheets and the frame loop, shared by the hub and the venues.
-// main.js runs it with the hub's entry; a venue page with its own (entries.js).
+// The world's runner: scene assembly, input, camera, sheets and the frame loop. main.js runs it with the hub's entry
+// (entries.js); every track is in this one world (tracks-in-world), so there is no other page.
 
 import * as THREE from "../vendor/three.module.min.js";
 import { parseDeepLink, stopUrl } from "./deeplink-math.js";
@@ -25,10 +25,10 @@ import { createGrass, createDust, createFireworks } from "./effects.js";
 import { createSky } from "./sky.js";
 import {
   M, animated, pads, crates, boards, colliders, collidersNear, collidersChanged, districtGroups,
-  buildStops, buildBoard, buildRoadSigns, buildVenueArch, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
+  buildStops, buildBoard, buildRoadSigns, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
 } from "./build.js";
 import { buildStands } from "./stands.js";
-import { buildTreeBelt, buildWorldTrees, treeDensity } from "./trees.js";
+import { buildWorldTrees, treeDensity } from "./trees.js";
 import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./car.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
@@ -42,30 +42,19 @@ import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flo
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects } from "./peers.js";
 import { initEmotes, openEmotes, closeEmotes, toggleEmotes, emoteKeydown, showBubble, emoteTick, activeEmotes } from "./emote.js";
-import { loader, paint, wantsArrival, startArrival, startLanding, LAND_S } from "./arrive.js";
-import { arrivalFor } from "./entries.js";
+import { loader, paint, wantsArrival, startArrival } from "./arrive.js";
+import { trackFlight } from "./entries.js";
 import { createPost, toGlow } from "./post.js";
 import { initArcade, openArcade, arcadeOpen, injectArcadeBoard } from "./arcade.js";
 import { createFps } from "./fps.js";
 import { TIERS, startTier, nextTier, SLOW_MS, WINDOW } from "./quality-math.js";
 import { markLive, freezeStatic } from "./freeze.js";
-import { portalLines, crossed, flightPath, portalRecord, readPortal, landingSpot, landingStart, handoffBase, PORTAL_KEY } from "./portal-math.js";
 import { mergeStatic, collapseStatic, disposeOrphans, pruneEmpty } from "./merge.js";
 
 // The body below is the hub's world as it was in main.js, wrapped: `entry` (entries.js) says which world it builds, where
 // the car starts, how the visitor arrives and which of the hub's builders run. Once per page.
 export async function runWorld(entry) {
-  if (entry.terrain) configureTerrain(entry.terrain); // a venue's world; the hub's configures itself at load (terrain.js)
-  // The portal in (Task 5b): a fresh hand-off record for this page means the visitor came through an arch. The loader holds
-  // (its coin, no bar or text), the world builds as usual, then the landing below. readPortal consumes the record either way;
-  // blocked storage reads as no record. Only a page with arches reads one: the hub has none now its tracks are in the world
-  // (tracks-in-world Task 6), so the venue page's way home opens it as a plain visit.
-  const landing = entry.builders.portal ? (() => { try { return readPortal(sessionStorage, { to: entry.url, now: Date.now() }); } catch { return null; } })() : null;
-  if (landing) document.body.classList.add("is-holding");
-  else document.documentElement.classList.remove("is-portal"); // theme.js saw a record, but a stale or foreign one: the normal opening
-  // The preview (Task 5c, R6): a hub page with ?venues=1 sends it in the record; a venue brought here by such a record sends
-  // its way home back to the hub with ?venues=1 restored, so the round trip lands on a hub that still has the venue roads.
-  const preview = !!landing?.preview || new URLSearchParams(location.search).get("venues") === "1";
+  if (entry.terrain) configureTerrain(entry.terrain); // an entry with a world of its own; the hub's configures itself at load (terrain.js)
 
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
@@ -118,8 +107,8 @@ export async function runWorld(entry) {
   // ── World ─────────────────────────────────────────────────────────────
   // Built in steps with a painted frame between them, so the loader reports real progress
   const load = loader(5);
-  // The loader's first three steps say what this world builds: a venue has no roads or districts, only its track
-  const STEPS = entry.kind === "venue" ? ["Shaping the ground", "Setting out the course", "Marking out the track"] : ["Laying the roads", "Raising the districts", "Marking out the raceway"];
+  // The loader's first three steps say what this world builds
+  const STEPS = ["Laying the roads", "Raising the districts", "Marking out the raceway"];
   await load.step(STEPS[0]);
   // Ground segments grow with the world (it reached past Partners for the raceway), same density
   let ground = buildGround(Math.round((tier().ground * WORLD.radius) / 280), pal());
@@ -140,20 +129,13 @@ export async function runWorld(entry) {
   if (entry.builders.monuments) initMonuments({ coarse, reduceMotion }); // the live centrepieces (monuments.js): attach to the pads' groups, poll the SLP fills
   if (entry.builders.furniture) buildBollards(scene); // and bollards either side of every road mouth
   if (entry.builders.signs) buildRoadSigns(scene);
-  // The arches (plan 4): a venue page's one road home to the hub (entries.js) gets its arch. The hub has none: its tracks are
-  // in its own world (tracks-in-world Task 6) and the venue page goes in Task 8.
-  const venueRoadList = entry.builders.portal ? roads.filter((r) => r.kind === "venue") : [];
-  venueRoadList.forEach((r) => buildVenueArch(scene, r.venue, r));
-  const treeBelts = []; // a venue rings itself below, the hub scatters its trees after the boards
-  // The portal out (Task 5a): each arch's crossing line, computed once. On the hub an arch leads to its venue's page; on a
-  // venue page its one arch road (entries.js, beside the grid) leads home. With no venue roads the list is empty and the frame skips the test.
-  const archLines = portalLines(venueRoadList, venueRoadList.map((r) => r.venue)).map((l) => (entry.kind === "venue" ? { ...l, target: { url: entry.home } } : l));
+  const treeBelts = []; // the hub scatters its trees after the boards
   if (entry.builders.props) addProps(scene, { planters: tier().planters }); // includes the plaza benches and planters (furniture-math.js)
   await load.step(STEPS[2]);
-  // Every track's raceway (raceway.js), each in its own group: on the hub the district its road leaves from ("raceway" for
-  // RealFi, "lagoon"), on a venue "raceway". cullDistricts measures each group to its own track (userData.track).
+  // Every track's raceway (raceway.js), each in its own group: the district its road leaves from ("raceway" for RealFi,
+  // "lagoon"). cullDistricts measures each group to its own track (userData.track).
   const racewayGroups = entry.builders.raceway ? tracks().map((t) => {
-    const g = groupFor(scene, entry.kind === "venue" ? "raceway" : roads.find((r) => r.kind === "track" && r.track === t.id)?.from ?? "raceway");
+    const g = groupFor(scene, roads.find((r) => r.kind === "track" && r.track === t.id)?.from ?? "raceway");
     g.userData.track = t.id;
     buildRaceway(g, t, gatesOf(t.id));
     return g;
@@ -162,8 +144,6 @@ export async function runWorld(entry) {
   // crowd's sway a uniform a frame
   const stands = entry.builders.stands ? racewayGroups.map((g) => { const t = tracks().find((x) => x.id === g.userData.track); return buildStands(g, t, pal(), { reduceMotion }); }).filter(Boolean) : [];
   for (const st of stands) { colliders.push(...st.userData.boxes.map((b) => orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw))); if (st.userData.tick) animated.push(st.userData.tick); }
-  // A venue's world is ringed by a belt of trees on the bowl's rim (trees.js), open where the road home and the channel cross it
-  if (entry.kind === "venue") treeBelts.push(buildTreeBelt(scene, WORLD.radius, pal(), { density: treeDensity(tierName) }));
   if (trackDef()) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackDef().name; }); // the race sheets' and prompts' eyebrows
   if (entry.builders.yard) buildYard();
   if (entry.builders.bridges) buildBridges(scene, pal());
@@ -225,11 +205,10 @@ export async function runWorld(entry) {
   }
 
   // ── Car ───────────────────────────────────────────────────────────────
-  const car = createCar(entry.carColour); // the hub green, or a venue sponsor's colour (entries.js)
+  const car = createCar(entry.carColour); // the hub green (entries.js)
   scene.add(car.group);
   Object.assign(car.s, { x: entry.spawn.x, z: entry.spawn.z, heading: entry.spawn.heading, y: groundHeight(entry.spawn.x, entry.spawn.z) });
 
-  const SUN = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", MOON = "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"; // src/theme-toggle.js
   // ── Theme ─────────────────────────────────────────────────────────────
   function applyTheme() {
     const p = pal();
@@ -238,12 +217,6 @@ export async function runWorld(entry) {
     root.classList.toggle("light", !dark);
     $("theme").textContent = dark ? "Light" : "Dark";
     $("theme").setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} theme`);
-    // A venue's Map theme toggle (phones): the sun and moon of Copilot Check's toggle, showing the theme in use
-    document.querySelectorAll("[data-scheme-toggle]").forEach((b) => {
-      b.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} theme`);
-      b.querySelector(".theme-toggle-path")?.setAttribute("d", dark ? MOON : SUN);
-      b.classList.toggle("is-dark", dark);
-    });
     scene.background = new THREE.Color(p.sky);
     scene.fog = new THREE.Fog(p.sky, 90, 240);
     hemi.intensity = dark ? 0.55 : 1.1;
@@ -259,14 +232,6 @@ export async function runWorld(entry) {
     try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch {}
     applyTheme();
   });
-  // A venue's Map sheet carries a Theme row for phones, where the timer panel always hides the HUD's theme chip (the hub has none)
-  document.querySelectorAll("[data-scheme-toggle]").forEach((b) =>
-    b.addEventListener("click", () => {
-      dark = !dark;
-      try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch {}
-      applyTheme();
-    }),
-  );
 
   // ── Input ─────────────────────────────────────────────────────────────
   const keys = { up: false, down: false, left: false, right: false };
@@ -643,15 +608,17 @@ export async function runWorld(entry) {
   });
 
   // ── Skip drawing districts out of sight (beyond the fog) ──────────────
+  // A track's sign shows its own board: asked for the first time the track is in view (at the first cull too, so a page that
+  // opens on a track's grid gets it), not for every track at load. Once per track: the race sheets refresh it after that.
+  const boardAsked = new Set();
   function cullDistricts() {
     for (const [key, g] of Object.entries(districtGroups)) {
-      const d = districts()[key], was = g.visible;
+      const d = districts()[key], id = g.userData.track;
       // A track's raceway is long and thin: measure to the track itself
-      g.visible = g.userData.track
-        ? trackDistance(camera.position.x, camera.position.z, g.userData.track) < 250
+      g.visible = id
+        ? trackDistance(camera.position.x, camera.position.z, id) < 250
         : Math.hypot(camera.position.x - d.centre[0], camera.position.z - d.centre[1]) < 250 + d.radius;
-      // A track's sign shows its own board: fetched the first time the track comes into view, not for every track at load
-      if (g.visible && !was && g.userData.track && raceBoard(g.userData.track).at === 0) fetchTop(g.userData.track);
+      if (g.visible && id && !boardAsked.has(id)) { boardAsked.add(id); if (raceBoard(id).at === 0) fetchTop(id); }
     }
   }
 
@@ -931,63 +898,6 @@ export async function runWorld(entry) {
     updateWhere();
   }
 
-  // ── The portal out (Task 5a) ──────────────────────────────────────
-  // Through an arch (or the Map view's "Drive in"): the input locks and the car coasts, the camera flies from the chase pose
-  // up over the arch looking down the road (portal-math.js flightPath, 1.5 s), the veil fades in over the last 300 ms, then
-  // the hand-off record goes to sessionStorage for the next page and the browser navigates. The HUD is left as it is.
-  const PORTAL_S = 1.5, VEIL_S = 0.3;
-  let portal = null, portalLatch = 0; // portalLatch: the clock time before which a crossing is ignored (2 s after the last)
-  const veil = archLines.length ? document.body.appendChild(Object.assign(document.createElement("div"), { id: "portal-veil" })) : null;
-  if (veil) veil.setAttribute("aria-hidden", "true");
-  function portalOut(target, via = "cross") {
-    if (portal || !target?.url) return;
-    portalLatch = clock.elapsedTime + 2;
-    dialogs.forEach((d) => d.open && d.close());
-    releaseKeys(); paused = false;
-    document.body.classList.add("is-porting"); // R33: the touch controls go with the keys (ecosystem.css); the next page lands under is-holding, which hides them until it lands
-    const s = car.s, line = archLines.find((l) => l.target.url === target.url);
-    const fx = -Math.sin(s.heading), fz = -Math.cos(s.heading);
-    const to = line ? { x: line.x, z: line.z, fx: line.fx, fz: line.fz } : { x: s.x + fx * 20, z: s.z + fz * 20, fx, fz }; // no arch for it here: up and ahead of the car
-    portal = { target, via, t: 0, done: false, to, from: { pos: camera.position.toArray(), look: camLook.toArray() }, look: camLook.toArray() };
-    if (veil) { veil.style.background = `#${new THREE.Color(pal().sky).getHexString()}`; veil.style.opacity = "0"; }
-    // The sound fades out with the flight, so the page change never cuts it mid-waveform (plan 5 amendment 4). R7, reduced
-    // motion: no flight; behind the veil the sound fades over the veil's 300 ms, then the record and the page load (at once
-    // when there is no sound to fade)
-    if (!reduceMotion) sound.fade(0, PORTAL_S);
-    else {
-      if (veil) veil.style.opacity = "1";
-      const wait = sound.fade(0, VEIL_S);
-      if (wait) { portal.done = true; setTimeout(portalGo, wait * 1000); } else portalGo();
-    }
-  }
-  // The hand-off (R5): the camera and look as offsets from the car with its heading, then the page load. A venue's way home
-  // carries ?venues=1 when the record that brought it was a preview (R6); `to` stays the bare path the next page matches.
-  function portalGo() {
-    portal.done = true;
-    const base = handoffBase(portal.via, car.s, portal.to, groundHeight(portal.to.x, portal.to.z)), c = base.pos, off = (v) => v.map((n, i) => n - c[i]);
-    const rec = portalRecord({ from: entry.zone, to: portal.target.url, camOff: off(camera.position.toArray()), lookOff: off(portal.look), heading: base.heading, preview, now: Date.now() });
-    try { sessionStorage.setItem(PORTAL_KEY, JSON.stringify(rec)); } catch {}
-    location.assign(entry.kind === "venue" && preview && portal.target.url === entry.home ? `${entry.home}?venues=1` : portal.target.url);
-  }
-  let portalHeld = false; // QA: window.__eco.portalHold(true) freezes the flight for a mid-flight screenshot
-  function portalTick(dt) {
-    if (!portalHeld) portal.t += dt;
-    const k = Math.min(1, portal.t / PORTAL_S), f = flightPath(k, portal.from, portal.to);
-    camera.position.set(...f.pos);
-    camera.lookAt(f.look[0], f.look[1], f.look[2]);
-    portal.look = f.look;
-    if (veil) veil.style.opacity = String(Math.min(1, Math.max(0, (portal.t - (PORTAL_S - VEIL_S)) / VEIL_S)));
-    if (k < 1 || portal.done) return;
-    portalGo();
-  }
-  entry.portalGo = (venue) => portalOut(venue, "go");
-  // Review I1: portal.css opts the world pages into cross-document view transitions; only a portal hand-off keeps one, any
-  // other navigation away (a link, reload, Back) skips it so nothing changes for a player who never meets an arch.
-  addEventListener("pageswap", (e) => { if (!portal) e.viewTransition?.skipTransition(); });
-  // Back or Forward to a page that left through an arch: a back/forward-cache restore would bring it back locked under the
-  // opaque veil with the flight done, so it loads afresh instead (its normal opening; the record was consumed by the next page)
-  addEventListener("pageshow", (e) => { if (e.persisted && portal) location.reload(); });
-
   // Put the car down somewhere, stopped (the raceway's start)
   function placeCar(x, z, heading) {
     jumped = true;
@@ -1203,31 +1113,6 @@ export async function runWorld(entry) {
       top.append(Object.assign(document.createElement("p"), { className: "map-group", textContent: "Top 10 laps" }), topList());
       return [h, ul, top];
     }));
-    // Venues, after the districts: each a "Drive in" that hands over to the venue's page (the portal flight from Task 5
-    // when the entry has one, else a plain page load). On a venue the way home is one card and no button beside it: the
-    // card and a "Drive in" side by side read as two controls for one place (the blind read, 6 Nov 2026)
-    if (venueRoadList.length) {
-      const ul = Object.assign(document.createElement("ul"), { className: "map-list" });
-      ul.append(...venueRoadList.map(({ venue }) => {
-        const li = Object.assign(document.createElement("li"), { className: "map-item" });
-        const drive = () => (entry.portalGo ? entry.portalGo(venue) : location.assign(venue.url));
-        const name = Object.assign(document.createElement("button"), { type: "button", className: "map-go" }); // the card does what its button does
-        name.setAttribute("aria-label", entry.kind === "venue" ? `Drive in to ${venue.name}` : `Go to ${venue.name}`);
-        name.append(Object.assign(document.createElement("strong"), { textContent: venue.name }));
-        name.addEventListener("click", drive);
-        li.append(name);
-        if (entry.kind !== "venue") {
-          const go = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Drive in" });
-          go.setAttribute("aria-label", `Drive in to ${venue.name}`);
-          go.addEventListener("click", drive);
-          li.append(go);
-        }
-        return li;
-      }));
-      const h = Object.assign(document.createElement("div"), { className: "map-group-row" });
-      h.append(Object.assign(document.createElement("p"), { className: "map-group", textContent: entry.kind === "venue" ? "Back to the World" : "Venues" })); // R8: a venue's one entry is the way home; R22: titled as its arch is signed, the row names Strike HQ
-      groups.push(h, ul);
-    }
     $("map-groups").replaceChildren(...groups);
     show($("map"));
     fillMapPeers(peersState());
@@ -1387,8 +1272,7 @@ export async function runWorld(entry) {
     const t = clock.elapsedTime;
     if (!paused) {
       const px = car.s.x, pz = car.s.z, wasAir = car.s.air;
-      const info = stepCar(car, raceLocked() || focus.on || portal ? NO_KEYS : keys, dt); // the portal's flight locks the input: the car coasts
-      if (archLines.length && !portal && t >= portalLatch) for (const l of archLines) if (crossed([px, pz], [car.s.x, car.s.z], l)) { portalOut(l.target); break; }
+      const info = stepCar(car, raceLocked() || focus.on ? NO_KEYS : keys, dt);
       if (info.event) car.lastEvent = info.event; // QA scripts read it
       { const j = jumpAt(px, pz) || jumpAt(px - info.fx, pz - info.fz); if (stuntTakeoff(wasAir, car.s.air, j, info.fx, info.fz)) stuntStart(j); } // off a stunt ramp, heading up it: the side-on camera
       brakeLights(car, keys.down && car.s.speed > 0.3 && !car.s.air, post.on, info.boost > 0);
@@ -1430,8 +1314,7 @@ export async function runWorld(entry) {
     blimp?.userData.tick(t);
     sky.userData.tick(t, dt, camera.position);
     fps?.mark("fx"); // dust, spray, fireworks, grass, water, the blimp, the sky
-    if (portal) { if (!portal.done) portalTick(Math.min(raw, 0.1)); } // the flight runs on the wall clock (capped): a slow frame must not stretch it; once handed off (or at once under reduced motion) the camera holds still
-    else if (arrival?.active) arrival.tick(dt);
+    if (arrival?.active) arrival.tick(dt);
     else if (!debugCam) { placeCamera(dt); stuntTick(dt); focusTick(dt); cineCam?.(dt); }
     if ((frameNo++ & 15) === 0) {
       if (!debugCam) cullDistricts();
@@ -1488,7 +1371,7 @@ export async function runWorld(entry) {
   modelsReady().then(() => { freezeStatic(scene); mergeWorld(); });
   requestAnimationFrame(frame);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  await load.step(entry.kind === "venue" ? "Fetching the car" : "Fetching the car and live figures"); // a venue fetches no figures (its Map hides them, its HUD has none)
+  await load.step("Fetching the car and live figures");
   await Promise.all([
     sleep(700), // long enough to read as a moment, not a flicker
     Promise.race([Promise.allSettled([modelsReady(), car.ready]), sleep(8000)]),
@@ -1496,45 +1379,43 @@ export async function runWorld(entry) {
   load.done();
   await paint();
   await paint(); // a drawn frame behind it
-  // A deep link (?stop=, ?district=) lands straight on the place with no flight and no intro; wantsArrival() is not
-  // consulted, so its once-per-tab flag stays unset and a later plain visit still gets the arrival.
+  // A deep link (?stop=, ?district=, ?start=1) lands straight on the place with no flight and no intro; wantsArrival() is
+  // not consulted, so its once-per-tab flag stays unset and a later plain visit still gets the arrival.
   // The world starts paused and only a closing sheet unpauses it, so the links that open no sheet unpause here.
   // Strike HQ has no spoke road of its own (teleportDistrict needs one), so its link lands at the spawn by the hub.
-  const asked = parseDeepLink(location.search, stops().map((s) => s.key), Object.keys(districts()));
-  const deepLink = entry.kind === "venue" && asked.kind !== "start" ? { kind: null, key: null } : asked; // a venue honours ?start=1 only
-  // Through an arch (the record read at the top): the car waits on its landing spot, stopped, and the camera comes down from
-  // the other page's last frame to the chase pose; no intro, and the input unlocks when it lands
-  if (landing) {
-    const spot = landingSpot(landing, entry, roads);
-    placeCar(spot.x, spot.z, spot.heading);
-    const land = () => { placeCamera(0, true); paused = false; document.body.classList.remove("is-holding"); document.documentElement.classList.remove("is-portal"); };
-    // R5: the other page's last frame, as offsets from its car, put over this landing spot; R7: under reduced motion (or a
-    // record without offsets) no flight, the car and camera are simply there once the hold lifts
-    const from = landingStart(landing, spot, car.s.y);
-    if (reduceMotion || !from) land();
-    else { sound.fade(1, LAND_S); arrival = startLanding({ camera, from, chase: { pos: camera.position.clone(), look: camLook.clone() }, onDone: land }); } // the sound ramps in over the landing (a no-op until a gesture has made the context)
-  }
-  else if (deepLink.kind === "start") { toStart(); paused = false; }
-  else if (deepLink.kind === "district") { if (deepLink.key === "hub") placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); else teleportDistrict(deepLink.key); paused = false; }
-  else if (deepLink.kind === "stop") { const s = stops().find((x) => x.key === deepLink.key); teleport(s); openStop(s); $("stop").querySelector("[data-close] .br-button-label").textContent = "Start driving"; } // nobody has driven yet; openStop puts "Keep driving" back next time
-  // The flight starts under the loader, so the first frame anyone sees is already moving
-  // A venue opened directly flies in from high over the venue (entries.js `flight`), as the hub does over HQ (R10, spec 7.2)
-  else if (arrivalFor(entry, landing) === "flight" && wantsArrival()) {
+  // A track link (?track=<slug>, where the old track pages redirect: vercel.json) makes that track the active one and puts
+  // the car on its grid, then the opening flight comes in over that track (entries.js trackFlight) instead of HQ, and the
+  // car can drive when it lands (no intro: the visitor came to race). Reduced motion or a second visit in the tab: no flight.
+  // The track ids are tracks.json's keys (qa/deeplink-unit.mjs checks the two lists match).
+  const deepLink = parseDeepLink(location.search, stops().map((s) => s.key), Object.keys(districts()), tracks().map((t) => t.id));
+  // The opening flight from `over` ({ hq, start, fog } for startArrival) down to the chase pose behind the car where it is now
+  const fly = (over, onDone) => {
     const fx = -Math.sin(car.s.heading), fz = -Math.cos(car.s.heading);
-    const over = entry.flight ? { hq: entry.flight.look, start: entry.flight, fog: entry.flight.fog } : { hq: districts().hub.centre };
     arrival = startArrival({
       camera, scene, sky, car, ...over, stepCar,
       chase: { pos: camera.position.clone(), look: camLook.clone() },
       settle: () => { placeCamera(0, true); checkPads(); updateWhere(); },
       landed: () => { car.s.squash = 0.32; emitDust(0, { event: { landed: 10 }, fx, fz, dirt: false }); },
-      onDone: () => show($("intro")),
+      onDone,
     });
-  } else show($("intro"));
+  };
+  if (deepLink.kind === "track") {
+    if (deepLink.key !== trackDef()?.id && setActiveTrack(deepLink.key)) onTrackChange(deepLink.key); // its board and ghost fetched
+    toStart(); // the active track's grid, the chase camera behind it
+    const drive = () => { paused = false; };
+    if (wantsArrival()) { const f = trackFlight(trackDef()); fly({ hq: f.look, start: f, fog: f.fog }, drive); } else drive();
+  }
+  else if (deepLink.kind === "start") { toStart(); paused = false; }
+  else if (deepLink.kind === "district") { if (deepLink.key === "hub") placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); else teleportDistrict(deepLink.key); paused = false; }
+  else if (deepLink.kind === "stop") { const s = stops().find((x) => x.key === deepLink.key); teleport(s); openStop(s); $("stop").querySelector("[data-close] .br-button-label").textContent = "Start driving"; } // nobody has driven yet; openStop puts "Keep driving" back next time
+  // The flight starts under the loader, so the first frame anyone sees is already moving
+  else if (entry.arrival === "flight" && wantsArrival()) fly({ hq: districts().hub.centre }, () => show($("intro")));
+  else show($("intro"));
   $("loader").classList.add("is-done");
   setTimeout(() => $("loader").remove(), 450);
 
   // Test hook for automated checks (no effect on play)
-  window.__eco = { monuments: { state: monumentsState, injectSlpFills }, car, teleport: (key) => teleport(stops().find((s) => s.key === key)), keys, stick, focusBoard, focusEnd, focus, boardPose, boardMarker, camera, project: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }, jumps, groundHeight, placeCamera, placeCar, colliders, pads, portalLines: () => archLines, portalState: () => portal && { t: portal.t, to: portal.target.url }, portalHold: (on) => { portalHeld = !!on; }, landing: () => landing, deepLink, paused: () => paused,
+  window.__eco = { monuments: { state: monumentsState, injectSlpFills }, car, teleport: (key) => teleport(stops().find((s) => s.key === key)), keys, stick, focusBoard, focusEnd, focus, boardPose, boardMarker, camera, project: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }, jumps, groundHeight, placeCamera, placeCar, colliders, pads, deepLink, paused: () => paused,
     blimp: { setAngle: (deg) => blimp?.userData.setAngle(deg == null ? null : (deg * Math.PI) / 180), pose: () => blimp?.userData.pose(), setLivery: (n) => blimp?.userData.setLivery(n), liveries: () => blimp?.userData.liveries }, // no blimp on a venue
     stunt: () => { const j = jumps.find((o) => o.stunt && o.fx < 0) || jumps.find((o) => o.stunt); /* the hub's east ramp, or a venue's lone one */ const lip = { x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length }; Object.assign(car.s, { x: lip.x + j.fx * 6, z: lip.z, heading: Math.atan2(-j.fx, -j.fz), speed: 24, air: true, vy: 2, airTime: 0.3 }); car.s.y = groundHeight(lip.x, lip.z) + j.height + 1.2; placeCamera(0, true); stuntStart(j); stunt.k = 1; stuntTick(0); } /* the snap first: it resets the stunt */, stuntState: () => ({ k: stunt.k, on: stunt.on }), // QA: mid-flight over the river with the side-on camera up
     splash: (age = 0.35) => { sprayBurst(car.s.x, Math.max(car.s.y, WATER_LEVEL), car.s.z, 40); spray?.userData.step(age); } /* pre-aged, so a still catches the burst spread rather than under the car */, sprayCount: () => sprayCount, // river QA: an entry burst on demand, and how many puffs have flown

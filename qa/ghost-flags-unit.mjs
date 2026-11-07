@@ -28,8 +28,8 @@ test('the ghost shows only with the setting on, outside a live race, during the 
   assert.equal(ghostVisible({ ...base, elapsed: 32001 }), false);
 });
 
-test('the Ghost row sits in both Map sheets with On and Off, after Music', () => {
-  for (const f of ['ecosystem/index.html', 'ecosystem/tracks/lagoon/index.html']) {
+test('the Ghost row sits in the Map sheet with On and Off, after Music', () => {
+  for (const f of ['ecosystem/index.html']) { // the one world page (the venue page went in tracks-in-world Task 8)
     const html = readFileSync(f, 'utf8');
     assert.match(html, /<legend>Ghost<\/legend>\s*<button type="button" class="chip" data-ghost="on">On<\/button>\s*<button type="button" class="chip" data-ghost="off">Off<\/button>/, f);
     assert.ok(html.indexOf('<legend>Ghost</legend>') > html.indexOf('<legend>Music</legend>'), f);

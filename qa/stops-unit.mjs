@@ -65,29 +65,22 @@ test("every sheet obeys Ben's copy rule: plain sentences, no colon, semicolon or
   }
   assert.deepEqual(bad, [], bad.join('\n'));
 });
-// The Lagoon's reader-facing copy (plan 5 Task 5) under the same rule: its listing line, the venue page's descriptions and alt,
-// and the intro's sentences (the hub's read line, with its "Start here" link label, is shared and not the venue's copy)
-test("the Lagoon's copy obeys Ben's copy rule: its line, its page's descriptions and alt, its intro", async () => {
+// The tracks' reader-facing copy under the same rule: each listing line (content.js TRACKS, on the stops page, the guides
+// index and llms.txt), the Tracks section's line, and the venue Map rows' fixed lines (map-math.js venueRecord). The venue
+// page's own copy went with the page (tracks-in-world Task 8).
+test("the tracks' copy obeys Ben's copy rule: each listing line, the Tracks section's line, the lap record rows", async () => {
   const { readFileSync } = await import('node:fs');
-  const { VENUES } = await import('../ecosystem/js/content.js');
-  const page = readFileSync(new URL('../ecosystem/tracks/lagoon/index.html', import.meta.url), 'utf8');
-  const meta = [...page.matchAll(/<meta (?:name|property)="(?:description|og:description|twitter:description|og:image:alt|og:title|twitter:title)" content="([^"]+)">/g)].map((m) => m[1]);
-  const dialog = /<dialog id="intro"[\s\S]*?<\/dialog>/.exec(page)[0];
-  const paras = [...dialog.matchAll(/<(h1|p)[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2]).filter((t) => !t.includes('data-guide-link')).map((t) => t.replace(/<[^>]+>/g, ''));
-  // The Map sheet's lede and the footer's link home (fix wave G, H) and the venue Map rows' fixed lines (map-math.js venueRecord)
-  const lede = /<h2 id="map-title">Where to\?<\/h2>\s*<p class="muted">([^<]*)<\/p>/.exec(page)[1];
-  const home = /<a class="foot-home" href="[^"]+">([^<]+)<\/a>/.exec(page)[1];
+  const { TRACKS } = await import('../ecosystem/js/content.js');
+  const stopsPage = readFileSync(new URL('../ecosystem/stops/index.html', import.meta.url), 'utf8');
+  const section = /<h2 id="h-tracks">Tracks<\/h2>\s*<p class="district-line">([^<]*)<\/p>/.exec(stopsPage)[1];
   const { venueRecord } = await import('../ecosystem/js/map-math.js');
   const fmt = (ms) => `${ms} ms`, rows = [venueRecord({ status: 'ok', top: [] }, null, fmt), venueRecord({ status: 'offline', top: [] }, null, fmt), venueRecord({ status: 'ok', top: [] }, { ms: 1 }, fmt)].flatMap((r) => [r.title, r.text]);
-  // The venue's loading lines (runner.js): its three build steps and the last one, which names no live figures (the venue fetches none)
-  const runner = readFileSync(new URL('../ecosystem/js/runner.js', import.meta.url), 'utf8');
-  const steps = JSON.parse(/const STEPS = entry\.kind === "venue" \? (\[[^\]]+\])/.exec(runner)[1]);
-  const last = /await load\.step\(entry\.kind === "venue" \? "([^"]+)" : "Fetching the car and live figures"\)/.exec(runner)?.[1];
-  assert.equal(last, 'Fetching the car', 'the venue\'s last loading line');
-  const texts = [VENUES.find((v) => v.key === 'lagoon').line, ...meta, ...paras, lede, home, ...rows, ...steps, last];
-  assert.ok(meta.length === 6 && paras.length >= 3, `${meta.length} meta, ${paras.length} intro lines`);
+  const lines = TRACKS.filter((t) => t.line).map((t) => t.line);
+  assert.ok(lines.length >= 1, 'the Lagoon has a line');
+  const texts = [...lines, section, ...rows];
   const bad = texts.filter((t) => COPY_PUNCT.test(t) || CHECK_DATE.test(t) || BANNED.some((re) => re.test(t)));
   assert.deepEqual(bad, [], bad.join('\n'));
+  assert.ok(lines.every((l) => !/own page/.test(l)), 'no line says a track is on its own page');
 });
 test('merged sheets keep the names they absorbed', () => {
   const text = (k) => { const s = STOPS.find((x) => x.key === k); assert.ok(s, k); return [s.summary, ...s.points].join(' '); };

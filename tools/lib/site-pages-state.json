@@ -1,23 +1,23 @@
 {
   "/": {
-    "hash": "0776e7bcf444ec18",
-    "lastmod": "2026-11-05"
+    "hash": "126f2a8cd8594f7b",
+    "lastmod": "2026-11-07"
   },
   "/ecosystem/": {
-    "hash": "b6461bc8dfebe53a",
+    "hash": "f0ea6531aa6a6d2b",
     "lastmod": "2026-11-07"
   },
   "/ecosystem/stops/": {
-    "hash": "7c145b30563261f0",
-    "lastmod": "2026-11-05"
+    "hash": "59b59d74839a9e10",
+    "lastmod": "2026-11-07"
   },
   "/ecosystem/submit/": {
     "hash": "3a7bf180e3524485",
     "lastmod": "2026-11-02"
   },
   "/ecosystem/guides/": {
-    "hash": "89e3f6836247cfdb",
-    "lastmod": "2026-11-05"
+    "hash": "94978f2f452a1481",
+    "lastmod": "2026-11-07"
   },
   "/ecosystem/guides/what-is-strike/": {
     "hash": "254130255170cfab",
@@ -38,9 +38,5 @@
   "/ecosystem/guides/your-first-trade/": {
     "hash": "00d16188beabe19e",
     "lastmod": "2026-11-03"
-  },
-  "/ecosystem/tracks/lagoon/": {
-    "hash": "f1011357ab6a403d",
-    "lastmod": "2026-11-06"
   }
 }
