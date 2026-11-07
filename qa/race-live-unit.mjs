@@ -126,9 +126,9 @@ test('gridPlacement: a Lagoon race makes the Lagoon the active track and puts th
   } finally { T.setActiveTrack('realfi-v1'); }
 });
 
-test('the Who\'s here sheet\'s button names the track a race would start on', async () => {
-  const { startLabel } = await import('../ecosystem/js/race-live-math.js');
-  assert.equal(startLabel('The Lagoon'), 'Start a race at The Lagoon');
-  assert.equal(startLabel('RealFi Raceway'), 'Start a race at the RealFi Raceway');
-  assert.equal(startLabel(null), 'Start a race');
+test('the Who\'s here sheet names the track a race would start on beside its button (the label stays short for 360)', async () => {
+  const { startHint } = await import('../ecosystem/js/race-live-math.js');
+  assert.equal(startHint('The Lagoon'), 'On The Lagoon. 20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.');
+  assert.equal(startHint('RealFi Raceway'), 'On the RealFi Raceway. 20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.');
+  assert.equal(startHint(null), '20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.', 'as before');
 });

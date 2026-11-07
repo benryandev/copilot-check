@@ -53,8 +53,9 @@ export const raceTrackHere = ({ here, active }) => (here !== null && here === ac
 export const placeName = (name) => (!name ? "the Raceway" : /^the /i.test(name) ? name : `the ${name}`);
 /** The invite another player sees: the host and the race's track (a no-break space keeps "20 s" together). */
 export const inviteText = (host, trackName) => `${host} started a race on ${placeName(trackName)}. 20 s to the grid.`;
-/** The Who's here sheet's Race button: the track a race started now would run on, if any. */
-export const startLabel = (name) => (name ? `Start a race at ${placeName(name)}` : "Start a race");
+/** The hint beside the Who's here sheet's Race button: the track a race started now would run on, if any. The button's own
+ *  label stays "Start a race", which fits the sheet at 360. */
+export const startHint = (name) => `${name ? `On ${placeName(name)}. ` : ""}20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.`;
 /** The note when the car lands on the grid. */
 export const gridNote = (slot, goIn, trackName) => `On the grid at ${placeName(trackName)}, slot ${slot}. Go in ${goIn} s`;
 /** Where grid slot `k` of `track` is: makes `track` the active one first (switched says whether it changed, so the caller runs

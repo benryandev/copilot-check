@@ -2,7 +2,7 @@
 // mirrors it: puts the car on the grid, locks the throttle until the shared Go, shows the countdown and positions, reports
 // checkpoints and the finish, and offers the Race / Join buttons. The lap itself is still timed by race.js, line to
 // line, so a race lap can post to the leaderboard like any other.
-import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startLabel } from "./race-live-math.js";
+import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startHint } from "./race-live-math.js";
 import { trackAt, trackLen, trackDef, setActiveTrack, trackName } from "./terrain.js";
 import { sendRace, serverNow, setRacers, peersState } from "./peers.js";
 import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
@@ -188,7 +188,8 @@ function draw() {
   const btn = $("peers-race"), go = $("race-go");
   const n = peersState().peers.length;
   const open = openTrack(), where = trackName(open);
-  let label = startLabel(where), disabled = n === 0 || !open;
+  let label = "Start a race", disabled = n === 0 || !open;
+  $("peers-race-hint").textContent = startHint(where);
   let title = n === 0 ? "Nobody else is here yet" : !open ? "Drive onto a race track to start a race" : "";
   if (race && race.state === "open") { label = entered ? "Leave the grid" : `Join the race (${race.grid.length} on the grid)`; disabled = !entered && race.grid.length >= 8; }
   else if (race && race.state !== "done") { label = "Race on"; disabled = true; }
