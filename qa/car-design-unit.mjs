@@ -149,3 +149,14 @@ test('race.js: a ghost whose model failed is tried again from the tick, a few se
   assert.match(fnBody(race, 'function buildGhost()'), /ghostRetryAt = performance\.now\(\) \+ GHOST_RETRY_MS/);
   assert.match(fnBody(race, 'function ghostTick('), /if \(!ghost && ghostData && !building && performance\.now\(\) >= ghostRetryAt\) buildGhost\(\)/);
 });
+
+test('?car=N with the owner link saves the pin', () => {
+  const store = memStore({ [CAR_KEY]: '1' });
+  assert.equal(myCarDesign({ getStore: () => store, pinned: '2', save: true, random: () => 0 }), 2);
+  assert.equal(store.m.get(CAR_KEY), '2', 'the pin replaces the saved pick');
+  assert.equal(myCarDesign({ getStore: () => store, random: () => 0 }), 2, 'the next visit keeps it');
+  assert.equal(myCarDesign({ getStore: () => store, pinned: '9', save: true, random: () => 0 }), 2, 'a junk pin saves nothing');
+  assert.equal(store.m.get(CAR_KEY), '2');
+  const blocked = () => { throw new Error('blocked'); };
+  assert.equal(myCarDesign({ getStore: blocked, pinned: '3', save: true, random: () => 0 }), 3, 'blocked storage still drives the pin');
+});

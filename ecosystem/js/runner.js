@@ -207,8 +207,10 @@ export async function runWorld(entry) {
   }
 
   // ── Car ───────────────────────────────────────────────────────────────
-  // Our design: picked once per device and saved (eco-car); ?car=0..3 pins one for testing without touching the saved pick
-  const myCar = myCarDesign({ getStore: () => localStorage, pinned: new URLSearchParams(location.search).get("car") });
+  // Our design: picked once per device and saved (eco-car); ?car=0..3 pins one for testing without touching the saved pick,
+  // and saves it when the owner link (#owner=) is opened with it. Read here, before initPeers stores the token and clears the hash.
+  const myCar = myCarDesign({ getStore: () => localStorage, pinned: new URLSearchParams(location.search).get("car"),
+    save: new URLSearchParams(location.hash.slice(1)).has("owner") });
   const car = createCar(entry.carColour, myCar); // the hub green (entries.js)
   scene.add(car.group);
   Object.assign(car.s, { x: entry.spawn.x, z: entry.spawn.z, heading: entry.spawn.heading, y: groundHeight(entry.spawn.x, entry.spawn.z) });

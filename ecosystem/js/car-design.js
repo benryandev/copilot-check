@@ -14,11 +14,14 @@ export function designFor(id) {
   return (h >>> 0) % CAR_COUNT;
 }
 
-/** Our design: ?car=N pins it (testing, never saved); else the saved pick; else a new random pick, saved.
- * Blocked or failing storage never throws: the pick holds for this visit. */
-export function myCarDesign({ getStore, pinned = null, random = Math.random } = {}) {
+/** Our design: ?car=N pins it (testing, never saved, unless `save`: the owner link opened with ?car=N keeps it);
+ * else the saved pick; else a new random pick, saved. Blocked or failing storage never throws: the pick holds for this visit. */
+export function myCarDesign({ getStore, pinned = null, save = false, random = Math.random } = {}) {
   const pin = fromText(pinned);
-  if (pin !== null) return pin;
+  if (pin !== null) {
+    if (save) try { getStore().setItem(CAR_KEY, String(pin)); } catch {}
+    return pin;
+  }
   let store = null;
   try { store = getStore(); const saved = fromText(store.getItem(CAR_KEY)); if (saved !== null) return saved; } catch {}
   const pick = Math.min(CAR_COUNT - 1, Math.floor(random() * CAR_COUNT));
