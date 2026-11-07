@@ -890,6 +890,7 @@ export async function runWorld(entry) {
     raceCancel("Lap cancelled: you jumped elsewhere");
     jumped = true;
     const r = roads.find((x) => (x.kind === "spoke" || x.kind === "drive") && x.to === key);
+    if (!r) return placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); // no arch road to land on: HQ, never a throw
     const t = Math.max(0, 1 - 16 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t);
     Object.assign(car.s, { x: p.x, z: p.z, y: groundHeight(p.x, p.z), heading: Math.atan2(-tan.x, -tan.z), speed: 0, steer: 0, vy: 0, air: false });

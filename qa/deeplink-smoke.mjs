@@ -7,6 +7,8 @@
 //                   car drives; with the opening flight (?arrive=1) the flight ends there too
 //   /ecosystem/tracks/lagoon, /lagoon/, /lagoon/index.html and /lagoon/?start=1: 301 to ?track=lagoon and land on its grid
 //   ?track=nope     a normal visit: the intro sheet
+//   ?district=lagoon  the Lagoon's grid with it active; every other ?district=<key> clears the loader with no page errors
+//   the Map's RealFi Race control card with the Lagoon active: RealFi active, the car on its grid
 //   Copy link       with clipboard-write granted the chip says "Link copied"; without it the chip shows the URL
 // Also loads /ecosystem/stops/ and asserts no page errors there. Exits 1 on any failure.
 // Runs against http://localhost:8766 by default (PORT=8766 node qa/serve.mjs): that is the local origin the race and
@@ -181,6 +183,44 @@ for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecos
   });
   check(st.active && st.fromLagoon < st.fromHq && st.fromLagoon < 200 && st.y > 60, `track=lagoon flight: over the Lagoon (camera ${st.fromLagoon.toFixed(0)} m from it, ${st.fromHq.toFixed(0)} m from HQ, ${st.y.toFixed(0)} m up, progress ${st.progress?.toFixed(2)})`);
   check(errs.length === 0, `track=lagoon flight: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
+  await ctx.close();
+}
+// ?district=lagoon (final review I3): a track's district lands on that track's grid with it active, never the loader for
+// ever; every other district key lands too (the loader gone, no page errors)
+{
+  const { ctx, page, errs } = await open(world('district=lagoon&arrive=0'));
+  const st = await page.evaluate(() => !document.getElementById('loader'));
+  check(st, 'district=lagoon: the loader cleared');
+  if (st) {
+    const g = await onTrackGrid(page);
+    check(g.active === 'lagoon-v2' && g.grid < 1 && g.speed === 0 && !g.paused, `district=lagoon: on the Lagoon's grid with it active (active ${g.active}, ${g.grid.toFixed(2)} m, paused ${g.paused})`);
+  }
+  check(errs.length === 0, `district=lagoon: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open(world('arrive=0'));
+  const keys = await page.evaluate(async () => Object.keys((await import('/ecosystem/js/terrain.js')).districts()));
+  await ctx.close();
+  for (const k of keys) {
+    if (k === 'lagoon') continue; // above
+    const { ctx: c, page: p, errs } = await open(world(`district=${k}&arrive=0`));
+    const done = await p.evaluate(() => !document.getElementById('loader'));
+    check(done && errs.length === 0, `district=${k}: the loader cleared, no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
+    await c.close();
+  }
+}
+// The Map's RealFi Race control card with the Lagoon active (final review I2): RealFi becomes active and the car lands on
+// RealFi's grid, not the Lagoon's
+{
+  const { ctx, page, errs } = await open(world('track=lagoon&arrive=0'));
+  await page.click('#open-map');
+  await page.waitForTimeout(300);
+  await page.click('#map-groups .map-go[aria-label="Go to RealFi Raceway"]');
+  await page.waitForTimeout(300);
+  const g = await onTrackGrid(page);
+  check(g.active === 'realfi-v1' && g.grid < 1 && g.speed === 0, `Map Race control card from the Lagoon: on RealFi's grid with it active (active ${g.active}, ${g.grid.toFixed(2)} m)`);
+  check(errs.length === 0, `Map Race control card: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
 // ?track=nope: a normal visit

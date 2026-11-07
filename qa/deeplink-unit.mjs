@@ -95,3 +95,26 @@ test('runner.js: a track link activates the track before toStart; a track\'s boa
   assert.match(src, /if \(g\.visible && id\) \{ const b = raceBoard\(id\); if \(b\.status !== \"ok\" && Date\.now\(\) - b\.at > 60_000\) fetchTop\(id\); \}/);
   assert.doesNotMatch(src, /g\.visible && !was/, 'no hidden-to-visible test left');
 });
+
+// Final review I3: ?district=lagoon threw in teleportDistrict (the Lagoon's roads are a track's, with no arch road to land
+// on) and left the page on the loader. A track's district goes to that track's start; any district with no arch road falls
+// back rather than throwing
+test('?district=<key>: every hub district lands somewhere; a track\'s district goes to its start, so ?district=lagoon never freezes the loader', async () => {
+  const T = await import('../ecosystem/js/terrain.js');
+  const keys = Object.keys(T.districts());
+  assert.ok(keys.includes('lagoon') && keys.includes('raceway'));
+  // runner.js trackAtDistrict, the same rule: the district a track's own road starts from (the Raceway's has none: "raceway")
+  const trackAt = (k) => T.tracks().find((t) => (T.roads.find((r) => r.kind === 'track' && r.track === t.id)?.from ?? 'raceway') === k);
+  assert.equal(trackAt('lagoon')?.id, 'lagoon-v2');
+  assert.equal(trackAt('raceway')?.id, 'realfi-v1');
+  for (const k of keys) {
+    if (k === 'hub' || trackAt(k)) continue;
+    assert.ok(T.roads.some((x) => (x.kind === 'spoke' || x.kind === 'drive') && x.to === k), `district ${k}: an arch road to land on`);
+  }
+  assert.deepEqual(parseDeepLink('?district=lagoon', stops, [...districts, 'lagoon'], ['realfi-v1', 'lagoon-v2']), { kind: 'district', key: 'lagoon' });
+  const src = readFileSync('ecosystem/js/runner.js', 'utf8');
+  const fn = src.slice(src.indexOf('function teleportDistrict(key) {'), src.indexOf('function placeCar('));
+  assert.match(fn, /const tr = trackAtDistrict\(key\);\n\s*if \(tr\) return goToTrackStart\(tr\.id\);/, 'a track\'s district goes to its start');
+  assert.match(fn, /if \(!r\) return placeCar\(entry\.spawn\.x, entry\.spawn\.z, entry\.spawn\.heading\);/, 'no arch road: HQ\'s spawn, never a throw');
+  assert.ok(fn.indexOf('if (!r)') < fn.indexOf('r.len'), 'the guard before the road is read');
+});
