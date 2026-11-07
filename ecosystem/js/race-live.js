@@ -2,7 +2,7 @@
 // mirrors it: puts the car on the grid, locks the throttle until the shared Go, shows the countdown and positions, reports
 // checkpoints and the finish, and offers the Race / Join buttons. The lap itself is still timed by race.js, line to
 // line, so a race lap can post to the leaderboard like any other.
-import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startHint } from "./race-live-math.js";
+import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startHint, hintTrack } from "./race-live-math.js";
 import { trackAt, trackLen, trackDef, setActiveTrack, trackName } from "./terrain.js";
 import { sendRace, serverNow, setRacers, peersState } from "./peers.js";
 import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
@@ -85,7 +85,7 @@ export function raceLiveTick() {
   const now = serverNow();
   if (race.state === "open") {
     const goIn = Math.max(0, Math.ceil((race.startsAt - now) / 1000));
-    if (goIn !== lastGoIn && goIn <= 20 && goIn % 5 === 0) { lastGoIn = goIn; if (goIn > 3) hooks.note?.(`On the grid, slot ${mySlot()}. Go in ${goIn} s`, 1800); }
+    if (goIn !== lastGoIn && goIn <= 20 && goIn % 5 === 0) { lastGoIn = goIn; if (goIn > 3) hooks.note?.(gridNote(mySlot(), goIn, trackName(race.track)), 1800); }
   }
   const text = countdownText(race.startsAt, now);
   if (text && text !== lastCount) {
@@ -187,9 +187,9 @@ function hideInvite() { $("race-invite").hidden = true; }
 function draw() {
   const btn = $("peers-race"), go = $("race-go");
   const n = peersState().peers.length;
-  const open = openTrack(), where = trackName(open);
+  const open = openTrack();
   let label = "Start a race", disabled = n === 0 || !open;
-  $("peers-race-hint").textContent = startHint(where);
+  $("peers-race-hint").textContent = startHint(trackName(hintTrack(race, open)));
   let title = n === 0 ? "Nobody else is here yet" : !open ? "Drive onto a race track to start a race" : "";
   if (race && race.state === "open") { label = entered ? "Leave the grid" : `Join the race (${race.grid.length} on the grid)`; disabled = !entered && race.grid.length >= 8; }
   else if (race && race.state !== "done") { label = "Race on"; disabled = true; }

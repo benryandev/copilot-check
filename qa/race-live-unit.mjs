@@ -132,3 +132,12 @@ test('the Who\'s here sheet names the track a race would start on beside its but
   assert.equal(startHint('RealFi Raceway'), 'On the RealFi Raceway. 20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.');
   assert.equal(startHint(null), '20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.', 'as before');
 });
+
+test('review I1: while a race is open or running the sheet names the race\'s track, not the one a new race would start on', async () => {
+  const { hintTrack } = await import('../ecosystem/js/race-live-math.js');
+  assert.equal(hintTrack({ track: 'realfi-v1', state: 'open' }, 'lagoon-v2'), 'realfi-v1', 'Juno on the Lagoon, Ben\'s race on RealFi');
+  for (const state of ['countdown', 'running']) assert.equal(hintTrack({ track: 'lagoon-v2', state }, 'realfi-v1'), 'lagoon-v2', state);
+  assert.equal(hintTrack({ track: 'realfi-v1', state: 'done' }, 'lagoon-v2'), 'lagoon-v2', 'a finished race: the next one\'s track');
+  assert.equal(hintTrack(null, 'lagoon-v2'), 'lagoon-v2');
+  assert.equal(hintTrack(null, null), null);
+});

@@ -56,6 +56,9 @@ export const inviteText = (host, trackName) => `${host} started a race on ${plac
 /** The hint beside the Who's here sheet's Race button: the track a race started now would run on, if any. The button's own
  *  label stays "Start a race", which fits the sheet at 360. */
 export const startHint = (name) => `${name ? `On ${placeName(name)}. ` : ""}20\u00a0s to the grid, up to 8\u00a0cars, lap times still count for the leaderboard.`;
+/** The track the Who's here sheet's hint names: an open or running race's own (pressing the button joins it there), else
+ *  `open`, the track a new race would start on. */
+export const hintTrack = (race, open) => (race && race.state !== "done" ? race.track : open);
 /** The note when the car lands on the grid. */
 export const gridNote = (slot, goIn, trackName) => `On the grid at ${placeName(trackName)}, slot ${slot}. Go in ${goIn} s`;
 /** Where grid slot `k` of `track` is: makes `track` the active one first (switched says whether it changed, so the caller runs

@@ -51,6 +51,10 @@ test('race-live.js: race.open names the track, a race keeps its track, the butto
   assert.match(live, /const where = trackName\(liveTrackOf\(m\)\);\n\s*\$\("race-invite-track"\)\.textContent = where \?\? "Live race";\n\s*\$\("race-invite-text"\)\.textContent = inviteText\(m\.name, where\);/, 'the invite and its eyebrow name the race\'s track');
   const draw = live.slice(live.indexOf('function draw() {'), live.indexOf('export const redrawRaceButtons'));
   assert.match(draw, /hooks\.raceTrack\?\.\(\) != null/, 'the floating Race button needs a race track under the car');
+  assert.match(draw, /startHint\(trackName\(hintTrack\(race, open\)\)\)/, 'review I1: the sheet\'s hint names an open or running race\'s track');
+  const tick = live.slice(live.indexOf('export function raceLiveTick() {'), live.indexOf('/** race.js tells us about the lap'));
+  assert.match(tick, /hooks\.note\?\.\(gridNote\(mySlot\(\), goIn, trackName\(race\.track\)\), 1800\)/, 'review M6: the 15, 10 and 5 s notes name the track too');
+  assert.doesNotMatch(live, /`On the grid, slot/, 'no grid note without the track');
   assert.match(runner, /raceTrack: \(\) => raceHere \}\);/, 'the hook reads the block\'s answer: still one racewayOf');
   const block = runner.slice(runner.indexOf('if ((frameNo++ & 15) === 0) {'));
   assert.match(block.slice(0, 1400), /raceHere = raceTrackHere\(\{ here: at, active: trackDef\(\)\?\.id \?\? null \}\);[^\n]*\n\s*redrawRaceButtons\(\);/);
