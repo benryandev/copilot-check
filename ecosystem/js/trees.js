@@ -1,15 +1,19 @@
+// Trees. buildWorldTrees (tracks-in-world Task 7, Ben 7 Nov: "a combination of both") scatters trees over the hub's open
+// ground, thicker round each placed track (the Lagoon) so it still sits in woodland, never a closed ring, every trunk solid.
 // Tree belts (plan 5 Task 1, Ben's amendment 1: the Lagoon is hidden in a forest). buildTreeBelt rings a venue's world with
 // low-poly trees between radius − 60 and radius, standing on the bowl's rim: one InstancedMesh with one material (trunk and
 // crown in one geometry, coloured per vertex), so one draw call; nothing moves. The venue's belt is not solid (scenery behind
 // the rim). A tree in open play space is solid: trunkBox and setTrunks give each drawn trunk a small box the car stops at
-// (R25; the hub's arch belt used them until its arch went, tracks-in-world Task 6).
+// (R25; the hub's world trees use them).
 // No tree on a road or its verge (and a short lane is kept open past a road's end), in or beside water, on a plaza or in the
 // Raceway. The phone and low tiers draw half the trees (setDensity; the half kept is every other cell of the grid, so it
-// thins evenly). Spots come from a seeded random, so the scene is the same on every load. Imports three.js and terrain.js
-// only, so node can build it (qa/trees-unit.mjs).
+// thins evenly). Spots come from a seeded random, so the scene is the same on every load. Imports three.js, terrain.js and
+// two pure maths modules only, so node can build it (qa/trees-unit.mjs).
 
 import * as THREE from "../vendor/three.module.min.js";
-import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, inRaceway } from "./terrain.js";
+import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, inRaceway, jumps, stops, builderSlots, tracks, WORLD, RIDGE_ROAD, RIDGE_FADE } from "./terrain.js";
+import { flightRange } from "./jump-math.js";
+import { BOOST_CAP } from "./boost-math.js";
 
 export const TREES = {
   band: 60, // m deep, the venue ring: radius − band to radius
@@ -19,6 +23,16 @@ export const TREES = {
   waterClear: 3, // m from a bank
   plazaClear: 8, // m from a plaza's rim
   lane: 10, // m past the road home's end kept open in a venue's ring, so the road runs on into the trees rather than into a wall
+  // The hub's trees (buildWorldTrees). The two cells were set by eye from above and from the chase camera (Task 7 report).
+  worldCell: 24, // m, the open ground's jittered grid
+  woodCell: 10, // m, within `woods` of a placed track's extent
+  woods: 60, // m past a placed track's extent (its farthest point from its centre) the woodland runs
+  gap: 8, // m, the least distance between two trunks, so there is a way through anywhere
+  edge: 10, // m inside the world's radius, clear of the edge rise
+  flightPad: 20, // m past a ramp's longest flight kept clear, so no landing meets a trunk
+  flightSide: 6, // m either side of a ramp's width along its flight
+  stopClear: 10, // m round a stop's spot (the plazas hold most; this covers Builders' Row)
+  objectClear: 5, // m from any collider already in the world (signposts, boards, stands, bollards), so none is hidden
 };
 
 /** The share of trees a tier draws: all on high and medium, half on the phone and low tiers. */
@@ -44,19 +58,66 @@ function clear(x, z, open) {
   return !inRaceway(x, z);
 }
 
+// Off a ramp's flight: the corridor from the ramp's foot along its line, past the farthest a car flies off it (the tarmac
+// boost's top, the fastest any car leaves a ramp) plus flightPad, flightSide wider than the ramp each side
+const flightClear = (j) => j.length + flightRange(BOOST_CAP.tarmac, j) + TREES.flightPad;
+function underFlight(x, z) {
+  for (const j of jumps) {
+    const dx = x - j.ox, dz = z - j.oz, u = dx * j.fx + dz * j.fz, v = dx * j.rx + dz * j.rz;
+    if (u >= -TREES.flightSide && u <= flightClear(j) && Math.abs(v) <= j.width / 2 + TREES.flightSide) return true;
+  }
+  return false;
+}
+// Distance to a road's sampled centreline
+const lineD = (pts, x, z) => { let b = Infinity; for (let i = 0; i < pts.length - 1; i++) b = Math.min(b, segD({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1] }, x, z)); return b; };
+
+/** Whether a hub trunk may stand at (x, z): the venue rules, inside the world's edge, off Chart Ridge's road and its fade band
+ * (that ground moves when a new series lands), off every ramp's flight, and clear of the stops. */
+export function worldClear(x, z) {
+  if (Math.hypot(x - WORLD.cx, z - WORLD.cz) > WORLD.radius - TREES.edge) return false;
+  if (!clear(x, z, [])) return false;
+  if (RIDGE_ROAD >= 0 && lineD(roads[RIDGE_ROAD].pts, x, z) <= roads[RIDGE_ROAD].half + RIDGE_FADE + TREES.roadClear) return false;
+  if (underFlight(x, z)) return false;
+  for (const s of stops()) if (s.pos && Math.hypot(x - s.pos[0], z - s.pos[1]) <= TREES.stopClear) return false;
+  for (const s of builderSlots) if (Math.hypot(x - s.x, z - s.z) <= TREES.stopClear) return false;
+  return true;
+}
+
+// Even cells first (a count of about half draws a checkerboard), then no trunk within `gap` of one already kept: the even
+// half is checked first, so the phone's half loses the fewest
+function spaced(spots, gap) {
+  const ordered = [...spots.filter((t) => !t.odd), ...spots.filter((t) => t.odd)], cells = new Map(), out = [];
+  const key = (i, j) => i * 100003 + j;
+  for (const t of ordered) {
+    const i = Math.floor(t.x / gap), j = Math.floor(t.z / gap);
+    let near = false;
+    for (let a = -1; a <= 1 && !near; a++) for (let b = -1; b <= 1 && !near; b++) for (const o of cells.get(key(i + a, j + b)) ?? []) if (Math.hypot(o.x - t.x, o.z - t.z) < gap) { near = true; break; }
+    if (near) continue;
+    const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t);
+    out.push(t);
+  }
+  return out;
+}
+
 // Jittered grid cells in a frame (origin o, unit axes a and b) over [u0, u1] × [v0, v1], kept where `keep` says; each spot
 // carries its cell's parity, and the even cells come first so a count of about half draws a checkerboard
 function grid(o, a, b, [u0, u1], [v0, v1], cell, keep, seed) {
   const rand = rng(seed), even = [], odd = [];
+  for (const t of cells(o, a, b, [u0, u1], [v0, v1], cell, keep, rand)) (t.odd ? odd : even).push(t);
+  return [...even, ...odd];
+}
+// The kept spots of a jittered grid, in scan order, each with its cell's parity
+function cells(o, a, b, [u0, u1], [v0, v1], cell, keep, rand) {
+  const out = [];
   for (let i = Math.floor(u0 / cell); i * cell <= u1; i++) for (let j = Math.floor(v0 / cell); j * cell <= v1; j++) {
     const u = (i + 0.5 + (rand() - 0.5) * 0.8) * cell, v = (j + 0.5 + (rand() - 0.5) * 0.8) * cell;
     const k = 0.8 + rand() * 0.6, yaw = rand() * Math.PI * 2, shade = 0.85 + rand() * 0.3; // drawn every cell, so the spots never shift
     if (u < u0 || u > u1 || v < v0 || v > v1) continue;
     const x = o[0] + a[0] * u + b[0] * v, z = o[1] + a[1] * u + b[1] * v;
     if (!keep(x, z)) continue;
-    ((i + j) & 1 ? odd : even).push({ x, z, k, yaw, shade });
+    out.push({ x, z, k, yaw, shade, odd: !!((i + j) & 1) });
   }
-  return [...even, ...odd];
+  return out;
 }
 
 // One tree: a five-sided trunk under two stacked seven-sided cones, in one non-indexed geometry with a colour per vertex
@@ -114,6 +175,15 @@ function instanced(parent, spots, palette, density) {
   return mesh;
 }
 
+// Solid trunks: userData.boxes, one per tree in draw order; setDensity keeps them to the trees it draws
+function solid(mesh, spots) {
+  const boxes = spots.map(trunkBox), draw = mesh.userData.setDensity;
+  mesh.userData.boxes = boxes;
+  mesh.userData.setDensity = (d) => { draw(d); setTrunks(boxes, mesh.count); };
+  setTrunks(boxes, mesh.count);
+  return mesh;
+}
+
 // A trunk's collider: the car.js pushOut box (orientedBox's shape, unturned) the width of the trunk's base at its scale. No
 // `top`, so the camera's sightline test and clearance() (build.js) ignore it, as they do the bollards.
 export const TRUNK_HALF = 0.3; // m at scale 1, the trunk's base radius is 0.32
@@ -138,5 +208,31 @@ export function buildTreeBelt(scene, radius, palette, { density = 1 } = {}) {
   const spots = grid([0, 0], [1, 0], [0, 1], [-radius, radius], [-radius, radius], TREES.cell, keep, 17);
   const mesh = instanced(scene, spots, palette, density);
   mesh.name = "tree-belt";
+  return mesh;
+}
+
+/** The hub's trees: a jittered grid of worldCell over the open ground and of woodCell within TREES.woods of each placed track's
+ * extent, every spot under worldClear, `gap` apart, and clear of `near(x, z, r)`'s colliders (the runner's collidersNear; none
+ * in node). One InstancedMesh, seeded, so the same trees on every load; every drawn trunk solid (userData.boxes). */
+export function buildWorldTrees(scene, palette, { density = 1, near = null } = {}) {
+  const woods = tracks().filter((t) => t.place).map((t) => {
+    const [ax, az] = t.place.at;
+    return { x: ax, z: az, r: Math.max(...t.pts.map(([x, z]) => Math.hypot(x - ax, z - az))) + TREES.woods };
+  });
+  const inWoods = (x, z) => woods.some((w) => Math.hypot(x - w.x, z - w.z) <= w.r);
+  const free = (x, z) => {
+    if (!worldClear(x, z)) return false;
+    if (near) for (const c of near(x, z, TREES.objectClear)) {
+      if (c.tree || !(c.minX <= c.maxX)) continue;
+      if (x > c.minX - TREES.objectClear && x < c.maxX + TREES.objectClear && z > c.minZ - TREES.objectClear && z < c.maxZ + TREES.objectClear) return false;
+    }
+    return true;
+  };
+  const R = WORLD.radius, rand = rng(29);
+  const open = cells([WORLD.cx, WORLD.cz], [1, 0], [0, 1], [-R, R], [-R, R], TREES.worldCell, (x, z) => !inWoods(x, z) && free(x, z), rand);
+  const wood = woods.flatMap((w) => cells([w.x, w.z], [1, 0], [0, 1], [-w.r, w.r], [-w.r, w.r], TREES.woodCell, (x, z) => Math.hypot(x - w.x, z - w.z) <= w.r && free(x, z), rand));
+  const spots = spaced([...wood, ...open], TREES.gap);
+  const mesh = solid(instanced(scene, spots, palette, density), spots);
+  mesh.name = "world-trees";
   return mesh;
 }

@@ -28,7 +28,7 @@ import {
   buildStops, buildBoard, buildRoadSigns, buildVenueArch, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
 } from "./build.js";
 import { buildStands } from "./stands.js";
-import { buildTreeBelt, treeDensity } from "./trees.js";
+import { buildTreeBelt, buildWorldTrees, treeDensity } from "./trees.js";
 import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./car.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
@@ -144,7 +144,7 @@ export async function runWorld(entry) {
   // in its own world (tracks-in-world Task 6) and the venue page goes in Task 8.
   const venueRoadList = entry.builders.portal ? roads.filter((r) => r.kind === "venue") : [];
   venueRoadList.forEach((r) => buildVenueArch(scene, r.venue, r));
-  const treeBelts = []; // a venue rings itself below
+  const treeBelts = []; // a venue rings itself below, the hub scatters its trees after the boards
   // The portal out (Task 5a): each arch's crossing line, computed once. On the hub an arch leads to its venue's page; on a
   // venue page its one arch road (entries.js, beside the grid) leads home. With no venue roads the list is empty and the frame skips the test.
   const archLines = portalLines(venueRoadList, venueRoadList.map((r) => r.venue)).map((l) => (entry.kind === "venue" ? { ...l, target: { url: entry.home } } : l));
@@ -172,6 +172,14 @@ export async function runWorld(entry) {
   const getLive = () => live;
   if (entry.builders.boards) Object.keys(districts()).forEach((k) => buildBoard(scene, k, getLive));
   const blimp = entry.builders.blimp ? buildBlimp(scene, pal(), { reduceMotion }) : null; // the Strike blimp: brand only, no figures (Ben, 2 Nov)
+  // The hub's trees (trees.js, tracks-in-world Task 7): over the open ground, thicker round the Lagoon, every drawn trunk solid.
+  // Built after everything else solid, so they keep clear of every collider already placed (signposts, boards, stands).
+  if (entry.kind === "hub") {
+    const woods = buildWorldTrees(scene, pal(), { density: treeDensity(tierName), near: collidersNear });
+    treeBelts.push(woods);
+    colliders.push(...woods.userData.boxes);
+    collidersChanged();
+  }
 
   let grass = null, dust = null, spray = null; // spray: the river's white dust
   let sprayCount = 0; // QA counter

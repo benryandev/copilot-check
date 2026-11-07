@@ -68,11 +68,17 @@ test('counts per tier: the belt halves on the phone and low tiers', () => withLa
   assert.ok(Math.abs(thin.count - N / 2) <= N * 0.05);
 }));
 
-test('the runner: the ring belt on a venue, no arch belt on the hub (tracks-in-world Task 6), density from the tier', () => {
+test('the runner: the ring belt on a venue, the world\'s trees on the hub, density from the tier', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
   assert.doesNotMatch(src, /buildArchTrees/);
   assert.match(src, /if \(entry\.kind === "venue"\) treeBelts\.push\(buildTreeBelt\(scene, WORLD\.radius, pal\(\), \{ density: treeDensity\(tierName\) \}\)\)/);
   assert.match(src, /treeBelts\.forEach\(\(b\) => b\.userData\.setDensity\(treeDensity\(tierName\)\)\)/);
+  // Task 7: the hub's trees, kept clear of the colliders already placed, every trunk box in the colliders, the grid told
+  const hub = src.slice(src.indexOf('if (entry.kind === "hub") {'));
+  assert.match(hub, /^if \(entry\.kind === "hub"\) \{\s*const woods = buildWorldTrees\(scene, pal\(\), \{ density: treeDensity\(tierName\), near: collidersNear \}\);\s*treeBelts\.push\(woods\);\s*colliders\.push\(\.\.\.woods\.userData\.boxes\);\s*collidersChanged\(\);/);
+  // after everything else solid: the boards (the last builder with colliders before the frame loop)
+  assert.ok(src.indexOf('buildWorldTrees(scene') > src.indexOf('buildBoard(scene, k, getLive)'), 'built after the boards');
+  assert.ok(src.indexOf('buildWorldTrees(scene') > src.indexOf('buildRoadSigns(scene)'), 'and the signposts');
 });
 
 // R25 (fix wave C): a tree in open play space is solid, its drawn trunk a box (trunkBox; setTrunks keeps the boxes to the trees
@@ -119,3 +125,109 @@ test('the venue\'s rim belt has no colliders (R17 stands for it)', () => withLag
   const belt = buildTreeBelt(new THREE.Scene(), R, pal);
   assert.equal(belt.userData.boxes, undefined);
 }));
+
+// ── The world's trees (tracks-in-world Task 7): scattered over the hub, thicker round the Lagoon, every trunk solid ──
+const { buildWorldTrees } = await import('../ecosystem/js/trees.js');
+const { flightRange } = await import('../ecosystem/js/jump-math.js');
+const { BOOST_CAP } = await import('../ecosystem/js/boost-math.js');
+const world = () => buildWorldTrees(new THREE.Scene(), pal);
+const W = world(), all = trees(W, W.userData.total);
+const TREES_MOD = await import('../ecosystem/js/trees.js');
+
+test('the world\'s trees: one instanced draw over the whole world, on the ground, never closer than 8 m', () => {
+  const scene = new THREE.Scene(), mesh = buildWorldTrees(scene, pal);
+  let n = 0; scene.traverse((o) => { if (o.isMesh) n++; }); assert.equal(n, 1, 'one mesh');
+  assert.ok(mesh.isInstancedMesh && !Array.isArray(mesh.material));
+  assert.ok(all.length > 600, `${all.length} trees`);
+  for (const t of all) assert.ok(Math.abs(t.y - (T.groundHeight(t.x, t.z) - TREES.sink)) < 1e-4, 'on the ground');
+  let least = Infinity;
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) least = Math.min(least, Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z));
+  assert.ok(least >= 8 - 1e-9, `two trunks ${least.toFixed(2)} m apart`);
+  // over the whole world: every quarter has trees, and some stand inside the ring of plazas
+  const quarters = [0, 0, 0, 0]; for (const t of all) quarters[(Math.floor((Math.atan2(t.z, t.x) + Math.PI) / (Math.PI / 2))) % 4]++;
+  for (const q of quarters) assert.ok(q > all.length / 10, `quarters ${quarters}`);
+  assert.ok(all.some((t) => Math.hypot(t.x, t.z) < 150), 'trees inside the ring');
+});
+
+test('thicker round the Lagoon: the woods within its extent + 60 m hold at least twice the open ground\'s trees per m²', () => {
+  const lagoonTrack = T.tracks().find((t) => t.place), [ax, az] = lagoonTrack.place.at;
+  const r = Math.max(...lagoonTrack.pts.map(([x, z]) => Math.hypot(x - ax, z - az))) + 60;
+  // per m² of ground a tree may stand on, sampled on a 4 m lattice
+  let inA = 0, outA = 0, inN = 0, outN = 0;
+  const { worldClear } = TREES_MOD;
+  for (let x = -T.WORLD.radius; x <= T.WORLD.radius; x += 4) for (let z = -T.WORLD.radius; z <= T.WORLD.radius; z += 4) if (worldClear(x, z)) { if (Math.hypot(x - ax, z - az) <= r) inA++; else outA++; }
+  for (const t of all) { if (Math.hypot(t.x - ax, t.z - az) <= r) inN++; else outN++; }
+  const ratio = (inN / inA) / (outN / outA);
+  assert.ok(ratio >= 2, `woods ${inN} trees, open ${outN}: ${ratio.toFixed(2)}× as thick`);
+});
+test('no trunk on a road or its verge, a plaza, in or beside water, in a raceway or its 30 m margin, under a ramp\'s flight, on Chart Ridge\'s band or at the edge (Review Focus 4)', () => {
+  const plazas = Object.values(T.districts()).filter((d) => d.plaza !== false && d.centre);
+  const ridge = T.roads[T.RIDGE_ROAD];
+  // each ramp's flight: from its foot along its line, past the farthest any car flies off it (the tarmac boost) plus 20 m
+  const flights = T.jumps.map((j) => ({ j, reach: j.length + flightRange(BOOST_CAP.tarmac, j) + 20 }));
+  assert.ok(flights.length >= 8, 'the hub\'s ramps, RealFi\'s and the Lagoon\'s');
+  assert.ok(flights.some(({ j }) => j.stunt && j.bank > 0), 'the Lagoon\'s water jump among them');
+  for (const t of all) {
+    const at = `${t.x.toFixed(1)}, ${t.z.toFixed(1)}`;
+    for (const [i, r] of T.roads.entries()) assert.ok(segDist(r.pts, t.x, t.z) > r.half + TREES.roadClear, `a trunk on road ${i}'s verge at ${at}`);
+    for (const d of plazas) assert.ok(Math.hypot(t.x - d.centre[0], t.z - d.centre[1]) > d.radius + TREES.plazaClear, `a trunk on a plaza at ${at}`);
+    assert.ok(!T.onWater(t.x, t.z), `a trunk in the water at ${at}`);
+    for (const w of T.waters) if (w.pts && w.kind !== 'lake') assert.ok(segDist(w.pts, t.x, t.z) > w.half + TREES.waterClear, `a trunk on a bank at ${at}`);
+    const w = T.waterInfo(t.x, t.z, 40); assert.ok(w.d - w.half > TREES.waterClear, `a trunk beside water at ${at}`);
+    assert.ok(!T.inRaceway(t.x, t.z), `a trunk in a raceway's margin at ${at}`);
+    for (const tr of T.tracks()) assert.ok(T.trackDistance(t.x, t.z, tr.id) > 30 || !T.inRaceway(t.x, t.z), `near ${tr.id} at ${at}`);
+    for (const { j, reach } of flights) {
+      const u = (t.x - j.ox) * j.fx + (t.z - j.oz) * j.fz, v = (t.x - j.ox) * j.rx + (t.z - j.oz) * j.rz;
+      assert.ok(!(u >= 0 && u <= reach && Math.abs(v) <= j.width / 2 + 2), `a trunk under a ramp's flight at ${at} (${u.toFixed(1)} m on)`);
+    }
+    assert.ok(segDist(ridge.pts, t.x, t.z) > ridge.half + T.RIDGE_FADE, `a trunk on Chart Ridge's band at ${at}`);
+    assert.ok(Math.hypot(t.x - T.WORLD.cx, t.z - T.WORLD.cz) <= T.WORLD.radius - 10, `a trunk on the edge rise at ${at}`);
+    for (const s of T.builderSlots) assert.ok(Math.hypot(t.x - s.x, t.z - s.z) > TREES.stopClear, `a trunk on a Builders' Row plot at ${at}`);
+  }
+});
+
+test('every drawn trunk is solid and no hidden one is; the phone and low tiers draw half', () => {
+  const mesh = world(), N = mesh.userData.total, boxes = mesh.userData.boxes;
+  assert.equal(boxes.length, N, 'a box per tree');
+  const check = () => {
+    const drawn = trees(mesh, N);
+    boxes.forEach((b, i) => {
+      assert.ok(Math.abs(b.cx - drawn[i].x) < 1e-3 && Math.abs(b.cz - drawn[i].z) < 1e-3, 'the box on its tree'); // the matrix is float32
+      assert.equal(b.minX <= b.maxX, i < mesh.count, `tree ${i} of ${mesh.count} drawn: solid ${b.minX <= b.maxX}`);
+    });
+  };
+  assert.equal(mesh.count, N); check();
+  mesh.userData.setDensity(treeDensity('phone'));
+  assert.ok(Math.abs(mesh.count - N / 2) <= 1, `phone ${mesh.count} of ${N}`); check();
+  const half = trees(mesh), q = [0, 0, 0, 0]; for (const t of half) q[(Math.floor((Math.atan2(t.z, t.x) + Math.PI) / (Math.PI / 2))) % 4]++;
+  for (const n of q) assert.ok(n > half.length / 10, `the phone's half spread over the world: ${q}`);
+  mesh.userData.setDensity(treeDensity('high')); assert.equal(mesh.count, N); check();
+  const thin = buildWorldTrees(new THREE.Scene(), pal, { density: 0.5 });
+  assert.equal(thin.userData.total, N); assert.ok(thin.userData.boxes.slice(thin.count).every((b) => b.minX > b.maxX));
+});
+
+test('the same seed gives the same trees on every build', () => {
+  const again = trees(world(), W.userData.total);
+  assert.equal(again.length, all.length);
+  again.forEach((t, i) => assert.ok(t.x === all[i].x && t.z === all[i].z && t.y === all[i].y, `tree ${i} moved`));
+});
+
+test('the world\'s trees keep clear of the colliders already placed (signposts, boards, stands)', () => {
+  // A signpost-sized box on an open spot that has a tree: with it in `near`, no trunk within objectClear of it
+  const t = all.find((x) => Math.hypot(x.x, x.z) < 300);
+  const post = { minX: t.x - 0.35, maxX: t.x + 0.35, minZ: t.z - 0.35, maxZ: t.z + 0.35 };
+  const near = (x, z, r) => (Math.abs(x - t.x) < r + 1 && Math.abs(z - t.z) < r + 1 ? [post] : []);
+  const kept = trees(buildWorldTrees(new THREE.Scene(), pal, { near }), all.length);
+  assert.ok(!kept.some((x) => Math.hypot(x.x - t.x, x.z - t.z) < TREES.objectClear), 'a trunk beside the post');
+  // another tree's box never pushes a trunk away
+  const treeBox = { ...post, tree: true }, nearTree = (x, z, r) => (Math.abs(x - t.x) < r + 1 && Math.abs(z - t.z) < r + 1 ? [treeBox] : []);
+  assert.equal(buildWorldTrees(new THREE.Scene(), pal, { near: nearTree }).userData.total, all.length);
+});
+
+test('a car driven at a world tree stops at its trunk', () => {
+  const mesh = world(), t = trees(mesh, 1)[0], box = mesh.userData.boxes[0];
+  car.colliders.length = 0; car.colliders.push(box);
+  const hit = driveAt(t.x, t.z);
+  assert.ok(hit.past < 0, `never passes it (${hit.past.toFixed(2)} m)`);
+  car.colliders.length = 0;
+});
