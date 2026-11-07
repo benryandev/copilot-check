@@ -282,7 +282,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
     try {
       if (hubFlow) {
         // No live room in the shoot (peers are injected below); the opening flight only when it is being shot
-        await page.goto(`${base}/ecosystem/?mp=0${pick.includes('arrive') ? '' : '&arrive=0'}#${theme}`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`${base}/ecosystem/?mp=0${process.env.CAR ? '&car=' + process.env.CAR : ''}${pick.includes('arrive') ? '' : '&arrive=0'}#${theme}`, { waitUntil: 'domcontentloaded' });
         if (pick.includes('loading')) { await sleep(150); await page.screenshot({ path: `${out}eco-loading-${tag}.png` }); }
         // The opening flight: title card in, the city still high in frame (wall-clock timed, so the same moment here)
         if (pick.includes('arrive')) {
