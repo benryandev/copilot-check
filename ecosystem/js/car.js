@@ -5,6 +5,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { M, paint, box, mesh, collidersNear } from "./build.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive } from "./freeze.js";
+import { CAR_COUNT } from "./car-design.js";
 import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD } from "./terrain.js";
 
 import { glowIntensity } from "./post.js";
@@ -16,13 +17,9 @@ export const CAR_R = 1.6;
 const MAX_R = 9, BRAKE = 34, ROLL = 5; // top speed, pull and steering come from the surface (car-math.js SURFACES)
 
 // Car designs: every one shares the same wheel layout (size, spacing, height), so they all drive and sit alike.
-// Each player gets one picked from the room's id for them, so everyone sees the same design for the same player.
+// Each device picks one and keeps it, and the room passes it on to everyone else (car-design.js).
 export const CAR_DESIGNS = ["car.glb", "car-a.glb", "car-b.glb", "car-c.glb"];
-export function designFor(id) {
-  let h = 2166136261;
-  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return (h >>> 0) % CAR_DESIGNS.length;
-}
+if (CAR_DESIGNS.length !== CAR_COUNT) throw new Error("car.js: CAR_DESIGNS and car-design.js CAR_COUNT differ");
 const designs = new Map(); // file → the loading glTF, fetched once and only when a car needs it
 function loadDesign(i) {
   const f = CAR_DESIGNS[i] ?? CAR_DESIGNS[0];
@@ -67,14 +64,6 @@ export function createCar(colour, design = Math.floor(Math.random() * CAR_DESIGN
   return out;
 }
 
-// Switch our own car to another design (the room's pick for us arrives after the car is built)
-export function setCarDesign(car, design) {
-  if (car.design === design) return car.ready;
-  car.design = design;
-  car.ready = upgradeCar(car, car.colour, design);
-  return car.ready;
-}
-
 // Swap the box car for the Blender model once it loads (models/car.glb, made in Blender).
 // Its "Accent" material takes the theme-aware accent; wheels keep steering and spinning.
 async function upgradeCar(car, colour, design = 0) {
@@ -85,7 +74,6 @@ async function upgradeCar(car, colour, design = 0) {
     console.warn("[eco] car model", err);
     return;
   }
-  if (car.design !== undefined && car.design !== design) return; // a newer pick came in while this one loaded
   const model = gltf.scene.clone(true);
   const wheels = [];
   model.traverse((o) => {

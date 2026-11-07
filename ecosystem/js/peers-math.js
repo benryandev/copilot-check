@@ -1,4 +1,5 @@
 // The arithmetic of the multiplayer client, kept free of three.js and the DOM so it can be tested in Node.
+import { parseCar } from "./car-design.js";
 
 export const SEND_MS = 100; // pose interval while moving (10 Hz)
 export const IDLE_MS = 1000; // heartbeat while stopped
@@ -110,6 +111,7 @@ export function safeDevice(tokenFor, getStore) {
   try { return tokenFor(getStore()) || null; } catch { return null; }
 }
 /** The `hi` frame: no token means no `device` field, never no `hi`. */
-export function hiMessage({ name, zone, owner, device }) {
-  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}) };
+export function hiMessage({ name, zone, owner, device, car }) {
+  const c = parseCar(car); // the design we drive (car-design.js); none is no field
+  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}) };
 }

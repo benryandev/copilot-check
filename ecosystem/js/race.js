@@ -12,6 +12,7 @@ import { traceSample, ghostTrace } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
 import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
+import { designBody } from "./car.js";
 import { flyY } from "./peers-math.js";
 
 const API = "https://copilot-watch.benryan.workers.dev";
@@ -471,18 +472,16 @@ function ghostPose(e) {
   return { x: p.x, z: p.z, h: Math.atan2(-p.fx, -p.fz) };
 }
 
-// A see-through copy of the car, with a name tag; built once the car model is in
+// A see-through original car (design 0, whatever we drive, so it never shows a stale design), with a name tag
 let building = null;
 function buildGhost() {
   if (building) return building;
   building = (async () => {
-    await hooks.car?.ready;
+    let body;
+    try { body = await designBody(0, GHOST_COLOUR); } catch (err) { console.warn("[eco] ghost model", err); building = null; return; }
     const group = markLive(new THREE.Group(), true); // laps beside you: the whole ghost stays automatic (freeze.js)
     // Writes depth, so the car's inner parts don't show through each other as a stack of cars
     const mat = new THREE.MeshStandardMaterial({ color: GHOST_COLOUR, emissive: GHOST_COLOUR, emissiveIntensity: 0.35, transparent: true, opacity: 0.55, roughness: 0.5 });
-    const body = hooks.car.tilt.clone(true);
-    body.rotation.set(0, 0, 0);
-    body.scale.set(1, 1, 1);
     body.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = false; o.renderOrder = 3; } });
     group.add(body);
     // The name tag: who you're racing (their time is on the board)
