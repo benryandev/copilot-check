@@ -119,3 +119,13 @@ export function worldToTrace(track, [t, x, z, h]) {
   const [vx, vz] = rotate(-pl.turn, x - pl.at[0], z - pl.at[1]);
   return [t, vx, vz, h + pl.turn];
 }
+
+// Lap traces are kept, saved and posted in each track's own frame, so a placed track's laps match the ones its venue page
+// posted, and RealFi's are world samples as before. A sample from the car, rounded to 0.1 m and 0.01 rad after the move.
+const round1 = (v) => Math.round(v * 10) / 10, round2 = (v) => Math.round(v * 100) / 100;
+export function traceSample(track, t, x, z, h) {
+  const [, tx, tz, th] = track ? worldToTrace(track, [t, x, z, h]) : [t, x, z, h];
+  return [t, round1(tx), round1(tz), round2(th)];
+}
+// A trace from the board or the device, in world coordinates for the ghost to drive
+export const ghostTrace = (track, trace) => (track?.place ? trace.map((s) => traceToWorld(track, s)) : trace);

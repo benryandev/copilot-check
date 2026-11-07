@@ -78,7 +78,7 @@ test('deviceToken: a malformed stored value is replaced; a store that cannot kee
 test('race.js posts the device token with a lap and words address_full for the finish sheet', () => {
   const src = readFileSync(new URL('../ecosystem/js/race.js', import.meta.url), 'utf8');
   assert.match(src, /import \{[^}]*\bdeviceToken\b[^}]*\} from "\.\/race-post\.js"/, 'imported from race-post.js');
-  assert.match(src, /\w+\.device = device;/, 'the post body carries the token when the browser has one');
+  assert.match(src, /lapPayload\(\{ track: entry\.track, name, entry, device \}\)/, 'the post body carries the token when the browser has one (lapPayload)');
   const reason = src.match(/address_full:\s*"([^"]+)"/);
   assert.ok(reason, 'REASONS has address_full');
   assert.equal(reason[1], 'This network already has five names on the board.');
@@ -133,7 +133,65 @@ test('a local best carries its layout\'s length: dropped after a relayout, kept 
 
 test('race.js loads the best with the layout\'s length, deletes a dropped record, and records the length with a new best', () => {
   const src = readFileSync('ecosystem/js/race.js', 'utf8');
-  assert.match(src, /bestVal = loadBest\(load, id, layoutLen\(trackDef\(\)\)\)/);
-  assert.match(src, /if \(!bestVal && k && load\(k\) !== null\) drop\(k\)/);
-  assert.match(src, /recordBest\(curBest\(\), \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\) \}\)/);
+  assert.match(src, /const len = layoutLen\(t\), slot = `\$\{id\}\|\$\{len\}`;/, 'each track\'s best is loaded with its own layout length');
+  assert.match(src, /const v = loadBest\(load, id, len\);/);
+  assert.match(src, /if \(!v && k && load\(k\) !== null\) drop\(k\)/);
+  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\) \}\)/);
+});
+
+// ── Traces in each track's own frame (tracks in one world, 7 Nov 2026) ──
+import { lapPayload, loadBest as loadBestT, layoutLen as layoutLenT } from '../ecosystem/js/race-post.js';
+import { LAGOON, TRACK as REALFI } from '../ecosystem/js/content.js';
+import { venueEntry } from '../ecosystem/js/entries.js';
+import lagoonMod from '../ecosystem/tracks/lagoon.js';
+import { traceToWorld, traceSample, ghostTrace } from '../ecosystem/js/track-math.js';
+
+const venueLagoon = venueEntry(lagoonMod, { slug: 'lagoon' }).track; // the old Lagoon page's track: its world is the venue frame
+const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+// A drive round the venue track: the centreline with a wobble, heading along it (the venue page's own coordinates)
+function venueDrive(n = 400) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const s = (i / n) * venueLagoon.len, p = venueLagoon.at(s), w = Math.sin(i * 0.37) * 2.3;
+    out.push([i * 100, p.x + p.rx * w, p.z + p.rz * w, Math.atan2(-p.fx, -p.fz) + Math.sin(i * 0.11) * 0.05]);
+  }
+  return out;
+}
+
+test('a venue-frame best saved on the old Lagoon page loads on the placed Lagoon and its ghost starts on the placed grid', () => {
+  assert.equal(LAGOON.id, 'lagoon-v2');
+  assert.equal(layoutLenT(LAGOON), layoutLenT(venueLagoon), 'same layout signature');
+  const trace = venueDrive().map(([t, x, z, h]) => traceSample(venueLagoon, t, x, z, h)); // recorded on the venue page
+  const stored = { ms: 31234, splits: venueLagoon.checkpoints.map((_, i) => 1000 * (i + 1)), trace, posted: false, len: layoutLenT(venueLagoon) };
+  const best = loadBestT((k) => (k === 'eco-race-best:lagoon-v2' ? stored : null), 'lagoon-v2', layoutLenT(LAGOON));
+  assert.equal(best, stored);
+  const g = ghostTrace(LAGOON, best.trace);
+  const start = LAGOON.at(0);
+  assert.ok(Math.hypot(g[0][1] - start.x, g[0][2] - start.z) < 1, `first ghost sample ${g[0][1]}, ${g[0][2]} vs grid ${start.x}, ${start.z}`);
+  // and the whole ghost lies on the placed track
+  for (const s of g) assert.ok(Math.min(...LAGOON.pts.map((p) => Math.hypot(p[0] - s[1], p[1] - s[2]))) < 4);
+  // Post my best posts the stored trace unchanged
+  const body = lapPayload({ track: 'lagoon-v2', name: 'Ben', entry: best, device: null });
+  assert.equal(body.trace, best.trace);
+  assert.deepEqual(body, { track: 'lagoon-v2', name: 'Ben', ms: 31234, splits: stored.splits, trace });
+  assert.equal(lapPayload({ track: 'realfi-v1', name: 'A', entry: best, device: 'ab'.repeat(16) }).device, 'ab'.repeat(16));
+});
+
+test('a lap recorded on the placed Lagoon has the venue-frame trace of the same drive on the venue page', () => {
+  const drive = venueDrive();
+  const onVenue = drive.map(([t, x, z, h]) => traceSample(venueLagoon, t, x, z, h));
+  const inWorld = drive.map((s) => traceToWorld(LAGOON, s)).map(([t, x, z, h]) => traceSample(LAGOON, t, x, z, h));
+  assert.notDeepEqual(drive.map((s) => traceToWorld(LAGOON, s)[1]), drive.map((s) => s[1]), 'the placed track is moved');
+  assert.deepEqual(inWorld, onVenue);
+});
+
+test('RealFi trace samples are unchanged byte for byte (world frame, rounded as before)', () => {
+  assert.equal(REALFI.place, undefined);
+  for (let i = 0; i < 200; i++) {
+    const p = REALFI.at(i * 3.21), t = i * 100 + (i % 7), h = Math.atan2(-p.fx, -p.fz) * 1.0000001;
+    const x = p.x + Math.sin(i) * 1.7, z = p.z - Math.cos(i) * 0.9;
+    assert.equal(JSON.stringify(traceSample(REALFI, t, x, z, h)), JSON.stringify([t, r1(x), r1(z), r2(h)]));
+  }
+  const tr = [[0, 1.5, -2.5, 0.25], [100, 3, 4, 1]];
+  assert.deepEqual(ghostTrace(REALFI, tr), tr);
 });

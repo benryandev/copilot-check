@@ -1,5 +1,12 @@
-// Pure helpers for posting laps (no DOM): which lap to offer, the device's best, the wait after a 429.
+// Pure helpers for posting laps (no DOM): which lap to offer, the device's best, the wait after a 429, the post's body.
 // Tested in qa/race-unit.mjs.
+
+// The body of POST /race/time: the trace goes as stored (its track's frame), the device token when there is one
+export function lapPayload({ track, name, entry, device }) {
+  const body = { track, name, ms: entry.ms, splits: entry.splits, trace: entry.trace };
+  if (device) body.device = device;
+  return body;
+}
 
 // The device's best is offered on a slower lap's sheet when it has not been posted yet (a 429 or a missed
 // tap left a 24.892 off the board, 1 Nov 2026). Old records saved without splits can't be posted.

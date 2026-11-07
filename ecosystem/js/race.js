@@ -1,19 +1,22 @@
-// RealFi Raceway time trials: gates crossed in order, the lap clock, the visitor's best lap (kept in
-// this browser), the shared top 10 from the copilot-watch worker, and the ghost: the fastest lap on
-// the board driven beside you. The game works the same when the worker can't be reached; the board
-// just says so and there's no ghost.
+// Time trials on the active track (the one whose raceway the car is on, runner.js): gates crossed in order, the lap
+// clock, the visitor's best lap (kept in this browser), the shared top 10 from the copilot-watch worker, and the ghost:
+// the fastest lap on the board driven beside you. Bests, boards and ghosts are kept per track id, and lap traces are in
+// each track's own frame (track-math.js traceSample). The game works the same when the worker can't be reached; the
+// board just says so and there's no ghost.
 
 import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
-import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen } from "./race-post.js";
-import { raceGates, trackAt, trackLen, trackDef, groundHeight } from "./terrain.js";
+import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
+import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight } from "./terrain.js";
+import { traceSample, ghostTrace } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
 import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { flyY } from "./peers-math.js";
 
 const API = "https://copilot-watch.benryan.workers.dev";
-const trackId = () => trackDef()?.id ?? null; // the configured world's track, read per use (null in a world with none)
+const trackId = () => trackDef()?.id ?? null; // the active track, read per use (null in a world with none)
+const trackOf = (id) => tracks().find((t) => t.id === id) ?? null;
 const cpCount = () => raceGates.length - 1; // the checkpoints, read live from the configured track
 const NAME_KEY = "eco-race-name";
 const $ = (id) => document.getElementById(id);
@@ -22,36 +25,42 @@ const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const drop = (k) => { try { localStorage.removeItem(k); } catch {} };
 // Anonymous funnel counts (opened the world, reached the raceway, started a lap, finished one): each
-// stage is sent at most once per page load, and the worker counts a visitor once per stage per day.
+// stage is sent at most once per page load for each track, and the worker counts a visitor once per stage per day.
 const sent = new Set();
 function countStage(kind) {
-  if (sent.has(kind)) return;
-  sent.add(kind);
-  const body = JSON.stringify({ track: trackId(), kind });
+  const track = trackId();
+  if (sent.has(`${track}|${kind}`)) return;
+  sent.add(`${track}|${kind}`);
+  const body = JSON.stringify({ track, kind });
   try {
     if (!navigator.sendBeacon?.(`${API}/race/event`, body)) fetch(`${API}/race/event`, { method: "POST", body, keepalive: true }).catch(() => {});
   } catch {}
 }
 
-let bestVal = null, bestId;
-// The best lap of the track configured now, reloaded when the track changes. A record from another layout of the same id
-// (race-post.js loadBest) is dropped, and its key with it, so the HUD and the "New best" sheet start afresh
-function curBest() {
-  const id = trackId();
-  if (id !== bestId) {
-    bestId = id;
-    bestVal = loadBest(load, id, layoutLen(trackDef()));
+// Each configured track's best lap, loaded once per layout (id and length). A record from another layout of the same id
+// (race-post.js loadBest) is dropped, and its key with it, so the HUD and the "New best" sheet start afresh. An id this
+// world does not hold reads as none and its record is left alone (a venue page must not delete the hub's bests).
+const bests = new Map();
+function bestOf(id) {
+  const t = trackOf(id);
+  if (!t) return null;
+  const len = layoutLen(t), slot = `${id}|${len}`;
+  if (!bests.has(slot)) {
+    const v = loadBest(load, id, len);
     const k = bestKey(id);
-    if (!bestVal && k && load(k) !== null) drop(k);
+    if (!v && k && load(k) !== null) drop(k);
+    bests.set(slot, v);
   }
-  return bestVal;
+  return bests.get(slot);
 }
-/** The device's best lap on the configured track ({ ms, … }) or null: the venue's Map row reads it (map-math.js venueRecord). */
-export const deviceBest = () => curBest();
-function setBest(v) {
-  bestVal = v;
-  const k = bestKey(bestId);
-  if (k) save(k, v);
+const curBest = () => bestOf(trackId());
+/** The device's best lap on track `id` (the active one by default) ({ ms, … }) or null: the Map reads it (map-math.js). */
+export const deviceBest = (id = trackId()) => bestOf(id);
+function setBest(id, v) {
+  const t = trackOf(id);
+  if (!t) return;
+  bests.set(`${id}|${layoutLen(t)}`, v);
+  save(bestKey(id), v);
 }
 
 // ── The lap ────────────────────────────────────────────────────────────
@@ -60,9 +69,9 @@ function setBest(v) {
 let clock = 0;
 const lap = { running: false, start: 0, next: 1, splits: [] };
 export const lapRunning = () => lap.running;
-let finished = null; // { ms, splits, trace, prevBest } for the finish sheet
+let finished = null; // { track, ms, splits, trace, prevBest } for the finish sheet
 let hooks = {};
-// The lap's path, for the ghost: [t ms, x, z, heading] ten times a second, thinned to the worker's cap
+// The lap's path, for the ghost: [t ms, x, z, heading] in the track's frame ten times a second, thinned to the worker's cap
 const TRACE_MS = 100, TRACE_MAX = 400;
 let trace = [];
 let here = { x: 0, z: 0, h: 0 };
@@ -78,7 +87,7 @@ function note(text, ms = 3000) {
 function startLap(t) {
   countStage("start");
   Object.assign(lap, { running: true, start: t, next: 1, splits: [] });
-  trace = [[0, round1(here.x), round1(here.z), round2(here.h)]];
+  trace = [traceSample(trackDef(), 0, here.x, here.z, here.h)];
   hooks.sound?.("lapStart");
   if (ghostData) note(`Ghost: ${ghostData.name}, ${formatTime(ghostData.ms)}`, 2600);
 }
@@ -113,7 +122,6 @@ function crossed(g, forward, t) {
 }
 
 const gap = (d) => `${d <= 0 ? "−" : "+"}${(Math.abs(d) / 1000).toFixed(3)} s`;
-const round1 = (v) => Math.round(v * 10) / 10, round2 = (v) => Math.round(v * 100) / 100;
 
 // Called every frame the game runs, with where the car was and is. A crossing is the car's path
 // this frame against each gate's segment, so a fast car can't skip one between frames, and the
@@ -134,7 +142,7 @@ export function raceTick(px, pz, x, z, heading, dt) {
   }
   if (lap.running) {
     const e = (clock - lap.start) * 1000;
-    if (e - trace[trace.length - 1][0] >= TRACE_MS) trace.push([Math.round(e), round1(x), round1(z), round2(heading)]);
+    if (e - trace[trace.length - 1][0] >= TRACE_MS) trace.push(traceSample(trackDef(), Math.round(e), x, z, heading));
   }
   ghostTick(dt);
   drawHud();
@@ -145,13 +153,13 @@ function finish(t) {
   const splits = lap.splits.slice();
   lap.running = false;
   // Close the trace on the line, then thin it to the worker's cap (every k-th sample, the last one kept)
-  trace.push([ms, round1(here.x), round1(here.z), round2(here.h)]);
+  trace.push(traceSample(trackDef(), ms, here.x, here.z, here.h));
   const k = Math.ceil(trace.length / TRACE_MAX);
   const path = k > 1 ? trace.filter((_, i) => i % k === 0 || i === trace.length - 1) : trace;
-  const prevBest = curBest();
-  const nb = recordBest(curBest(), { ms, splits, trace: path, len: layoutLen(trackDef()) });
-  if (nb !== curBest()) setBest(nb);
-  finished = { ms, splits, trace: path, prevBest, posted: false };
+  const id = trackId(), prevBest = curBest();
+  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()) });
+  if (nb !== prevBest) setBest(id, nb);
+  finished = { track: id, ms, splits, trace: path, prevBest, posted: false };
   hooks.sound?.("lapFinish");
   hooks.live?.("fin", ms);
   countStage("finish");
@@ -193,17 +201,18 @@ function drawHud() {
 }
 
 // ── Finish sheet ───────────────────────────────────────────────────────
-// The device's saved best, opened from the Map's Lap record row: the finish sheet with that lap in it, so posting it is
-// the same form, the same retries and the same messages as after a lap
-export function openBest() {
-  const b = offerBest(curBest(), Infinity);
+// The device's saved best on track `id` (the active one by default), opened from the Map's Lap record row: the finish
+// sheet with that lap in it, so posting it is the same form, the same retries and the same messages as after a lap
+export function openBest(id = trackId()) {
+  const b = offerBest(bestOf(id), Infinity);
   if (!b) return;
-  finished = { ms: b.ms, splits: b.splits, trace: b.trace, prevBest: null, posted: false, saved: true };
+  finished = { track: id, ms: b.ms, splits: b.splits, trace: b.trace, prevBest: null, posted: false, saved: true };
   openFinish();
 }
 
 function openFinish() {
   const f = finished;
+  const ghostData = ghostFor(f.track); // the leader of the lap's own track
   if (f.saved) $("race-title").textContent = "Your best lap";
   else $("race-title").textContent = "Lap complete";
   $("race-result").textContent = formatTime(f.ms);
@@ -253,7 +262,7 @@ const REASONS = {
 // The device's best, when it beats this lap and never made the board (a 429 between two quick laps, a missed
 // tap): one button posts it from here
 function showOffer() {
-  const offer = finished ? offerBest(curBest(), finished.ms) : null;
+  const offer = finished ? offerBest(bestOf(finished.track), finished.ms) : null;
   $("race-best-note").hidden = !offer;
   if (offer) $("race-best-time").textContent = formatTime(offer.ms);
 }
@@ -263,11 +272,12 @@ $("race-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const f = finished;
   if (!f || f.posted) return;
-  postLap({ ms: f.ms, splits: f.splits, trace: f.trace });
+  postLap({ track: f.track, ms: f.ms, splits: f.splits, trace: f.trace });
 });
 $("race-best-post").addEventListener("click", () => {
-  const b = offerBest(curBest(), finished ? finished.ms : Infinity);
-  if (b) postLap({ ms: b.ms, splits: b.splits, trace: b.trace });
+  const id = finished ? finished.track : trackId();
+  const b = offerBest(bestOf(id), finished ? finished.ms : Infinity);
+  if (b) postLap({ track: id, ms: b.ms, splits: b.splits, trace: b.trace });
 });
 async function postLap(entry, retried = false) {
   const status = $("race-status");
@@ -280,10 +290,9 @@ async function postLap(entry, retried = false) {
   try {
     // The device token goes with the lap, so a colleague on the same wifi gets their own row rather than
     // "already on the board" (4 Nov 2026); a browser that can't keep one posts as before
-    const payload = { track: trackId(), name, ms: entry.ms, splits: entry.splits, trace: entry.trace };
     let device = null;
     try { device = deviceToken(localStorage); } catch {}
-    if (device) payload.device = device;
+    const payload = lapPayload({ track: entry.track, name, entry, device });
     const res = await fetch(`${API}/race/time`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -291,16 +300,16 @@ async function postLap(entry, retried = false) {
     });
     const body = await res.json().catch(() => ({}));
     if (res.ok && body.ok) {
-      if (finished && entry.ms === finished.ms) { finished.posted = true; $("race-form").hidden = true; }
-      const nb = markPosted(curBest(), entry.ms);
-      if (nb !== curBest()) setBest(nb);
+      if (finished && finished.track === entry.track && entry.ms === finished.ms) { finished.posted = true; $("race-form").hidden = true; }
+      const was = bestOf(entry.track), nb = markPosted(was, entry.ms);
+      if (nb !== was) setBest(entry.track, nb);
       showOffer();
       const where = body.rank ? `number ${body.rank} on the board` : "not in the top 10 this time";
       status.textContent = body.best === false && body.rank ? `${formatTime(entry.ms)} was already on the board: you're ${where}.` : `Posted ${formatTime(entry.ms)}. You're ${where}.`;
       const top = readTop(body);
-      if (top) setTop({ status: "ok", top, at: Date.now() });
-      else fetchTop();
-      if (body.rank === 1) { fetchGhost(); if (body.best !== false) hooks.record?.({ name, ms: entry.ms }); } // the ghost is now this lap; fireworks
+      if (top) setTop(entry.track, { status: "ok", top, at: Date.now() });
+      else fetchTop(entry.track);
+      if (body.rank === 1) { fetchGhost(entry.track); if (body.best !== false) hooks.record?.({ name, ms: entry.ms, track: entry.track }); } // the ghost is now this lap; fireworks
     } else if (res.status === 429) {
       // Two quick laps can land inside the board's window: wait it out and post once more, by itself
       const wait = retryAfterMs(body, res.headers.get("Retry-After"));
@@ -323,8 +332,9 @@ async function postLap(entry, retried = false) {
 }
 
 // ── Top 10 ─────────────────────────────────────────────────────────────
-let board = { status: "loading", top: [], at: 0 };
-let fetching = false;
+// One board per track id; the in-world sign (raceway.js setBoard) shows the active track's
+const boards = new Map();
+const fetching = new Set();
 const listeners = new Set();
 function readTop(body) {
   const list = Array.isArray(body) ? body : Array.isArray(body?.top) ? body.top : null;
@@ -334,40 +344,45 @@ function readTop(body) {
     .filter((r) => r.name && Number.isFinite(r.ms) && r.ms > 0)
     .slice(0, 10);
 }
-function setTop(b) {
-  board = b;
-  setBoard(b);
-  listeners.forEach((f) => f(b));
+function setTop(id, b) {
+  boards.set(id, b);
+  if (id === trackId()) setBoard(b);
+  listeners.forEach((f) => f(b, id));
 }
-export async function fetchTop() {
-  if (fetching) return;
-  fetching = true;
+export async function fetchTop(id = trackId()) {
+  if (fetching.has(id)) return;
+  fetching.add(id);
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch(`${API}/race/top?track=${encodeURIComponent(trackId())}`, { cache: "no-store", signal: ctl.signal });
+    const res = await fetch(`${API}/race/top?track=${encodeURIComponent(id)}`, { cache: "no-store", signal: ctl.signal });
     clearTimeout(timer);
     if (!res.ok) throw new Error(`race/top: ${res.status}`);
     const top = readTop(await res.json());
     if (!top) throw new Error("race/top: unexpected reply");
-    setTop({ status: "ok", top, at: Date.now() });
+    setTop(id, { status: "ok", top, at: Date.now() });
   } catch (err) {
     console.info("[eco] leaderboard offline:", err.message);
-    setTop({ status: "offline", top: [], at: Date.now() });
+    setTop(id, { status: "offline", top: [], at: Date.now() });
   } finally {
-    fetching = false;
+    fetching.delete(id);
   }
 }
-export const raceBoard = () => board;
+/** Track `id`'s top 10 ({ status, top, at }), the active track's by default; "loading" until its first reply. */
+export function raceBoard(id = trackId()) {
+  if (!boards.has(id)) boards.set(id, { status: "loading", top: [], at: 0 });
+  return boards.get(id);
+}
+/** f(board, id) on every board reply, for any track. */
 export const onBoard = (f) => listeners.add(f);
 // While on the raceway: fetch on arrival, then every 60 s
 export function raceRefresh(onRaceway) {
   if (onRaceway) countStage("found");
-  if (onRaceway && Date.now() - board.at > 60_000) { fetchTop(); fetchGhost(); }
+  if (onRaceway && Date.now() - raceBoard().at > 60_000) { fetchTop(); fetchGhost(); }
 }
 
 // The top 10 as a list (names as text only)
-export function topList(b = board) {
+export function topList(b = raceBoard()) {
   if (b.status !== "ok" || !b.top.length) {
     const p = document.createElement("p");
     p.className = "muted race-top-empty";
@@ -389,37 +404,41 @@ export function topList(b = board) {
 // leader's name over it. A lap posted with a trace replays exactly. A lap from before traces (or
 // one that failed to record) has only its checkpoint times, so its ghost follows the track's
 // centreline and reaches each checkpoint when they did: their pace, not their line.
-let ghostData = null; // { name, ms, splits, trace|null, synth }
+let ghostData = null; // the active track's: { name, ms, splits, trace|null (world coordinates), synth }
+const ghosts = new Map(); // each track's last ghost reply, by id
+const ghostFor = (id) => (id === trackId() ? ghostData : ghosts.get(id) ?? null);
 let ghost = null; // { group, draw }
-let ghostAt = 0, fetchingGhost = false;
+const fetchingGhost = new Set();
 let previewMs = null; // test hook: hold the ghost at this point of its lap
 const GHOST_COLOUR = 0x26fab0;
 
-function readGhost(body) {
-  const g = body?.ghost;
-  if (!g || typeof g !== "object") return null;
+// A ghost for track `id`: its trace (in the track's frame, as posted) moved into the world for the ghost to drive
+function readGhost(body, id) {
+  const g = body?.ghost, t = trackOf(id);
+  if (!g || typeof g !== "object" || !t) return null;
   const ms = Number(g.ms), name = String(g.name ?? "").slice(0, 20);
   if (!name || !Number.isFinite(ms) || ms <= 0) return null;
-  const splits = Array.isArray(g.splits) && g.splits.length === cpCount() && g.splits.every((v) => Number.isFinite(v)) ? g.splits.map(Number) : null;
+  const splits = Array.isArray(g.splits) && g.splits.length === t.checkpoints.length && g.splits.every((v) => Number.isFinite(v)) ? g.splits.map(Number) : null;
   const tr = Array.isArray(g.trace) && g.trace.length >= 2 && g.trace.every((s) => Array.isArray(s) && s.length === 4 && s.every(Number.isFinite)) ? g.trace : null;
   if (!tr && !splits) return null;
-  return { name, ms, splits, trace: tr, synth: !tr };
+  return { name, ms, splits, trace: tr && ghostTrace(t, tr), synth: !tr };
 }
-async function fetchGhost() {
-  if (fetchingGhost) return;
-  fetchingGhost = true;
+async function fetchGhost(id = trackId()) {
+  if (fetchingGhost.has(id)) return;
+  fetchingGhost.add(id);
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch(`${API}/race/ghost?track=${encodeURIComponent(trackId())}`, { cache: "no-store", signal: ctl.signal });
+    const res = await fetch(`${API}/race/ghost?track=${encodeURIComponent(id)}`, { cache: "no-store", signal: ctl.signal });
     clearTimeout(timer);
     if (!res.ok) throw new Error(`race/ghost: ${res.status}`);
-    setGhost(readGhost(await res.json()));
+    const g = readGhost(await res.json(), id);
+    ghosts.set(id, g);
+    if (id === trackId()) setGhost(g); // a reply for a track left behind waits in `ghosts`
   } catch (err) {
     console.info("[eco] ghost unavailable:", err.message);
   } finally {
-    ghostAt = Date.now();
-    fetchingGhost = false;
+    fetchingGhost.delete(id);
   }
 }
 function setGhost(g) {
@@ -494,7 +513,7 @@ function ghostTick(dt = 0) {
 // Test hook: hold the ghost `sec` seconds into its lap (null to release); `stub` stands in for the
 // board's leader when the worker can't be reached ({name, ms, splits})
 export function ghostPreview(sec, stub) {
-  if (stub) setGhost(readGhost({ ghost: stub }));
+  if (stub) setGhost(readGhost({ ghost: stub }, trackId()));
   previewMs = sec == null ? null : sec * 1000;
   if (previewMs != null) buildGhost().then(ghostTick);
   else if (ghost) ghost.group.visible = false;
@@ -508,7 +527,24 @@ export function toStart() {
   hooks.place(p.x, p.z, Math.atan2(-p.fx, -p.fz));
 }
 
-export const refreshGhost = () => fetchGhost(); // the board's leader changed (a record announced by the room)
+export const refreshGhost = (id = trackId()) => fetchGhost(id); // the board's leader changed (a record announced by the room)
+
+/** The active track became `id` (terrain.js setActiveTrack, called first): the race sheets' and prompts' names, that track's
+ * board on the sign and its ghost, then both fetched afresh. A finish sheet's lap from the old track is dropped (not while
+ * its sheet is open: it posts with its own track id), so the HUD never shows it on the new one. */
+export function onTrackChange(id) {
+  const t = trackOf(id);
+  if (t) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = t.name; });
+  if (finished && finished.track !== id && !$("race").open) finished = null;
+  ghostFly = null;
+  setGhost(ghosts.get(id) ?? null);
+  const b = raceBoard(id);
+  setBoard(b);
+  listeners.forEach((f) => f(b, id));
+  lastTime = lastSub = "";
+  fetchTop(id);
+  fetchGhost(id);
+}
 
 export function initRace(h) {
   hooks = h;

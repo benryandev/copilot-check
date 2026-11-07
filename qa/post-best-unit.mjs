@@ -23,7 +23,7 @@ test('the venue Map row: a Post my best button that closes the Map and opens the
 
 test('race.js opens the saved best in the finish sheet with its own title, and a real finish puts the title back', () => {
   const src = readFileSync('ecosystem/js/race.js', 'utf8');
-  assert.match(src, /export function openBest\(\)/);
+  assert.match(src, /export function openBest\(id = trackId\(\)\)/);
   assert.match(src, /\$\("race-title"\)\.textContent = "Your best lap";/);
   assert.match(src, /\$\("race-title"\)\.textContent = "Lap complete";/);
 });

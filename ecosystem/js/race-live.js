@@ -3,9 +3,12 @@
 // checkpoints and the finish, and offers the Race / Join buttons. The lap itself is still timed by race.js, line to
 // line, so a race lap can post to the leaderboard like any other.
 import { gridSlot, positionLine, countdownText, raceErrNote } from "./race-live-math.js";
-import { trackAt, trackLen } from "./terrain.js";
+import { trackAt, trackLen, trackDef, setActiveTrack } from "./terrain.js";
 import { sendRace, serverNow, setRacers, peersState } from "./peers.js";
-import { setLiveLine, setGhostHidden } from "./race.js";
+import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
+
+// Live races are run on the Raceway only (the world room's grid): placing the car makes it the active track first
+const LIVE_TRACK = "realfi-v1";
 
 const $ = (id) => document.getElementById(id);
 let hooks = {}; // { place(x, z, heading), note(text, ms), closeSheets(), sound, onRaceway: () => bool }
@@ -118,6 +121,7 @@ function toGrid() {
   const k = mySlot();
   if (!k) return;
   hooks.cancelLap?.(); // a lap already under way must not finish at Go
+  if (trackDef()?.id !== LIVE_TRACK && setActiveTrack(LIVE_TRACK)) onTrackChange(LIVE_TRACK);
   const g = gridSlot(k), p = trackAt(trackLen - g.back);
   hooks.place?.(p.x + p.rx * g.v, p.z + p.rz * g.v, Math.atan2(-p.fx, -p.fz));
   locked = true; onGrid = true; lastCount = null; lastGoIn = null;
