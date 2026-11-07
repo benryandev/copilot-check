@@ -1,6 +1,6 @@
 // Design-QA screenshots for the ecosystem world (dev only).
 // Usage: node qa/shoot-eco.mjs [baseUrl] [--states=grid,map] [--widths=375,1280] [--themes=dark] [--track=lagoon]
-// --track shoots a track link (/ecosystem/?track=<slug>, where the old track pages redirect) instead of the plain hub visit,
+// --track shoots a track link (/?track=<slug>, where the old track pages redirect) instead of the plain hub visit,
 // its frames named eco-<slug>-<state>-<width>-<theme>.png (eco-lagoon-grid-375-dark.png) so a track run never overwrites the
 // hub's: loading, grid (the car on the track's grid with the track active, no intro, the opening flight skipped with
 // &arrive=0), drive (up held until the car is past the start line and the lap clock
@@ -31,7 +31,7 @@ try { ({ chromium } = await import('playwright')); } catch {
 }
 
 const args = process.argv.slice(2);
-const base = (args.find(a => !a.startsWith('--')) || 'http://localhost:8080').replace(/\/$/, '');
+const base = (args.find(a => !a.startsWith('--')) || 'http://localhost:8766').replace(/\/$/, '');
 const opt = k => args.find(a => a.startsWith(`--${k}=`))?.split('=')[1]?.split(',');
 // Phones: 360 (small Android), 375 (iPhone SE/mini), 390 (iPhone 14/15), 430 (Pro Max, which a 420 px breakpoint misses), 844 = a phone on its side
 const HEIGHT = { 360: 780, 375: 812, 390: 844, 430: 932, 768: 1024, 844: 390, 1024: 768, 1440: 900, 1920: 1080 };
@@ -45,7 +45,7 @@ const SLUG = args.find(a => a.startsWith('--track='))?.slice(8) || null;
 // (corner heights fixed, final fix pass, 7 Nov), so 8%. The stunt camera is not moved to suit the measure
 const DECK_LIMIT = SLUG ? 0.08 : 0.06;
 if (args.some(a => a.startsWith('--page='))) { console.error('--page went with the venue page (tracks-in-world Task 8): use --track=<slug>'); process.exit(2); }
-const PAGE = SLUG ? `/ecosystem/?track=${SLUG}` : null; // a track link: lands on the track's grid with it active
+const PAGE = SLUG ? `/?track=${SLUG}` : null; // a track link: lands on the track's grid with it active
 const VENUE_STATES = ['loading', 'grid', 'drive', 'peers', 'jump', 'map', 'race'];
 // A track run's frames carry its slug (R30), so they sit beside the hub's instead of over them
 const PREFIX = SLUG ? `eco-${SLUG}-` : 'eco-';
@@ -282,7 +282,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
     try {
       if (hubFlow) {
         // No live room in the shoot (peers are injected below); the opening flight only when it is being shot
-        await page.goto(`${base}/ecosystem/?mp=0${process.env.CAR ? '&car=' + process.env.CAR : ''}${pick.includes('arrive') ? '' : '&arrive=0'}#${theme}`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`${base}/?mp=0${process.env.CAR ? '&car=' + process.env.CAR : ''}${pick.includes('arrive') ? '' : '&arrive=0'}#${theme}`, { waitUntil: 'domcontentloaded' });
         if (pick.includes('loading')) { await sleep(150); await page.screenshot({ path: `${out}eco-loading-${tag}.png` }); }
         // The opening flight: title card in, the city still high in frame (wall-clock timed, so the same moment here)
         if (pick.includes('arrive')) {
@@ -449,13 +449,13 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         await shot('race');
         // A deep link (?stop=slp): a fresh load that lands on the pad with the sheet open, no flight, no intro
         if (pick.includes('deeplink')) {
-          await page.goto(`${base}/ecosystem/?mp=0&stop=slp#${theme}`, { waitUntil: 'domcontentloaded' });
+          await page.goto(`${base}/?mp=0&stop=slp#${theme}`, { waitUntil: 'domcontentloaded' });
           await page.waitForFunction(() => window.__eco && document.getElementById('stop').open && !document.getElementById('loader'), null, { timeout: 60000 });
           await shot('deeplink', 600);
         }
         // A guide inside the world: the HQ sheet's "Read the guide" mounts the guide page in the #guide sheet
         if (pick.includes('guide')) {
-          await page.goto(`${base}/ecosystem/?mp=0&stop=strike#${theme}`, { waitUntil: 'domcontentloaded' });
+          await page.goto(`${base}/?mp=0&stop=strike#${theme}`, { waitUntil: 'domcontentloaded' });
           await page.waitForFunction(() => window.__eco && document.getElementById('stop').open && !document.getElementById('loader'), null, { timeout: 60000 });
           await page.click('#stop-guides a');
           await page.waitForFunction(() => document.getElementById('guide').open && document.querySelector('#guide h1'), null, { timeout: 20000 });

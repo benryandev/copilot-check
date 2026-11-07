@@ -26,7 +26,7 @@ for (const theme of THEMES) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: theme });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { errors++; console.log(`PAGE ERROR (${theme}): ${e.message}`); });
-  await page.goto(`${base}/ecosystem/?mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 90000 });
   await page.click('#start');
   await sleep(9000);

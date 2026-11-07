@@ -4,7 +4,13 @@ The BR design kit's mandatory loop: screenshots at 375, 768, 1001, 1024, 1279, 1
 score with `ui-ux-pro-max` (6 pillars), fix with `frontend-design`, re-score, then a blind re-score by a fresh reviewer.
 
 ```sh
-node qa/serve.mjs                       # local server with the production CSP headers (port 8080)
+node qa/serve.mjs                       # local server with the production CSP headers (port 8080, acts as strike.benryan.com.au: Check at /)
+PORT=8766 node qa/serve.mjs             # acts as strikedrive.xyz: the world at the root (/, /stops/, /submit/, /guides/<slug>/, /?track=<slug>); its assets keep /ecosystem/ paths
+```
+
+Host rule (`qa/serve.mjs`, from `tools/lib/routes.mjs`): port 8766 is the world's host, any other port is the old host (`SITE_HOST=<host>` overrides). On the old host `/ecosystem/` pages 301 to `http://localhost:8766/...` in one hop, query kept; on 8766 only the world answers and anything else is a 404. World smokes and `shoot-eco.mjs` therefore run against `http://localhost:8766`; `shoot.mjs` keeps Check at 8080 and shoots its world states (stops, guides, guide, submit*) on 8766 (`WORLD_BASE=` overrides).
+
+```sh
 node qa/shoot.mjs                       # all states × widths × themes → qa/shots/<state>-<width>-<theme>.png
 node qa/shoot.mjs --states=empty,error --widths=375,1280
 ```
@@ -224,14 +230,14 @@ States: `loading`, `intro`, `drive` (on the Liquidations pad), `stop` (its sheet
 scrolled to the bottom), `raceway` (start line), `walls` (the car grazing the hairpin's tyre wall at 24 m/s, turned along it), `race` (lap-finish sheet, filled in by the script). 375 and 768 run
 as touch devices, so the driving buttons show and tap targets are checked. Exit code 1 if anything is found.
 
-Track links: `--track=lagoon` shoots `/ecosystem/?track=lagoon` (where the old track page now redirects, tracks-in-world Task 8) instead of a plain hub visit, and its frames carry the track's slug (`qa/shots/eco-lagoon-<state>-<width>-<theme>.png`), so a track run never overwrites the hub's frames. The states are `loading`, `grid` (the car on the track's grid, the opening flight skipped with `&arrive=0`; the check fails if an intro opens, the world is still paused, the car is moving, or the link did not make its track the active one), `drive` (up held until the car is over the start line with the lap clock running), `peers` (the car back 14 m behind the start line with no lap running, so the camera is clear of the gantry and the clock reads 0:00.00, and three stand-ins apart on the grid in the hub's zone; the shoot fails if the clock runs), `jump` (the lap run up to the ramp first through the page's own race module, over the start line and each checkpoint short of the run-up, so the HUD counts them; then the car driven off the track's own water jump, the stunt ramp nearest the grid, at speed and shot in the air over the inlet with the stunt camera most of the way round; the shoot fails if the HUD has taken no checkpoint), `map` and `race` (the finish sheet with Lagoon times above the floor: a new best of 0:29.794, 0.326 s faster than the last best 0:30.120, with the post-my-best note hidden as it is for a new best, so no time is stated twice). `raceway` and `ghost` are not shot on a track run: it is on the track, so `raceway` would repeat `grid`, and the ghost needs the open worker's board, which is a production check. `--page=` went with the venue page and now exits with a pointer to `--track=`. Every frame is audited as on the hub.
+Track links: `--track=lagoon` shoots `/?track=lagoon` (where the old track page redirects, tracks-in-world Task 8) instead of a plain hub visit, and its frames carry the track's slug (`qa/shots/eco-lagoon-<state>-<width>-<theme>.png`), so a track run never overwrites the hub's frames. The states are `loading`, `grid` (the car on the track's grid, the opening flight skipped with `&arrive=0`; the check fails if an intro opens, the world is still paused, the car is moving, or the link did not make its track the active one), `drive` (up held until the car is over the start line with the lap clock running), `peers` (the car back 14 m behind the start line with no lap running, so the camera is clear of the gantry and the clock reads 0:00.00, and three stand-ins apart on the grid in the hub's zone; the shoot fails if the clock runs), `jump` (the lap run up to the ramp first through the page's own race module, over the start line and each checkpoint short of the run-up, so the HUD counts them; then the car driven off the track's own water jump, the stunt ramp nearest the grid, at speed and shot in the air over the inlet with the stunt camera most of the way round; the shoot fails if the HUD has taken no checkpoint), `map` and `race` (the finish sheet with Lagoon times above the floor: a new best of 0:29.794, 0.326 s faster than the last best 0:30.120, with the post-my-best note hidden as it is for a new best, so no time is stated twice). `raceway` and `ghost` are not shot on a track run: it is on the track, so `raceway` would repeat `grid`, and the ghost needs the open worker's board, which is a production check. `--page=` went with the venue page and now exits with a pointer to `--track=`. Every frame is audited as on the hub.
 
 Each frame is audited: sideways scroll (against the device width: a mobile viewport widens itself to fit oversized
 content), sheets past the viewport, HUD pieces off-screen or overlapping, 44px tap targets on touch, AA contrast on
 panel text (a translucent panel is tried over a black and a white scene and the worse ratio counts; text straight on
 the 3D scene is judged from the screenshot), page errors. A self-test runs first.
 
-Test-environment artifacts: the race API allows only `localhost:8766` and `strike.benryan.com.au`, so the board reads
+Test-environment artifacts: the race API allows only `localhost:8766` and `strikedrive.xyz` (and `strike.benryan.com.au` until the old host is retired), so the board reads
 "Leaderboard offline" from :8080; the 3D renders in software, so frame rates are low and 3D quality isn't judged.
 
 Four rounds, then a blind re-score of 7.3 before its fixes:
@@ -306,16 +312,16 @@ that manifest exists, the table above is the rule and the reasoning goes in the 
 
 ## Frame times (4 Nov): the ?fps=1 readout and the perf probe
 
-`/ecosystem/?fps=1` shows a small readout over the world (`ecosystem/js/fps.js`): the average and worst gap between
+`/?fps=1` shows a small readout over the world (`ecosystem/js/fps.js`): the average and worst gap between
 frames over the last second, the frame loop's script time with the draw call's share, the GPU's own time per frame where
 the browser reports it (Chrome on a desktop; Safari does not), the quality tier, and the draw calls and triangles for the
 whole frame. It is for a phone, where there are no developer tools; nothing is created without the flag.
 
 ```sh
-node qa/perf-eco.mjs http://localhost:8080 --tiers=high,medium,low   # stands on the hub plaza, then drives round it
-node qa/perf-eco.mjs http://localhost:8080 --ab                      # the medium tier with one thing changed at a time
-node qa/perf-eco.mjs http://localhost:8080 --cpu=4 --tiers=medium    # the main thread four times slower, a phone's processor
-node qa/perf-eco.mjs http://localhost:8080 --tiers=phone --jitless  # V8 without its JIT: Safari under Lockdown Mode (Ben's phone)
+node qa/perf-eco.mjs http://localhost:8766 --tiers=high,medium,low   # stands on the hub plaza, then drives round it
+node qa/perf-eco.mjs http://localhost:8766 --ab                      # the medium tier with one thing changed at a time
+node qa/perf-eco.mjs http://localhost:8766 --cpu=4 --tiers=medium    # the main thread four times slower, a phone's processor
+node qa/perf-eco.mjs http://localhost:8766 --tiers=phone --jitless  # V8 without its JIT: Safari under Lockdown Mode (Ben's phone)
 ```
 
 Chrome runs headed so the real GPU draws (headless Chromium draws in software). The figures are this machine's, so
@@ -353,7 +359,7 @@ survives, but its place in the tree changes: better not to export one that way.
 
 ## Stops page (3 Nov): 8.3
 
-`/ecosystem/stops/`, the world's text companion (generated by `tools/site-pages.mjs`), shot with `node qa/shoot.mjs --states=stops`:
+`/stops/`, the world's text companion (generated by `tools/site-pages.mjs`), shot with `node qa/shoot.mjs --states=stops`:
 16 frames clean on the first styled run (no overflow, AA both themes, no banned words, no console errors, reduced motion clean).
 Pillars: hierarchy 8.5 (eyebrow, display h1, lede, two actions, district rail), layout 8.5 (chips row under 1024, sticky rail
 from 1024, two card columns from 1280), typography 8 (card summaries trimmed to 1.05rem so the h3 leads), colour and kit 8.5
@@ -362,7 +368,7 @@ wired by `src/theme-toggle.js` so static pages share it; the shoot flips the cla
 
 ## Guides (3 Nov): the guide pages, the guides index and the stops page's backdrop
 
-Workstream C of the content spec. States `guides` (`/ecosystem/guides/`), `guide` (one guide page) and `stops` shot at the
+Workstream C of the content spec. States `guides` (`/guides/`), `guide` (one guide page) and `stops` shot at the
 8 kit widths in both themes: audit empty on all 48 frames after two fixes (dark-theme link colour inherited inside the
 article and on the stops page's guide line; the fixture image inside the sheet's width). By eye: index cards no longer
 underline every line; FAQ headings spaced from the box title. Local Lighthouse (mobile / desktop): guide page 99 / 100,
@@ -437,7 +443,7 @@ shared link shows the ring unless the heading opts out.
 
 ## The Lagoon venue page (5–6 Nov 2026): the first venue's kit loop
 
-(History: the page went in tracks-in-world Task 8, 7 Nov 2026; its URL 301s to `/ecosystem/?track=lagoon` and a track run is `--track=lagoon`.) The first page beyond the hub. Shot with `node qa/shoot-eco.mjs <base> --page=/ecosystem/tracks/lagoon/` (states grid, drive,
+(History: the page went in tracks-in-world Task 8, 7 Nov 2026; its URL 301s to `/?track=lagoon` and a track run is `--track=lagoon`.) The first page beyond the hub. Shot with `node qa/shoot-eco.mjs <base> --track=lagoon` (states grid, drive,
 intro, jump, loading, map, peers, portalIn, portalOut, race; frames `eco-lagoon-*`). Scores on the six pillars:
 
 | Read | Overall | Notes |

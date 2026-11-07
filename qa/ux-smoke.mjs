@@ -41,7 +41,7 @@ async function open({ width = 1280, height = 800, touch = false, theme = 'dark' 
   page.on('pageerror', (e) => errs.push(String(e)));
   const noise = (t) => /benryan\.workers\.dev|Failed to load resource/.test(t); // the race and arcade API allow localhost:8766, not this origin
   page.on('console', (m) => { if (m.type() === 'error' && !noise(m.text())) errs.push(m.text()); });
-  await page.goto(`${base}/ecosystem/?mp=0&arrive=0#${theme}`, { waitUntil: 'load' });
+  await page.goto(`${base}/?mp=0&arrive=0#${theme}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__eco && !document.getElementById('loader'), null, { timeout: 120_000 });
   await page.evaluate(() => document.getElementById('intro').close());
   await sleep(400);

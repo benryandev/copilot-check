@@ -33,9 +33,9 @@ const state = (page) => page.evaluate(() => ({
 
 // Open from the HQ sheet, read next, Back
 {
-  const { ctx, page, errs } = await open('/ecosystem/?mp=0&stop=strike');
+  const { ctx, page, errs } = await open('/?mp=0&stop=strike');
   const link = await page.evaluate(() => { const a = document.querySelector('#stop-guides a[data-guide-link]'); return a ? { text: a.textContent, label: a.getAttribute('aria-label'), href: a.getAttribute('href') } : null; });
-  check(!!link && link.text === 'Read the guide' && /^Read the guide: What is Strike\?/.test(link.label) && /^\/ecosystem\/guides\/[a-z0-9-]+\/$/.test(link.href), `HQ sheet: guide link "${link?.text}" (${link?.label}) → ${link?.href}`);
+  check(!!link && link.text === 'Read the guide' && /^Read the guide: What is Strike\?/.test(link.label) && /^\/guides\/[a-z0-9-]+\/$/.test(link.href), `HQ sheet: guide link "${link?.text}" (${link?.label}) → ${link?.href}`);
   const before = await state(page);
   await page.click('#stop-guides a[data-guide-link]');
   await page.waitForFunction(() => document.getElementById('guide').open && document.querySelector('#guide h1'), null, { timeout: 20000 });
@@ -44,7 +44,7 @@ const state = (page) => page.evaluate(() => ({
   check(s1.title.startsWith(s1.h1.slice(0, 20)) && s1.title.endsWith(' · Strike ecosystem'), `title "${s1.title}"`);
   check(s1.eco === 'object' && s1.len === before.len + 1, `no reload (window.__eco kept), history grew by one (${before.len} → ${s1.len})`);
   check(await page.evaluate(() => !document.querySelector('#guide .guide-drive')), 'Drive there removed inside the world');
-  const next = await page.evaluate(() => document.querySelector('#guide a[data-guide-link][href^="/ecosystem/guides/"]:not([href="/ecosystem/guides/"])')?.getAttribute('href') || null);
+  const next = await page.evaluate(() => document.querySelector('#guide a[data-guide-link][href^="/guides/"]:not([href="/guides/"])')?.getAttribute('href') || null);
   if (next) {
     await page.click(`#guide a[data-guide-link][href="${next}"]`);
     await page.waitForFunction((n) => location.pathname === n, next, { timeout: 20000 });
@@ -71,12 +71,12 @@ const state = (page) => page.evaluate(() => ({
   await page.goBack();
   await page.waitForTimeout(400);
   const s3 = await state(page);
-  check(!s3.guideOpen && s3.path === '/ecosystem/' && s3.search === '?mp=0&stop=strike' && s3.eco === 'object', `Back: sheet closed, URL ${s3.path}${s3.search}, world intact`);
+  check(!s3.guideOpen && s3.path === '/' && s3.search === '?mp=0&stop=strike' && s3.eco === 'object', `Back: sheet closed, URL ${s3.path}${s3.search}, world intact`);
   check(!s3.title.includes(' · Strike ecosystem') || s3.title === 'Strike Ecosystem', `title restored "${s3.title}"`);
   await page.goForward();
   await page.waitForFunction(() => document.getElementById('guide').open && document.querySelector('#guide h1'), null, { timeout: 20000 });
   const s3f = await state(page);
-  check(s3f.guideOpen && s3f.path.startsWith('/ecosystem/guides/') && s3f.len === s3.len, `Forward: the guide reopens at ${s3f.path} without a new entry`);
+  check(s3f.guideOpen && s3f.path.startsWith('/guides/') && s3f.len === s3.len, `Forward: the guide reopens at ${s3f.path} without a new entry`);
   await page.goBack();
   await page.waitForTimeout(400);
   // Close button
@@ -87,48 +87,48 @@ const state = (page) => page.evaluate(() => ({
   await page.click('#guide [data-close]');
   await page.waitForTimeout(400);
   const s4 = await state(page);
-  check(!s4.guideOpen && s4.path === '/ecosystem/' && s4.search === '?mp=0&stop=strike' && s4.eco === 'object', `Close: sheet closed, URL ${s4.path}${s4.search}, world intact`);
+  check(!s4.guideOpen && s4.path === '/' && s4.search === '?mp=0&stop=strike' && s4.eco === 'object', `Close: sheet closed, URL ${s4.path}${s4.search}, world intact`);
   check(errs.length === 0, `no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
 // The intro's Start here link opens the index in-world; the stops page too
 {
-  const { ctx, page, errs } = await open('/ecosystem/?mp=0&arrive=0');
-  await page.click('#intro a[href="/ecosystem/guides/"]');
+  const { ctx, page, errs } = await open('/?mp=0&arrive=0');
+  await page.click('#intro a[href="/guides/"]');
   await page.waitForFunction(() => document.getElementById('guide').open && document.querySelector('#guide h1'), null, { timeout: 20000 });
   const s = await state(page);
-  check(s.guideOpen && s.path === '/ecosystem/guides/' && s.h1 === 'Learn Strike from zero', `intro → guides index in-world: "${s.h1}" at ${s.path}`);
+  check(s.guideOpen && s.path === '/guides/' && s.h1 === 'Learn Strike from zero', `intro → guides index in-world: "${s.h1}" at ${s.path}`);
   await page.goBack(); await page.waitForTimeout(300);
   check(!(await state(page)).guideOpen, 'Back from the index closes the sheet (the intro, a one-time sheet, stays closed: the visitor is driving)');
   check(errs.length === 0, `no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
 {
-  const { ctx, page, errs } = await open('/ecosystem/?mp=0&arrive=0');
-  await page.click('#intro a[href="/ecosystem/stops/"]');
+  const { ctx, page, errs } = await open('/?mp=0&arrive=0');
+  await page.click('#intro a[href="/stops/"]');
   await page.waitForFunction(() => document.getElementById('guide').open && document.querySelector('#guide h1'), null, { timeout: 20000 });
   const t = await state(page);
   const cards = await page.evaluate(() => document.querySelectorAll('#guide article.stop').length);
-  check(t.guideOpen && t.path === '/ecosystem/stops/' && cards > 50, `intro → stops page in-world: ${cards} stops at ${t.path}`);
+  check(t.guideOpen && t.path === '/stops/' && cards > 50, `intro → stops page in-world: ${cards} stops at ${t.path}`);
   // "Drive there" inside the sheet moves the car and opens that stop's sheet, no reload
   const driveCount = await page.evaluate(() => document.querySelectorAll('#guide a[data-guide-drive]').length);
   check(driveCount > 70, `${driveCount} drive links marked inside the stops sheet`);
   await page.click('#guide a[data-guide-drive="?stop=slp"]');
   await page.waitForFunction(() => !document.getElementById('guide').open && document.getElementById('stop').open, null, { timeout: 10000 });
   const d = await page.evaluate(() => { const pad = window.__eco.pads.find((p) => p.stop.key === 'slp'); const c = window.__eco.car.s; return { title: document.getElementById('stop-title').textContent, dist: Math.hypot(c.x - pad.pos.x, c.z - pad.pos.z), path: location.pathname, eco: typeof window.__eco }; });
-  check(d.title === 'SLP Vault' && d.dist < 6 && d.path === '/ecosystem/' && d.eco === 'object', `Drive there from the sheet: "${d.title}" open, car ${d.dist.toFixed(1)} m from the pad, URL ${d.path}, no reload`);
+  check(d.title === 'SLP Vault' && d.dist < 6 && d.path === '/' && d.eco === 'object', `Drive there from the sheet: "${d.title}" open, car ${d.dist.toFixed(1)} m from the pad, URL ${d.path}, no reload`);
   check(errs.length === 0, `no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
 // A guide the fetch cannot get: a plain navigation, never an empty sheet
 {
-  const { ctx, page } = await open('/ecosystem/?mp=0&stop=strike');
-  await page.route('**/ecosystem/guides/*/', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  const { ctx, page } = await open('/?mp=0&stop=strike');
+  await page.route('**/guides/*/', (route) => route.fulfill({ status: 404, body: 'gone' }));
   await page.click('#stop-guides a[data-guide-link]');
   await page.waitForTimeout(1500);
   const u = new URL(page.url());
   const eco = await page.evaluate(() => typeof window.__eco);
-  check(/^\/ecosystem\/guides\/[a-z0-9-]+\/$/.test(u.pathname) && eco === 'undefined', `404 guide: navigated to ${u.pathname} (world unloaded)`);
+  check(/^\/guides\/[a-z0-9-]+\/$/.test(u.pathname) && eco === 'undefined', `404 guide: navigated to ${u.pathname} (world unloaded)`);
   await ctx.close();
 }
 await browser.close();

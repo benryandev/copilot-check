@@ -35,7 +35,7 @@ const page = await ctx.newPage();
 let errors = 0;
 page.on('pageerror', (e) => { errors++; console.log(`PAGE ERROR: ${e.message}`); });
 const open = async (stop) => {
-  await page.goto(`${base}/ecosystem/?stop=${stop}&mp=0&arrive=0#dark`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?stop=${stop}&mp=0&arrive=0#dark`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__eco && document.getElementById('stop').open, null, { timeout: 90000 });
   await page.waitForFunction(() => [...document.querySelectorAll('#stop-live dd')].every((d) => d.textContent !== 'Loading'), null, { timeout: 30000 });
 };
@@ -137,7 +137,7 @@ state = await page.evaluate(() => window.__eco.monuments.state());
 check(state.pylonsFace?.length === 3, `three lines on the Pylons' face (${state.pylonsFace?.length})`);
 
 // (20) and (21): the Orrery
-await page.goto(`${base}/ecosystem/?stop=monument-partners&mp=0&arrive=0#dark`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${base}/?stop=monument-partners&mp=0&arrive=0#dark`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__eco && document.getElementById('stop').open, null, { timeout: 90000 });
 const liveBlock = await page.evaluate(() => document.querySelectorAll('#stop-live div').length);
 await page.waitForFunction(() => window.__eco.monuments.state().orreryModel, null, { timeout: 20000 }).catch(() => {}); // the glb, not the blockout: both carry ring_01..03, and a swap mid-check would reset the angles (reviewer)

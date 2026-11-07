@@ -8,7 +8,7 @@ const fail = (m) => { console.log(`FAIL river smoke: ${m}`); process.exit(1); };
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
 page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
-await page.goto(`${base}/ecosystem/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${base}/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
 await page.click('#start');
 

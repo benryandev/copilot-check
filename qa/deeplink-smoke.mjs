@@ -5,12 +5,14 @@
 //   ?stop=nope      a normal visit: the intro sheet, no stop sheet
 //   ?track=lagoon   the car stopped on the Lagoon's grid with the Lagoon active, its board and ghost fetched, no intro, the
 //                   car drives; with the opening flight (?arrive=1) the flight ends there too
-//   /ecosystem/tracks/lagoon, /lagoon/, /lagoon/index.html and /lagoon/?start=1: 301 to ?track=lagoon and land on its grid
+//   /tracks/lagoon/, /ecosystem/tracks/lagoon, /lagoon/, /lagoon/index.html and /lagoon/?start=1: 301 to ?track=lagoon and land on its grid
 //   ?track=nope     a normal visit: the intro sheet
 //   ?district=lagoon  the Lagoon's grid with it active; every other ?district=<key> clears the loader with no page errors
 //   the Map's RealFi Race control card with the Lagoon active: RealFi active, the car on its grid
 //   Copy link       with clipboard-write granted the chip says "Link copied"; without it the chip shows the URL
-// Also loads /ecosystem/stops/ and asserts no page errors there. Exits 1 on any failure.
+// The old host (PORT=8080, started here): /ecosystem/?stop=getting-started and /ecosystem/tracks/lagoon/ end on the world's
+// root in one 301 hop with the sheet open / the Lagoon active.
+// Also loads /stops/ and asserts no page errors there. Exits 1 on any failure.
 // Runs against http://localhost:8766 by default (PORT=8766 node qa/serve.mjs): that is the local origin the race and
 // arcade API allow, so their replies are not CORS errors here. The room is off (?mp=0) so no socket is opened.
 import { createRequire } from 'node:module';
@@ -21,7 +23,7 @@ try { ({ chromium } = await import('playwright')); } catch {
   ({ chromium } = createRequire(`${g}/`)('playwright'));
 }
 const base = (process.argv[2] || 'http://localhost:8766').replace(/\/$/, '');
-const world = (q) => `/ecosystem/?mp=0&${q}`;
+const world = (q) => `/?mp=0&${q}`;
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const failures = [];
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) failures.push(msg); };
@@ -52,7 +54,7 @@ async function open(path, { clipboard = false } = {}) {
   check(!st.intro, 'stop=slp: no intro sheet');
   check(st.stop && st.title === 'SLP Vault', `stop=slp: sheet open on "${st.title}"`);
   check(st.dist < 6, `stop=slp: car ${st.dist.toFixed(1)} m from the pad`);
-  check(st.url === `${base}/ecosystem/?stop=slp`, `stop=slp: link chip url ${st.url}`);
+  check(st.url === `${base}/?stop=slp`, `stop=slp: link chip url ${st.url}`);
   check(errs.length === 0, `stop=slp: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   // Copy link without clipboard permission: a read-only field holding the URL, selected, so it can be copied by hand
   await page.click('#stop-link');
@@ -72,7 +74,7 @@ async function open(path, { clipboard = false } = {}) {
   const t = await page.evaluate(() => document.querySelector('#stop-link .br-button-label').textContent);
   const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   check(t === 'Link copied', `copy link, clipboard granted: chip says "${t}"`);
-  check(clip.endsWith('/ecosystem/?stop=slp'), `copy link: clipboard holds ${clip}`);
+  check(clip.endsWith('/?stop=slp'), `copy link: clipboard holds ${clip}`);
   await ctx.close();
 }
 // Can the car drive after a deep link that opens no sheet? (the world starts paused and only a closing sheet unpauses it)
@@ -118,10 +120,10 @@ async function drives(page) {
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: false });
   const page = await ctx.newPage();
-  await page.goto(base + '/ecosystem/', { waitUntil: 'load' });
+  await page.goto(base + '/', { waitUntil: 'load' });
   const st = await page.evaluate(() => {
     const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-    return { top: el ? (el.closest('.noscript') ? 'noscript' : el.id || el.className || el.tagName) : 'none', hasLink: !!document.querySelector('.noscript a[href="/ecosystem/stops/"]') };
+    return { top: el ? (el.closest('.noscript') ? 'noscript' : el.id || el.className || el.tagName) : 'none', hasLink: !!document.querySelector('.noscript a[href="/stops/"]') };
   });
   check(st.top === 'noscript' && st.hasLink, `no JS: the noscript box is on top (topmost at centre: ${st.top})`);
   await ctx.close();
@@ -166,14 +168,17 @@ async function trackLink(path, label, { flight = false } = {}) {
   check(st.grid < 1 && st.speed === 0, `${label}: the car stopped on the Lagoon grid (${st.grid.toFixed(2)} m from it, ${st.speed} m/s)`);
   check(!st.intro && !st.paused, `${label}: no intro, the world running (intro ${st.intro}, paused ${st.paused})`);
   check(asked.some((u) => u.includes('/race/top?track=lagoon-v2')) && asked.some((u) => u.includes('/race/ghost?track=lagoon-v2')), `${label}: the Lagoon's board and ghost asked for (${asked.length} asks)`);
-  if (path.includes('/tracks/')) check(res?.request().redirectedFrom()?.url().endsWith(path) && st.url.startsWith('/ecosystem/?track=lagoon'), `${label}: redirected to ${st.url}`);
+  if (path.includes('/tracks/')) { // one hop to the root with track=lagoon; the request's own params come first, then track (Vercel's order)
+    const from = res?.request().redirectedFrom(), u = new URL(page.url());
+    check(!!from && !from.redirectedFrom() && new URL(from.url()).pathname === path.split('?')[0] && u.pathname === '/' && u.searchParams.get('track') === 'lagoon' && (!path.includes('start=1') || u.searchParams.get('start') === '1'), `${label}: one redirect to ${st.url}`);
+  }
   if (!flight) { const moved = await drives(page); check(moved > 0.1, `${label}: the car drives (${moved.toFixed(1)} m in 2 s of throttle)`); }
   check(errs.length === 0, `${label}: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
 await trackLink(world('track=lagoon&arrive=0'), 'track=lagoon');
 await trackLink(world('track=lagoon&arrive=1'), 'track=lagoon with the flight', { flight: true });
-for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecosystem/tracks/lagoon/index.html', '/ecosystem/tracks/lagoon/?start=1']) await trackLink(`${p}${p.includes('?') ? '&' : '?'}mp=0&arrive=0`, p);
+for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecosystem/tracks/lagoon/index.html', '/ecosystem/tracks/lagoon/?start=1']) await trackLink(`${p}${p.includes('?') ? '&' : '?'}mp=0&arrive=0`, p);
 // The flight over the Lagoon: it starts high over the track, not over HQ
 {
   const { ctx, page, errs } = await open(world('track=lagoon&arrive=1'));
@@ -231,6 +236,35 @@ for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecos
   check(errs.length === 0, `track=nope: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
+// The old host: strike.benryan.com.au's /ecosystem/ links 301 to the world at the root, in one hop, query kept (qa/serve.mjs on
+// 8080 acts as the old host and sends its redirects to localhost:8766)
+{
+  const OLD = 'http://localhost:8080';
+  const up = async () => { try { await fetch(OLD + '/', { redirect: 'manual' }); return true; } catch { return false; } };
+  let srv = null;
+  if (!(await up())) {
+    const { spawn } = await import('node:child_process');
+    srv = spawn(process.execPath, [new URL('./serve.mjs', import.meta.url).pathname], { env: { ...process.env, PORT: '8080' }, stdio: 'ignore' });
+    for (let i = 0; i < 40 && !(await up()); i++) await new Promise((r) => setTimeout(r, 250));
+  }
+  try {
+    for (const [from, want, label] of [['/ecosystem/?stop=getting-started', '/?stop=getting-started', 'old-host stop link'], ['/ecosystem/tracks/lagoon/', '/?track=lagoon', 'old-host track link']]) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('eco-tier', 'low'); } catch {} });
+      const page = await ctx.newPage();
+      const res = await page.goto(OLD + from, { waitUntil: 'load' });
+      await page.waitForFunction(() => window.__eco && !document.getElementById('loader'), null, { timeout: 120_000 }).catch(() => {});
+      await page.waitForTimeout(800);
+      let hops = 0; for (let r = res?.request().redirectedFrom(); r; r = r.redirectedFrom()) hops++;
+      const u = new URL(page.url());
+      check(`${u.origin}${u.pathname}${u.search}` === `http://localhost:8766${want}` && hops === 1, `${label}: ${OLD}${from} ends on ${u.origin}${u.pathname}${u.search} in ${hops} hop(s)`);
+      const st = await page.evaluate(() => ({ stop: document.getElementById('stop')?.open, title: document.getElementById('stop-title')?.textContent, intro: document.getElementById('intro')?.open}));
+      if (want.includes('stop=')) check(st.stop && !st.intro && st.title === 'Getting started', `${label}: the sheet is open on "${st.title}"`);
+      else { const g = await onTrackGrid(page); check(g.kind === 'track' && g.key === 'lagoon-v2' && g.active === 'lagoon-v2' && !g.intro, `${label}: the Lagoon is active (link ${g.kind} ${g.key}, active ${g.active})`); }
+      await ctx.close();
+    }
+  } finally { if (srv) srv.kill(); }
+}
 // The stops page
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -238,8 +272,8 @@ for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecos
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await page.goto(base + '/ecosystem/stops/', { waitUntil: 'load' });
-  const n = await page.evaluate(() => document.querySelectorAll('article.stop a[href^="/ecosystem/?stop="]').length);
+  await page.goto(base + '/stops/', { waitUntil: 'load' });
+  const n = await page.evaluate(() => document.querySelectorAll('article.stop a[href^="/?stop="]').length);
   check(n > 50, `stops page: ${n} Drive there links`);
   check(errs.length === 0, `stops page: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
@@ -251,12 +285,12 @@ for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecos
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  const res = await page.goto(base + '/ecosystem/guides/', { waitUntil: 'load' });
+  const res = await page.goto(base + '/guides/', { waitUntil: 'load' });
   const first = await page.evaluate(() => document.querySelector('a.guide-card')?.getAttribute('href'));
   check(res.ok() && !!first, `guides index: loads with a first guide (${first})`);
   await page.goto(base + first, { waitUntil: 'load' });
   const st = await page.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, drive: document.querySelector('a.guide-drive')?.getAttribute('href'), ld: !!document.querySelector('script[type="application/ld+json"]') }));
-  check(!!st.h1 && /^\/ecosystem\/\?stop=/.test(st.drive || '') && st.ld, `guide page: "${st.h1}", Drive there → ${st.drive}, JSON-LD present`);
+  check(!!st.h1 && /^\/\?stop=/.test(st.drive || '') && st.ld, `guide page: "${st.h1}", Drive there → ${st.drive}, JSON-LD present`);
   check(errs.length === 0, `guide pages: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }

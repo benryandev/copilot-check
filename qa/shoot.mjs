@@ -31,17 +31,20 @@ const STATES = {
   paper: '/paper/dmlPU88K0egpF3IdPV3Pvg',
   paperGone: '/paper/AAAAAAAAAAAAAAAAAAAAAA',
   // The ecosystem world's text companion and the styled 404 (static pages on the same kit)
-  stops: '/ecosystem/stops/',
+  stops: '/stops/',
   notfound: '/404.html',
   // The guides (workstream C): the index and one guide page, dressed as the world (still backdrop, sheet chrome)
-  guides: '/ecosystem/guides/',
-  guide: '/ecosystem/guides/what-is-strike/',
+  guides: '/guides/',
+  guide: '/guides/what-is-strike/',
   paperBad: '/paper/x',
   // Project submission form (ecosystem): blank, every field flagged, and the thank-you panel (worker mocked)
-  submit: '/ecosystem/submit/',
-  submitErrors: '/ecosystem/submit/',
-  submitDone: '/ecosystem/submit/',
+  submit: '/submit/',
+  submitErrors: '/submit/',
+  submitDone: '/submit/',
 };
+// The world's pages live at the root of strikedrive.xyz (localhost:8766 here); Check's own states stay on `base` (8080)
+const WORLD = (process.env.WORLD_BASE || 'http://localhost:8766').replace(/\/$/, '');
+const WORLD_STATES = new Set(['stops', 'guides', 'guide', 'submit', 'submitErrors', 'submitDone']);
 const pick = opt('states') || Object.keys(STATES);
 const out = new URL('./shots/', import.meta.url).pathname;
 await mkdir(out, { recursive: true });
@@ -138,7 +141,7 @@ for (const state of pick) {
   page.on('console', m => { if (m.type() === 'error' && !(state === 'paperGone' && /status of 404/.test(m.text()))) errs.push(m.text()); }); // a 404 is that state's expected reply
   page.on('pageerror', e => errs.push(String(e)));
   if (state === 'submitDone') await page.route('https://copilot-watch.benryan.workers.dev/submit', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true,"id":"Qa7xK2mP9w"}' }));
-  await page.goto(base + STATES[state], { waitUntil: 'load' });
+  await page.goto((WORLD_STATES.has(state) ? WORLD : base) + STATES[state], { waitUntil: 'load' });
   if (state === 'submitErrors') { await page.click('#send'); }
   if (state === 'submitDone') {
     for (const [id, v] of [['name', 'Argus'], ['tagline', 'Telegram alerts for Strike traders'], ['description', 'Watches Strike positions through the public API and sends alerts before liquidation.'], ['site', 'argus.example.com'], ['contact', '@argus_dev']]) await page.fill(`#${id}`, v);

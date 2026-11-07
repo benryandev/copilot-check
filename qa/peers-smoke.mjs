@@ -17,7 +17,7 @@ async function open(name) {
   await ctx.addInitScript((n) => localStorage.setItem('eco-race-name', JSON.stringify(n)), name);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [${name}] page error`, String(e).split('\n')[0]));
-  await page.goto(`${base}/ecosystem/?arrive=0&ws=${encodeURIComponent(wsUrl)}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?arrive=0&ws=${encodeURIComponent(wsUrl)}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
   await page.click('#start');
   return page;
@@ -55,7 +55,7 @@ async function zones() {
   await ctx.addInitScript(() => localStorage.setItem('eco-race-name', JSON.stringify('Smoke Z')));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('  [Z] page error', String(e).split('\n')[0]));
-  await page.goto(`${base}/ecosystem/?arrive=0&ws=${encodeURIComponent('ws://127.0.0.1:9/ws')}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?arrive=0&ws=${encodeURIComponent('ws://127.0.0.1:9/ws')}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
   await page.click('#start');
   await page.evaluate(() => {

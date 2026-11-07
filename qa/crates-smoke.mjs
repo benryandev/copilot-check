@@ -12,7 +12,7 @@ const ctx = await browser.newContext({ viewport: { width: 600, height: 400 } });
 await ctx.addInitScript(() => localStorage.setItem('eco-quality', 'low'));
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
-await page.goto(`${base}/ecosystem/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${base}/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
 await page.click('#start');
 await page.evaluate(async () => { window.__crates = (await import('/ecosystem/js/build.js')).crates; }); // the live list, for the waits below (a wait's predicate must be synchronous)

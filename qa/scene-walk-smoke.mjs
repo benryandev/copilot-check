@@ -21,7 +21,7 @@ const errors = [];
 const tops = []; // the boards asked for, by track: each track's sign fetches its own the first time it comes into view
 page.on('request', (r) => { const m = /\/race\/top\?track=([a-z0-9-]+)/.exec(r.url()); if (m) tops.push(m[1]); });
 page.on('pageerror', (e) => { const m = String(e).split('\n')[0]; errors.push(m); console.log('  page error', m); });
-await page.goto(`${base}/ecosystem/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${base}/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 90000 });
 await page.evaluate(async () => { const b = await import('/ecosystem/js/build.js'); await b.modelsReady(); window.__b = b; window.__T = await import('/ecosystem/vendor/three.module.min.js'); window.__M = await import('/ecosystem/js/merge.js'); });
 await page.click('#start');
