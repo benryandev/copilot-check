@@ -1,43 +1,25 @@
-// Local static server that sends the same headers as vercel.json (so CSP problems show up before deploy). Dev only.
-// Every header rule whose source matches the path applies, later rules overriding earlier ones for the same header,
-// which is how Vercel applies them (the arcade pages get a CSP that allows framing by this origin).
-import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join, normalize } from 'node:path';
+// Local static server that routes like production: tools/lib/routes.mjs is the same module vercel.json is generated from,
+// so the host rules, the redirects, the headers (CSP problems show up before deploy) and the 404s match Vercel. Dev only.
+// PORT=8766 acts as strikedrive.xyz (the world origin the race and room accept); any other port as strike.benryan.com.au;
+// SITE_HOST=<host> overrides. Redirects to either production origin stay local (8766 for the world, 8080 for Check).
+import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join } from 'node:path';
+import { resolve, WORLD_HOST, CHECK_HOST, WORLD_ORIGIN, CHECK_ORIGIN } from '../tools/lib/routes.mjs';
 const root = new URL('..', import.meta.url).pathname;
-const vercel = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8'));
-const rules = vercel.headers.map(r => ({ re: new RegExp(`^${r.source}$`), headers: r.headers }));
-// The redirects as Vercel runs them: ":name(pattern)" captures, the destination's ":name" filled in, the request's own
-// query string kept (merged after the destination's), and the status code given (301 for the old track pages)
-const redirects = (vercel.redirects || []).map(r => {
-  const names = [];
-  const re = new RegExp('^' + r.source.replace(/:([a-z]+)\(([^)]+)\)/g, (_, n, pat) => { names.push(n); return `(${pat})`; }) + '$');
-  return { re, names, to: r.destination, status: r.statusCode ?? (r.permanent === false ? 307 : 308) };
-});
-const redirectFor = (path, search) => {
-  for (const r of redirects) {
-    const m = r.re.exec(path);
-    if (!m) continue;
-    const to = r.to.replace(/:([a-z]+)/g, (_, n) => m[r.names.indexOf(n) + 1]);
-    return { to: search ? `${to}${to.includes('?') ? '&' : '?'}${search.slice(1)}` : to, status: r.status };
-  }
-  return null;
-};
-const headersFor = p => {
-  const out = {};
-  for (const r of rules) if (r.re.test(p)) for (const h of r.headers) out[h.key] = h.value;
+const port = Number(process.env.PORT || 8080);
+const host = process.env.SITE_HOST || (port === 8766 ? WORLD_HOST : CHECK_HOST);
+const local = (loc) => loc.replace(WORLD_ORIGIN, 'http://localhost:8766').replace(CHECK_ORIGIN, 'http://localhost:8080');
+const devHeaders = (h) => {
+  const out = { ...h };
   // Dev only: let the page reach a local copilot-world room (wrangler dev on 8787) as well as the live one
   if (out['Content-Security-Policy']) out['Content-Security-Policy'] = out['Content-Security-Policy'].replace('connect-src ', 'connect-src ws://localhost:8787 ');
   return out;
 };
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary', '.txt': 'text/plain; charset=utf-8' };
-const port = Number(process.env.PORT || 8080);
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  const urlPath = normalize(decodeURIComponent(url.pathname));
-  const moved = redirectFor(url.pathname, url.search);
-  if (moved) { res.writeHead(moved.status, { location: moved.to }).end(); return; }
-  let p = urlPath; if (p.endsWith('/')) p += 'index.html';
-  if (/^\/paper\/[A-Za-z0-9_-]+$/.test(p)) p = '/paper.html';
-  if (p.includes('..')) { res.writeHead(400).end(); return; }
-  try { const body = await readFile(join(root, p)); res.writeHead(200, { 'content-type': types[extname(p)] || 'application/octet-stream', ...headersFor(urlPath) }); res.end(body); }
+  const r = resolve({ host, path: url.pathname, query: url.search });
+  if (r.location) { const { Location, ...rest } = r.headers; res.writeHead(r.status, { ...devHeaders(rest), location: local(r.location) }).end(); return; }
+  if (!r.file || r.file.includes('..')) { res.writeHead(r.status === 200 ? 404 : r.status).end('not found'); return; }
+  try { const body = await readFile(join(root, r.file)); res.writeHead(r.status, { 'content-type': types[extname(r.file)] || 'application/octet-stream', ...devHeaders(r.headers) }); res.end(body); }
   catch { res.writeHead(404).end('not found'); }
-}).listen(port, () => console.log(`http://localhost:${port}`));
+}).listen(port, () => console.log(`http://localhost:${port} as ${host}`));

@@ -1,86 +1,213 @@
 {
-  "headers": [
+  "routes": [
     {
-      "source": "/((?!ecosystem/arcade/).*)",
-      "headers": [
+      "src": "^(?:/((?!ecosystem/arcade/).*))$",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.hyperliquid.xyz https://api.strikefinance.org wss://api.strikefinance.org https://copilot-watch.benryan.workers.dev wss://copilot-world.benryan.workers.dev https://copilot-world.benryan.workers.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Strict-Transport-Security": "max-age=63072000"
+      },
+      "continue": true
+    },
+    {
+      "src": "^(?:/(test|tools|qa|scripts))(?:/(.*))$",
+      "headers": {
+        "X-Robots-Tag": "noindex"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/ecosystem/arcade(?:/(.*))$",
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://copilot-watch.benryan.workers.dev; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Strict-Transport-Security": "max-age=63072000"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/ecosystem/tracks/([a-z0-9-]+)(?:/|/index\\.html)?$",
+      "has": [
         {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.hyperliquid.xyz https://api.strikefinance.org wss://api.strikefinance.org https://copilot-watch.benryan.workers.dev wss://copilot-world.benryan.workers.dev https://copilot-world.benryan.workers.dev; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
-        },
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
-        {
-          "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=()"
-        },
-        {
-          "key": "Strict-Transport-Security",
-          "value": "max-age=63072000"
+          "type": "host",
+          "value": "strike.benryan.com.au"
         }
-      ]
+      ],
+      "headers": {
+        "Location": "https://strikedrive.xyz/?track=$1"
+      },
+      "status": 301
     },
     {
-      "source": "/(test|tools|qa|scripts)/(.*)",
-      "headers": [
+      "src": "^/ecosystem(?:/|/index\\.html)?$",
+      "has": [
         {
-          "key": "X-Robots-Tag",
-          "value": "noindex"
+          "type": "host",
+          "value": "strike.benryan.com.au"
         }
-      ]
+      ],
+      "headers": {
+        "Location": "https://strikedrive.xyz/"
+      },
+      "status": 301
     },
     {
-      "source": "/ecosystem/arcade/(.*)",
-      "headers": [
+      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)/(?:index\\.html)?$",
+      "has": [
         {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://copilot-watch.benryan.workers.dev; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
-        },
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
-        {
-          "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=()"
-        },
-        {
-          "key": "Strict-Transport-Security",
-          "value": "max-age=63072000"
+          "type": "host",
+          "value": "strike.benryan.com.au"
         }
-      ]
-    }
-  ],
-  "redirects": [
-    {
-      "source": "/ecosystem/tracks/:slug([a-z0-9-]+)",
-      "destination": "/ecosystem/?track=:slug",
-      "statusCode": 301
+      ],
+      "headers": {
+        "Location": "https://strikedrive.xyz/$1$2/"
+      },
+      "status": 301
     },
     {
-      "source": "/ecosystem/tracks/:slug([a-z0-9-]+)/",
-      "destination": "/ecosystem/?track=:slug",
-      "statusCode": 301
+      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strike.benryan.com.au"
+        }
+      ],
+      "headers": {
+        "Location": "https://strikedrive.xyz/$1$2"
+      },
+      "status": 301
     },
     {
-      "source": "/ecosystem/tracks/:slug([a-z0-9-]+)/index.html",
-      "destination": "/ecosystem/?track=:slug",
-      "statusCode": 301
-    }
-  ],
-  "rewrites": [
+      "src": "^(?:/ecosystem)?/tracks/([a-z0-9-]+)(?:/|/index\\.html)?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "headers": {
+        "Location": "/?track=$1"
+      },
+      "status": 301
+    },
     {
-      "source": "/paper/:id",
-      "destination": "/paper.html"
+      "src": "^(?:/ecosystem(?:/|/index\\.html)?|/index\\.html)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "headers": {
+        "Location": "/"
+      },
+      "status": 301
+    },
+    {
+      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)/(?:index\\.html)?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "headers": {
+        "Location": "/$1$2/"
+      },
+      "status": 301
+    },
+    {
+      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "headers": {
+        "Location": "/$1$2"
+      },
+      "status": 301
+    },
+    {
+      "src": "^/(stops|submit|guides)((?:/[^/.]+)*)/index\\.html$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "headers": {
+        "Location": "/$1$2/"
+      },
+      "status": 301
+    },
+    {
+      "src": "^/$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "dest": "/ecosystem/index.html"
+    },
+    {
+      "src": "^/(stops|submit|guides)((?:/[^/.]+)*)/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "dest": "/ecosystem/$1$2/index.html"
+    },
+    {
+      "src": "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "dest": "/ecosystem/$1"
+    },
+    {
+      "src": "^(?!/ecosystem/|/css/|/fonts/|/src/|/img/|/favicon\\.ico$|/apple-touch-icon\\.png$).*$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "status": 404,
+      "dest": "/ecosystem/404.html"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "^/paper/([A-Za-z0-9_-]+)$",
+      "dest": "/paper.html?id=$1",
+      "check": true
+    },
+    {
+      "handle": "error"
+    },
+    {
+      "src": "^/.*$",
+      "has": [
+        {
+          "type": "host",
+          "value": "strikedrive.xyz"
+        }
+      ],
+      "status": 404,
+      "dest": "/ecosystem/404.html"
     }
   ]
 }
