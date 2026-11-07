@@ -118,6 +118,20 @@ if (STILL) {
   }, { JUMP, PAST, VY, ALT });
   await aimCamera(page, at, CAM_STILL, { lr: SV[3], lu: SV[4], fov: SV[5] });
   await page.evaluate(() => window.__step(0));
+  // The HQ logo is a spin_ node the clock turns; once the frame is drawn, turn the one nearest the camera's view of HQ square on
+  // to the camera (its face is +Z) and draw again, so it never shows edge-on
+  await page.evaluate((FACE) => {
+    const e = window.__eco, cam = e.camera, spins = [];
+    e.scene.traverse((o) => { if (o.name.startsWith('spin_') && !o.parent?.name.startsWith('spin_')) spins.push(o); });
+    const hq = spins.map((o) => { const w = o.getWorldPosition(cam.position.clone()); return { o, w, d: Math.hypot(w.x - cam.position.x, w.z - cam.position.z) }; })
+      .filter((c) => c.w.y > 8).sort((a, b) => a.d - b.d)[0]; // the high ones: the logo on the tower, not a coin at a sign
+    if (!hq) return;
+    const pq = hq.o.parent.getWorldQuaternion(cam.quaternion.clone());
+    const py = Math.atan2(2 * (pq.w * pq.y + pq.x * pq.z), 1 - 2 * (pq.y * pq.y + pq.x * pq.x));
+    hq.o.rotation.y = Math.atan2(cam.position.x - hq.w.x, cam.position.z - hq.w.z) - py + FACE;
+    hq.o.updateMatrixWorld(true);
+    e.post.render();
+  }, +(process.env.FACE ?? 0));
   await page.screenshot({ path: here('./og-eco-world.png') });
   console.log('tools/og-eco-world.png written');
 } else {
