@@ -36,6 +36,7 @@ export const TREES = {
   objectClear: 5, // m from any collider already in the world (signposts, boards, stands, bollards), so none is hidden
   viewPad: 4, // m either side of the stunt camera's view of a jump kept clear: a crown's widest radius (2.3 m at scale 1.4 is 3.2) and more
   viewCam: 8, // m round the stunt camera's spot kept clear
+  trackClear: 30, // m from any track's centreline kept clear: the raceway's margin, as racewayOf counts it
 };
 
 /** The share of trees a tier draws: all on high and medium, half on the phone and low tiers. */
@@ -97,13 +98,29 @@ function inStuntView(x, z) {
 }
 // Distance to a road's sampled centreline
 const lineD = (pts, x, z) => { let b = Infinity; for (let i = 0; i < pts.length - 1; i++) b = Math.min(b, segD({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1] }, x, z)); return b; };
+// Within a track's raceway margin, measured to each track's own centreline. inRaceway asks for the nearest road, so beside a
+// road that meets a track (RealFi's link road, the Lagoon's junction) it reads open country 10 to 20 m off the track. Each
+// track's box (its points, `trackClear` wider) skips the line test for most of the world; kept per track (configureTerrain
+// makes new ones)
+const trackBoxes = new WeakMap();
+function nearTrack(x, z) {
+  for (const t of tracks()) {
+    if (!trackBoxes.has(t)) {
+      const xs = t.pts.map((p) => p[0]), zs = t.pts.map((p) => p[1]), m = TREES.trackClear;
+      trackBoxes.set(t, { x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, z0: Math.min(...zs) - m, z1: Math.max(...zs) + m });
+    }
+    const b = trackBoxes.get(t);
+    if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && lineD(t.pts, x, z) <= TREES.trackClear) return true;
+  }
+  return false;
+}
 
-/** Whether a hub trunk may stand at (x, z): the venue rules, inside the world's edge, off Chart Ridge's road and its fade band
+/** Whether a hub trunk may stand at (x, z): the venue rules, inside the world's edge, off every track's margin, off Chart Ridge's road and its fade band
  * (that ground moves when a new series lands), off every ramp's flight and out of the stunt camera's view of it, and clear of
  * the stops. */
 export function worldClear(x, z) {
   if (Math.hypot(x - WORLD.cx, z - WORLD.cz) > WORLD.radius - TREES.edge) return false;
-  if (!clear(x, z, [])) return false;
+  if (!clear(x, z, []) || nearTrack(x, z)) return false;
   if (RIDGE_ROAD >= 0 && lineD(roads[RIDGE_ROAD].pts, x, z) <= roads[RIDGE_ROAD].half + RIDGE_FADE + TREES.roadClear) return false;
   if (underFlight(x, z) || inStuntView(x, z)) return false;
   for (const s of stops()) if (s.pos && Math.hypot(x - s.pos[0], z - s.pos[1]) <= TREES.stopClear) return false;

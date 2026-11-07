@@ -166,6 +166,7 @@ test('no trunk on a road or its verge, a plaza, in or beside water, in a raceway
   const flights = T.jumps.map((j) => ({ j, reach: j.length + flightRange(BOOST_CAP.tarmac, j) + 20 }));
   assert.ok(flights.length >= 8, 'the hub\'s ramps, RealFi\'s and the Lagoon\'s');
   assert.ok(flights.some(({ j }) => j.stunt && j.bank > 0), 'the Lagoon\'s water jump among them');
+  const runOff = []; // trunks within a track's 30 m margin, named together
   for (const t of all) {
     const at = `${t.x.toFixed(1)}, ${t.z.toFixed(1)}`;
     for (const [i, r] of T.roads.entries()) assert.ok(segDist(r.pts, t.x, t.z) > r.half + TREES.roadClear, `a trunk on road ${i}'s verge at ${at}`);
@@ -174,7 +175,9 @@ test('no trunk on a road or its verge, a plaza, in or beside water, in a raceway
     for (const w of T.waters) if (w.pts && w.kind !== 'lake') assert.ok(segDist(w.pts, t.x, t.z) > w.half + TREES.waterClear, `a trunk on a bank at ${at}`);
     const w = T.waterInfo(t.x, t.z, 40); assert.ok(w.d - w.half > TREES.waterClear, `a trunk beside water at ${at}`);
     assert.ok(!T.inRaceway(t.x, t.z), `a trunk in a raceway's margin at ${at}`);
-    for (const tr of T.tracks()) assert.ok(T.trackDistance(t.x, t.z, tr.id) > 30 || !T.inRaceway(t.x, t.z), `near ${tr.id} at ${at}`);
+    // the raceway's margin, 30 m from the centreline as racewayOf counts it, measured to each track's own line, so a nearer
+    // road (a link road, a road into a junction) cannot hide it
+    for (const tr of T.tracks()) { const d = segDist(tr.pts, t.x, t.z); if (d <= 30) runOff.push(`${at} ${d.toFixed(1)} m from ${tr.id}'s centreline`); }
     for (const { j, reach } of flights) {
       const u = (t.x - j.ox) * j.fx + (t.z - j.oz) * j.fz, v = (t.x - j.ox) * j.rx + (t.z - j.oz) * j.rz;
       assert.ok(!(u >= 0 && u <= reach && Math.abs(v) <= j.width / 2 + 2), `a trunk under a ramp's flight at ${at} (${u.toFixed(1)} m on)`);
@@ -183,6 +186,7 @@ test('no trunk on a road or its verge, a plaza, in or beside water, in a raceway
     assert.ok(Math.hypot(t.x - T.WORLD.cx, t.z - T.WORLD.cz) <= T.WORLD.radius - 10, `a trunk on the edge rise at ${at}`);
     for (const s of T.builderSlots) assert.ok(Math.hypot(t.x - s.x, t.z - s.z) > TREES.stopClear, `a trunk on a Builders' Row plot at ${at}`);
   }
+  assert.deepEqual(runOff, [], `trunks on a track's run-off: ${runOff.join('; ')}`);
 });
 
 test('every drawn trunk is solid and no hidden one is; the phone and low tiers draw half', () => {
