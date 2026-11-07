@@ -209,3 +209,17 @@ test('the hub is restored after', () => {
   T.configureTerrain(hub);
   assert.equal(T.raceGates.length, 6);
 });
+
+test('a full-width ramp (side 0, the Lagoon\'s water jump) gets no Jump ahead post in the road; a side ramp gets one on its verge', async () => {
+  const { jumpSignSpot } = await import('../ecosystem/js/jump-math.js');
+  // A straight road along +x, 100 m long, half-width 4
+  const r = { len: 100, half: 4, curve: { getPointAt: (t) => ({ x: t * 100, z: 0 }), getTangentAt: () => ({ x: 1, z: 0 }) } };
+  assert.equal(jumpSignSpot({ t: 0.5, side: 0 }, r), null);
+  for (const side of [1, -1]) {
+    const a = jumpSignSpot({ t: 0.5, side }, r);
+    assert.ok(Math.abs(Math.abs(a.z) - (r.half + 1.6)) < 1e-9, 'on the verge, clear of the road');
+    assert.ok(Math.abs(a.x - 36) < 1e-9, '14 m before the ramp');
+  }
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8');
+  assert.match(src, /jumpSignSpot\(j, r\)/, 'build.js places the post with jumpSignSpot');
+});

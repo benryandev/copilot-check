@@ -28,3 +28,14 @@ export const inletGap = (halfW) => 2 * halfW + LIP_SETBACK;
 
 /** The half width whose gap a car at share × top clears with the margin, to the nearest 0.5 m. */
 export const inletHalfFor = (top, share = 0.9, ramp = RAMP) => Math.round((flightRange(share * top, ramp) - LAND_MARGIN - LIP_SETBACK) / 2 * 2) / 2;
+
+/** Where a road ramp's "Jump ahead" post stands: on its own side's verge, 14 m before it, arm pointing along the road.
+ * A full-width ramp (side 0, the Lagoon's water jump) has no verge of its own, so no post: one at side 0 stood in the
+ * middle of the track as a solid collider (7 Nov 2026). */
+export function jumpSignSpot(j, r) {
+  if (!j.side) return null;
+  const t = (j.t - 14 / r.len + 1) % 1;
+  const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t);
+  const s = j.side * (r.half + 1.6);
+  return { x: p.x - tan.z * s, z: p.z + tan.x * s, dir: [tan.x, tan.z] };
+}

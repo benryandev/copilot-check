@@ -7,6 +7,7 @@ import { LABELS } from "./data.js";
 import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops } from "./terrain.js";
 import { tint, setDark } from "./colours.js";
 import { benchSpots } from "./furniture-math.js";
+import { jumpSignSpot } from "./jump-math.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive, markKeep, moved } from "./freeze.js";
 import { createColliderGrid } from "./collider-grid.js";
@@ -1029,11 +1030,8 @@ export function buildRoadSigns(scene) {
       buildSignpost(scene, sx, sz, [{ text: "River jump", colour: 0xf59e0b, dir: [(j.ox - sx) / d, (j.oz - sz) / d] }]);
       return;
     }
-    const r = roads[j.road];
-    const t = (j.t - 14 / r.len + 1) % 1;
-    const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t);
-    const s = j.side * (r.half + 1.6);
-    buildSignpost(scene, p.x - tan.z * s, p.z + tan.x * s, [{ text: "Jump ahead", colour: 0xf59e0b, dir: [tan.x, tan.z] }]);
+    const r = roads[j.road], at = jumpSignSpot(j, r);
+    if (at) buildSignpost(scene, at.x, at.z, [{ text: "Jump ahead", colour: 0xf59e0b, dir: at.dir }]);
   });
 }
 
