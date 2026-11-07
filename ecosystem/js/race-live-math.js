@@ -40,9 +40,9 @@ export function raceErrNote(m) {
   return { text: why, ms: 4000 };
 }
 
-/** The note when a new #1 lands. `time` is the record already formatted. `venueName` is the current venue's own name (the
- *  Lagoon), or null on the hub, where the track stays "the Raceway". A record that names its track (trackName) keeps that
- *  name. No colons, semicolons or dashes. */
+/** The note when a new #1 lands. `time` is the record already formatted. `venueName` is the name of the track the record
+ *  is on (runner.js passes it for every track in the world: RealFi Raceway, The Lagoon), or null for one it does not know,
+ *  which reads "the Raceway". A record that names its track (trackName) keeps that name. No colons, semicolons or dashes. */
 export function celebrationNote(rec, self, time, venueName = null) {
   const place = venueName ?? "the Raceway";
   if (self) return `You're #1 on ${place} with ${time}`;

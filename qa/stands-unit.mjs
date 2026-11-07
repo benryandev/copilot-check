@@ -101,10 +101,10 @@ test('a track without stands builds nothing (the hub\'s Raceway)', () => {
   assert.equal(scene.children.length, 0);
 });
 
-test('the runner builds the stands under builders.stands and makes their boxes solid; venues have the builder, the hub too (no stands there)', () => {
+test('the runner builds every track\'s stands into its raceway group under builders.stands and makes their boxes solid; venues have the builder, the hub too', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /if \(entry\.builders\.stands\)[^\n]*buildStands\(scene, trackDef\(\), pal\(\), \{ reduceMotion \}\)/);
-  assert.match(src, /stands\.userData\.boxes\.map\(\(b\) => orientedBox\(b\.cx, b\.cz, b\.hx, b\.hz, b\.yaw\)\)/);
+  assert.match(src, /entry\.builders\.stands \? racewayGroups\.map\([^\n]*buildStands\(g, t, pal\(\), \{ reduceMotion \}\)/);
+  assert.match(src, /st\.userData\.boxes\.map\(\(b\) => orientedBox\(b\.cx, b\.cz, b\.hx, b\.hz, b\.yaw\)\)/);
   assert.equal(venueEntry(lagoon, { slug: 'lagoon' }).builders.stands, true);
   assert.equal(hubEntry().builders.stands, true);
 });

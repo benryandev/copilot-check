@@ -391,6 +391,10 @@ export function racewayOf(x, z) {
 }
 // Inside any track's raceway
 export const inRaceway = (x, z) => racewayOf(x, z) !== null;
+/** The name of the track whose raceway holds the point (racewayOf), or null. */
+export const racewayName = (x, z) => { const id = racewayOf(x, z); return id === null ? null : recOf(id).track.name; };
+/** The name of the configured track `id`, or null. */
+export const trackName = (id) => recOf(id)?.track.name ?? null;
 // How much a point counts as raceway for the car's grass rule: 1 on or inside one, 0 in open country, and a
 // 10 m fade past the 30 m margin so the top speed changes on a slope rather than at an invisible line.
 export const RACEWAY_FADE = 10;

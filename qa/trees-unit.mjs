@@ -1,28 +1,19 @@
 // The tree belts (plan 5 Task 1b, trees.js; Ben's amendment 1): a ring of instanced trees round a venue's world between
-// radius − 60 and radius, open where the road home and the inlet's channel cross it, thinned on the phone and low tiers; and on
-// the hub, a short belt across each venue road at its arch with the road in its gap: node --test qa/trees-unit.mjs
+// radius − 60 and radius, open where the road home and the inlet's channel cross it, thinned on the phone and low tiers; and the
+// solid trunks a tree in open play space gets (trunkBox, setTrunks): node --test qa/trees-unit.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-globalThis.location = { search: '?venues=1' }; // the hub's venue road (on by default since plan 5 Task 5; ?venues=1 gives the same list)
 const THREE = await import('../ecosystem/vendor/three.module.min.js');
 const T = await import('../ecosystem/js/terrain.js');
 const { venueEntry } = await import('../ecosystem/js/entries.js');
 const { TIERS } = await import('../ecosystem/js/quality-math.js');
-const { buildTreeBelt, buildArchTrees, treeDensity, TREES } = await import('../ecosystem/js/trees.js');
+const { buildTreeBelt, treeDensity, trunkBox, setTrunks, TREES } = await import('../ecosystem/js/trees.js');
 const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default;
 
 const hub = T.terrainConfig();
 const entry = venueEntry(lagoon, { slug: 'lagoon' }), R = entry.terrain.world.radius;
 const pal = { grassA: 0x93bb6c, grassB: 0x75a056, grassBase: 0x4f7d3b, wood: 0x8a6a48 };
 const withLagoon = (fn) => { T.configureTerrain(entry.terrain); try { return fn(); } finally { T.configureTerrain(hub); } };
-// The hub no longer builds the arch road (tracks-in-world Task 4; the arch trees go in Task 6): these tests put it back as
-// content.js made it, on the hub's ground, and restore the hub after
-const { VENUES, DISTRICTS, venueRoads } = await import('../ecosystem/js/content.js');
-const withArchRoad = (fn) => {
-  const link = hub.roads.find((r) => r.kind === 'link' && r.from === 'partners').points[0];
-  T.configureTerrain({ ...hub, roads: [...hub.roads, ...venueRoads(VENUES, DISTRICTS, link)] });
-  try { return fn(); } finally { T.configureTerrain(hub); }
-};
 const trees = (mesh, n = mesh.count) => { const m = new THREE.Matrix4(), p = new THREE.Vector3(), out = []; for (let i = 0; i < n; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); out.push({ x: p.x, y: p.y, z: p.z }); } return out; };
 const segDist = (pts, x, z) => { let b = Infinity; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)); b = Math.min(b, Math.hypot(x - ax - vx * u, z - az - vz * u)); } return b; };
 
@@ -77,45 +68,15 @@ test('counts per tier: the belt halves on the phone and low tiers', () => withLa
   assert.ok(Math.abs(thin.count - N / 2) <= N * 0.05);
 }));
 
-test('the hub\'s arch belt (?venues=1): across the road at the arch, the road in its gap and trees behind the arch, clear of plazas, roads, the river and the Raceway', () => withArchRoad(() => {
-  const road = T.roads.find((r) => r.kind === 'venue');
-  assert.ok(road, 'the preview has the Lagoon road');
-  const scene = new THREE.Scene(), g = new THREE.Group(); scene.add(g);
-  const belt = buildArchTrees(g, road, pal);
-  assert.ok(belt.isInstancedMesh && belt.parent === g);
-  const all = trees(belt, belt.userData.total);
-  assert.ok(all.length >= 25, `${all.length} trees`);
-  const p = road.pts, [x1, z1] = p.at(-1), [x0, z0] = p.at(-2), l = Math.hypot(x1 - x0, z1 - z0), f = [(x1 - x0) / l, (z1 - z0) / l];
-  const arch = [x1 - f[0] * 5, z1 - f[1] * 5]; // buildVenueArch: 5 m back from the road's end
-  let left = 0, right = 0, behind = 0;
-  for (const t of all) {
-    const along = (t.x - x1) * f[0] + (t.z - z1) * f[1], side = -(t.x - x1) * f[1] + (t.z - z1) * f[0]; // from the road's end, the belt's centre
-    assert.ok(Math.abs(along) <= TREES.arch.depth / 2 && Math.abs(side) <= TREES.arch.width / 2, `a tree at ${along.toFixed(1)} along, ${side.toFixed(1)} across`);
-    if (along > 0 && Math.abs(side) < 8) behind++;
-    const fromArch = (t.x - arch[0]) * f[0] + (t.z - arch[1]) * f[1];
-    assert.ok(Math.abs(fromArch) <= TREES.arch.depth / 2 + 5, 'about the arch');
-    if (side > 0) left++; else right++;
-    const info = T.roadInfo(t.x, t.z, 60);
-    assert.ok(info.d - info.half > TREES.roadClear, `a tree ${(info.d - info.half).toFixed(1)} m from a ${T.roads[info.road].kind} road`);
-    for (const d of Object.values(T.districts())) if (d.plaza !== false && d.centre && d.key !== 'raceway') assert.ok(Math.hypot(t.x - d.centre[0], t.z - d.centre[1]) > d.radius + TREES.plazaClear, `a tree on ${d.name}`);
-    const w = T.waterInfo(t.x, t.z, 60); assert.ok(w.d - w.half > TREES.waterClear, 'a tree by the river');
-    assert.ok(!T.inRaceway(t.x, t.z), 'a tree in the Raceway');
-    assert.ok(Math.abs(t.y - (T.groundHeight(t.x, t.z) - TREES.sink)) < 1e-4, 'on the ground');
-  }
-  assert.ok(left > 5 && right > 5, `trees either side of the arch (${left} left, ${right} right)`);
-  assert.ok(behind >= 2, `the trees close in behind the arch (${behind} within 8 m of the road's line past its end)`);
-  assert.ok(TREES.arch.width >= 50 && TREES.arch.width <= 60 && TREES.arch.depth >= 25 && TREES.arch.depth <= 30, 'a modest belt');
-  belt.userData.setDensity(0.5); assert.ok(belt.count < belt.userData.total && belt.count > 0);
-}));
-
-test('the runner: the ring belt on a venue, the arch belt beside each arch from the same venue road list, density from the tier', () => {
+test('the runner: the ring belt on a venue, no arch belt on the hub (tracks-in-world Task 6), density from the tier', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /venueRoadList\.forEach\(\(r\) => \{ buildVenueArch\(scene, r\.venue, r\); if \(entry\.kind === "hub"\) treeBelts\.push\(buildArchTrees\(groupFor\(scene, r\.from\), r, pal\(\), \{ density: treeDensity\(tierName\) \}\)\); \}\)/);
+  assert.doesNotMatch(src, /buildArchTrees/);
   assert.match(src, /if \(entry\.kind === "venue"\) treeBelts\.push\(buildTreeBelt\(scene, WORLD\.radius, pal\(\), \{ density: treeDensity\(tierName\) \}\)\)/);
   assert.match(src, /treeBelts\.forEach\(\(b\) => b\.userData\.setDensity\(treeDensity\(tierName\)\)\)/);
 });
 
-// R25 (fix wave C): the hub's arch belt stands in open play space, so its drawn trunks are solid; the venue's rim belt is scenery
+// R25 (fix wave C): a tree in open play space is solid, its drawn trunk a box (trunkBox; setTrunks keeps the boxes to the trees
+// a tier draws); the venue's rim belt is scenery
 const { loadStepCar } = await import('../tools/lapsim/car-node.mjs');
 const { TRUNK_HALF } = await import('../ecosystem/js/trees.js');
 const car = await loadStepCar();
@@ -133,12 +94,11 @@ function driveAt(x, z, back = 14, secs = 3) {
   }
   return { closest, past };
 }
-test('the hub\'s arch belt is solid: a car driven at a drawn trunk stops at it, a tree the tier hides lets it through (R25)', () => withArchRoad(() => {
-  const road = T.roads.find((r) => r.kind === 'venue');
-  const belt = buildArchTrees(new THREE.Scene(), road, pal), boxes = belt.userData.boxes;
-  assert.equal(boxes.length, belt.userData.total, 'one box per tree');
-  const all = trees(belt, belt.userData.total);
-  boxes.forEach((b, i) => { assert.ok(Math.abs(b.cx - all[i].x) < 1e-3 && Math.abs(b.cz - all[i].z) < 1e-3, 'the box is on its trunk'); assert.ok(b.hx >= TRUNK_HALF * 0.8 - 1e-9 && b.hx <= TRUNK_HALF * 1.4 + 1e-9); assert.equal(b.top, undefined, 'no top: the camera and clearance() ignore it'); });
+test('a solid trunk: a car driven at a drawn trunk stops at it, a tree the tier hides lets it through (R25)', () => withLagoon(() => {
+  const spots = [{ x: 0, z: -R + 30, k: 1 }, { x: 12, z: -R + 30, k: 1.2 }]; // open ground inside the belt
+  const boxes = spots.map(trunkBox);
+  boxes.forEach((b, i) => { assert.ok(Math.abs(b.cx - spots[i].x) < 1e-9 && Math.abs(b.cz - spots[i].z) < 1e-9, 'the box is on its trunk'); assert.ok(Math.abs(b.hx - TRUNK_HALF * spots[i].k) < 1e-9); assert.equal(b.top, undefined, 'no top: the camera and clearance() ignore it'); });
+  setTrunks(boxes, boxes.length);
   const t = boxes[0];
   car.colliders.length = 0; car.colliders.push(t);
   const hit = driveAt(t.cx, t.cz);
@@ -146,20 +106,16 @@ test('the hub\'s arch belt is solid: a car driven at a drawn trunk stops at it, 
   assert.ok(hit.past < 0, `and never passes it (${hit.past.toFixed(2)} m)`);
   car.colliders.length = 0; const free = driveAt(t.cx, t.cz);
   assert.ok(free.past > 5, `without the box the same drive runs through (${free.past.toFixed(1)} m past)`);
-  // The phone and low tiers draw half: the hidden half's boxes are empty, so they stop nothing
-  belt.userData.setDensity(0.5);
-  const hidden = boxes[belt.count];
+  // A tier that draws one tree of two: the hidden one's box is empty, so it stops nothing
+  setTrunks(boxes, 1);
+  const hidden = boxes[1];
   assert.ok(hidden.minX > hidden.maxX, 'a hidden tree\'s box is empty');
   car.colliders.length = 0; car.colliders.push(hidden);
   assert.ok(driveAt(hidden.cx, hidden.cz).past > 5, 'a hidden tree lets the car through');
-  belt.userData.setDensity(1); assert.ok(hidden.minX < hidden.maxX, 'and is solid again on high');
+  setTrunks(boxes, 2); assert.ok(hidden.minX < hidden.maxX, 'and is solid again when drawn');
   car.colliders.length = 0;
 }));
-test('the venue\'s rim belt has no colliders (R17 stands for it), and the runner adds the hub belt\'s boxes', () => withLagoon(() => {
+test('the venue\'s rim belt has no colliders (R17 stands for it)', () => withLagoon(() => {
   const belt = buildTreeBelt(new THREE.Scene(), R, pal);
   assert.equal(belt.userData.boxes, undefined);
-  const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /for \(const b of treeBelts\) if \(b\.userData\.boxes\) colliders\.push\(\.\.\.b\.userData\.boxes\);/);
-  // placed before the venue's ring belt is built, so only arch belts are in treeBelts at that point either way
-  assert.ok(src.indexOf('colliders.push(...b.userData.boxes)') < src.indexOf('buildTreeBelt(scene, WORLD.radius'));
 }));

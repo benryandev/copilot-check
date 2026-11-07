@@ -4,7 +4,9 @@
 // per frame. Chrome runs headed so the real GPU draws (headless Chromium draws in software); the figures are this
 // machine's, so compare settings with each other rather than with a phone.
 // Usage: node qa/perf-eco.mjs [baseUrl] [--browser=chrome|webkit] [--width=390] [--dpr=3] [--cpu=1] [--seconds=6]
-//        [--tiers=high,medium,low] [--ab] [--scale=1] [--jitless]
+//        [--tiers=high,medium,low] [--ab] [--scale=1] [--jitless] [--at=hq|<track id>]
+// --at=<track id> (realfi-v1, lagoon-v2) puts the car on that track's grid, 14 m behind its line, before the walk and the
+// samples, so a track's own build is measured where it is drawn; hq (the default) leaves it on the plaza.
 // --ab runs the medium tier with one thing changed at a time (no bloom, no shadows, shadows 512, ratio 1, less grass),
 // through window.__eco.tiers and window.__eco.quality, the same path the Graphics setting takes. --cpu=4 slows the
 // page's main thread four times over (Chrome only), a stand-in for a phone's processor. --scale=2 doubles every tier's
@@ -28,6 +30,7 @@ const base = (args.find(a => !a.startsWith('--')) || 'http://localhost:8080').re
 const opt = (k, d) => args.find(a => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
 const browserName = opt('browser', 'chrome'), width = Number(opt('width', 390)), dpr = Number(opt('dpr', 3)), cpu = Number(opt('cpu', 1));
 const seconds = Number(opt('seconds', 6)), scale = Number(opt('scale', 1)), jitless = args.includes('--jitless');
+const at = opt('at', 'hq');
 const HEIGHT = { 360: 780, 375: 812, 390: 844, 430: 932, 768: 1024, 1280: 800, 1440: 900, 1920: 1080 };
 const height = HEIGHT[width] || Math.round(width * 2.16);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -51,7 +54,7 @@ const runs = args.includes('--ab')
 const browser = browserName === 'webkit'
   ? await pw.webkit.launch({ headless: false })
   : await pw.chromium.launch({ channel: 'chrome', headless: false, args: ['--ignore-gpu-blocklist', ...(jitless ? ['--js-flags=--jitless'] : [])] });
-console.log(`${browserName}${jitless && browserName !== 'webkit' ? ' (jit off)' : ''} · ${width}×${height} at ${dpr}× · ratio ×${scale} · cpu ${cpu}× · ${seconds} s driving · ${base}`);
+console.log(`${browserName}${jitless && browserName !== 'webkit' ? ' (jit off)' : ''} · at ${at} · ${width}×${height} at ${dpr}× · ratio ×${scale} · cpu ${cpu}× · ${seconds} s driving · ${base}`);
 console.log('| setting | tier | still: avg / worst ms | driving: avg / worst ms | js ms (draw) | gpu ms | calls | tris |');
 console.log('|---|---|---|---|---|---|---|---|');
 
@@ -77,6 +80,12 @@ for (const [label, tier, patch] of runs) {
     await page.evaluate(async () => { const b = await import('/ecosystem/js/build.js'); await b.modelsReady(); }); // the models in, and with them the matrix freeze and the geometry merge (main.js), before anything is read
     if (patch || scale !== 1) await page.evaluate(([t, p, s]) => { const tr = window.__eco.tiers[t]; Object.assign(tr, p || {}); tr.ratio *= s; window.__eco.quality(t); }, [tier, patch, scale]);
     await page.click('#start');
+    if (at !== 'hq') await page.evaluate(async (id) => {
+      const t = (await import('/ecosystem/js/terrain.js')).tracks().find((x) => x.id === id);
+      if (!t) throw new Error(`--at: no track ${id}`);
+      const p = t.at(t.len - 14);
+      window.__eco.placeCar(p.x, p.z, Math.atan2(-p.fx, -p.fz));
+    }, at);
     await sleep(2000); // the sheet closes, shaders compile, the first second's figures land
     // The scene walk, standing still on the plaza: what three.js visits each frame and what one walk and one draw cost here
     const walk = await page.evaluate(() => {

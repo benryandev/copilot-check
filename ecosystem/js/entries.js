@@ -1,6 +1,8 @@
 // The world's entries: what runWorld (runner.js) builds and where. Pure: no scene, no DOM, node-testable.
-// The hub is today's world, every builder on and its terrain self-configured (terrain.js hubConfig). A venue is one
-// track module resolved at the venue origin in a world sized to it, with only the raceway and the portal home built.
+// The hub is the one world, every builder on but the portal (its tracks are in it, tracks-in-world Task 6) and its terrain
+// self-configured (terrain.js hubConfig). A venue is one track module resolved at the venue origin in a world sized to it,
+// with only the raceway and the portal home built. venueEntry stays as the venue frame's reference (the tests and the lap
+// optimiser compare a placed track with it) after the venue page goes (Task 8).
 
 import { SPAWN, MULTIPLAYER, HUB_COLOUR } from "./content.js";
 import { resolveTrack, venueFrame } from "./track-math.js";
@@ -13,7 +15,7 @@ const MAX_RADIUS = 320; // the room's pose bound is 400 m; a venue world stays w
 
 export function hubEntry() {
   return {
-    kind: "hub", zone: "hub", url: HOME, title: "Strike ecosystem", terrain: null, builders: builders(() => true),
+    kind: "hub", zone: "hub", url: HOME, title: "Strike ecosystem", terrain: null, builders: builders((k) => k !== "portal"),
     spawn: { ...SPAWN }, arrival: "flight", flight: null, track: null, portal: null, home: HOME, multiplayer: MULTIPLAYER, carColour: HUB_COLOUR,
   };
 }

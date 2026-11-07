@@ -332,7 +332,7 @@ async function postLap(entry, retried = false) {
 }
 
 // ── Top 10 ─────────────────────────────────────────────────────────────
-// One board per track id; the in-world sign (raceway.js setBoard) shows the active track's
+// One board per track id; each track's in-world sign (raceway.js setBoard) shows its own
 const boards = new Map();
 const fetching = new Set();
 const listeners = new Set();
@@ -346,7 +346,7 @@ function readTop(body) {
 }
 function setTop(id, b) {
   boards.set(id, b);
-  if (id === trackId()) setBoard(b);
+  setBoard(b, id);
   listeners.forEach((f) => f(b, id));
 }
 export async function fetchTop(id = trackId()) {
@@ -529,8 +529,8 @@ export function toStart() {
 
 export const refreshGhost = (id = trackId()) => fetchGhost(id); // the board's leader changed (a record announced by the room)
 
-/** The active track became `id` (terrain.js setActiveTrack, called first): the race sheets' and prompts' names, that track's
- * board on the sign and its ghost, then both fetched afresh. A finish sheet's lap from the old track is dropped (not while
+/** The active track became `id` (terrain.js setActiveTrack, called first): the race sheets' and prompts' names and that
+ * track's ghost, then its board and ghost fetched afresh (its sign shows its own board already). A finish sheet's lap from the old track is dropped (not while
  * its sheet is open: it posts with its own track id), so the HUD never shows it on the new one. */
 export function onTrackChange(id) {
   const t = trackOf(id);
@@ -539,7 +539,6 @@ export function onTrackChange(id) {
   ghostFly = null;
   setGhost(ghosts.get(id) ?? null);
   const b = raceBoard(id);
-  setBoard(b);
   listeners.forEach((f) => f(b, id));
   lastTime = lastSub = "";
   fetchTop(id);

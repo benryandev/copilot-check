@@ -1009,6 +1009,16 @@ export function buildRoadSigns(scene) {
     buildSignpost(groupFor(scene, r.from), p.x - tan.z * s, p.z + tan.x * s, [{ text: to.name, colour: to.colour, dir: unit(dt.x, dt.z) }]);
     buildArch(groupFor(scene, r.to), r, to, Math.min(22, r.len / 2));
   });
+  // A track road (tracks-in-world): a signpost on its verge 12 m short of the track, naming it and pointing on to it, in the
+  // track's own group so it is culled with it; on whichever side has room
+  roads.forEach((r) => {
+    if (r.kind !== "track-road") return;
+    const to = districts()[r.to], t = Math.max(0, 1 - 12 / r.len);
+    const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t), s = r.half + 1.6;
+    const tries = [s, -s].map((k) => ({ x: p.x - tan.z * k, z: p.z + tan.x * k }));
+    const a = tries.find((c) => clearance(c.x, c.z) > 4) ?? tries[0];
+    buildSignpost(groupFor(scene, r.to), a.x, a.z, [{ text: to.name, colour: to.colour, dir: [tan.x, tan.z] }]);
+  });
   jumps.forEach((j) => {
     if (j.road == null) { // a free-standing ramp: a sign on the nearest road within 30 m, its arm pointing at the run-up
       const info = roadInfo(j.ox, j.oz, 30);

@@ -12,11 +12,11 @@ const tiny = ({ origin, angle }) => ({
   gates: [{ s: 40 }, { s: 120 }], ramps: [], walls: [], lifts: [], water: [], surface: [], stands: [],
 });
 
-test('hubEntry is the hub as today', () => {
+test('hubEntry is the hub, every builder on but the portal (its tracks are in its world: tracks-in-world Task 6)', () => {
   const e = hubEntry();
   assert.equal(e.kind, 'hub'); assert.equal(e.zone, 'hub');
   assert.deepEqual(Object.keys(e.builders).sort(), [...BUILDERS].sort());
-  assert.ok(Object.values(e.builders).every(Boolean));
+  for (const k of BUILDERS) assert.equal(e.builders[k], k !== 'portal', `builder ${k}`);
   assert.equal(e.terrain, null); assert.equal(e.track, null); assert.equal(e.portal, null);
   assert.deepEqual(e.spawn, { x: 0, z: 14, heading: 0 });
   assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/'); assert.equal(e.multiplayer, true);

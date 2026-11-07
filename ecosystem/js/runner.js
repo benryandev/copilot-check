@@ -8,7 +8,7 @@ import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from 
 import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine } from "./camera-math.js";
-import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack } from "./terrain.js";
+import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, trackName } from "./terrain.js";
 import { activeFor } from "./track-switch-math.js";
 import { buildWater, buildRiverBed, buildBridges } from "./water.js";
 import { stuntPose, stuntLook, stuntStep, stuntTakeoff, stuntEase } from "./stunt-math.js";
@@ -28,10 +28,10 @@ import {
   buildStops, buildBoard, buildRoadSigns, buildVenueArch, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
 } from "./build.js";
 import { buildStands } from "./stands.js";
-import { buildTreeBelt, buildArchTrees, treeDensity } from "./trees.js";
+import { buildTreeBelt, treeDensity } from "./trees.js";
 import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./car.js";
 import { tint } from "./colours.js";
-import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker } from "./raceway.js";
+import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
 import { celebrationNote } from "./race-live-math.js";
 import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
@@ -58,8 +58,9 @@ export async function runWorld(entry) {
   if (entry.terrain) configureTerrain(entry.terrain); // a venue's world; the hub's configures itself at load (terrain.js)
   // The portal in (Task 5b): a fresh hand-off record for this page means the visitor came through an arch. The loader holds
   // (its coin, no bar or text), the world builds as usual, then the landing below. readPortal consumes the record either way;
-  // blocked storage reads as no record.
-  const landing = (() => { try { return readPortal(sessionStorage, { to: entry.url, now: Date.now() }); } catch { return null; } })();
+  // blocked storage reads as no record. Only a page with arches reads one: the hub has none now its tracks are in the world
+  // (tracks-in-world Task 6), so the venue page's way home opens it as a plain visit.
+  const landing = entry.builders.portal ? (() => { try { return readPortal(sessionStorage, { to: entry.url, now: Date.now() }); } catch { return null; } })() : null;
   if (landing) document.body.classList.add("is-holding");
   else document.documentElement.classList.remove("is-portal"); // theme.js saw a record, but a stale or foreign one: the normal opening
   // The preview (Task 5c, R6): a hub page with ?venues=1 sends it in the record; a venue brought here by such a record sends
@@ -139,25 +140,28 @@ export async function runWorld(entry) {
   if (entry.builders.monuments) initMonuments({ coarse, reduceMotion }); // the live centrepieces (monuments.js): attach to the pads' groups, poll the SLP fills
   if (entry.builders.furniture) buildBollards(scene); // and bollards either side of every road mouth
   if (entry.builders.signs) buildRoadSigns(scene);
-  // Venues (plan 4; on by default from plan 5 Task 5): the roads off the ring to tracks on their own pages (content.js
-  // VENUES); each gets its arch. A venue page has one, its road home to the hub (entries.js).
+  // The arches (plan 4): a venue page's one road home to the hub (entries.js) gets its arch. The hub has none: its tracks are
+  // in its own world (tracks-in-world Task 6) and the venue page goes in Task 8.
   const venueRoadList = entry.builders.portal ? roads.filter((r) => r.kind === "venue") : [];
-  // On the hub each venue road also runs into a short belt of trees with its arch in the gap (trees.js, plan 5 amendment 1),
-  // built from the same list, so with no venue roads (VENUES empty) there is no tree; a venue rings itself below
-  const treeBelts = [];
-  venueRoadList.forEach((r) => { buildVenueArch(scene, r.venue, r); if (entry.kind === "hub") treeBelts.push(buildArchTrees(groupFor(scene, r.from), r, pal(), { density: treeDensity(tierName) })); });
-  // The hub's arch belts are solid (R25): one trunk box per tree, kept to the drawn trees by setDensity (trees.js trunkBox, setTrunks)
-  for (const b of treeBelts) if (b.userData.boxes) colliders.push(...b.userData.boxes);
+  venueRoadList.forEach((r) => buildVenueArch(scene, r.venue, r));
+  const treeBelts = []; // a venue rings itself below
   // The portal out (Task 5a): each arch's crossing line, computed once. On the hub an arch leads to its venue's page; on a
   // venue page its one arch road (entries.js, beside the grid) leads home. With no venue roads the list is empty and the frame skips the test.
   const archLines = portalLines(venueRoadList, venueRoadList.map((r) => r.venue)).map((l) => (entry.kind === "venue" ? { ...l, target: { url: entry.home } } : l));
   if (entry.builders.props) addProps(scene, { planters: tier().planters }); // includes the plaza benches and planters (furniture-math.js)
   await load.step(STEPS[2]);
-  if (entry.builders.raceway) buildRaceway(scene);
-  // The grandstands (stands.js): the track's own list, none on the hub's Raceway; one collider box each, the crowd's sway a uniform a frame
-  let stands = null;
-  if (entry.builders.stands) stands = buildStands(scene, trackDef(), pal(), { reduceMotion });
-  if (stands) { colliders.push(...stands.userData.boxes.map((b) => orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw))); if (stands.userData.tick) animated.push(stands.userData.tick); }
+  // Every track's raceway (raceway.js), each in its own group: on the hub the district its road leaves from ("raceway" for
+  // RealFi, "lagoon"), on a venue "raceway". cullDistricts measures each group to its own track (userData.track).
+  const racewayGroups = entry.builders.raceway ? tracks().map((t) => {
+    const g = groupFor(scene, entry.kind === "venue" ? "raceway" : roads.find((r) => r.kind === "track" && r.track === t.id)?.from ?? "raceway");
+    g.userData.track = t.id;
+    buildRaceway(g, t, gatesOf(t.id));
+    return g;
+  }) : [];
+  // The grandstands (stands.js): each track's own list, in its raceway's group (none at RealFi); one collider box each, the
+  // crowd's sway a uniform a frame
+  const stands = entry.builders.stands ? racewayGroups.map((g) => { const t = tracks().find((x) => x.id === g.userData.track); return buildStands(g, t, pal(), { reduceMotion }); }).filter(Boolean) : [];
+  for (const st of stands) { colliders.push(...st.userData.boxes.map((b) => orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw))); if (st.userData.tick) animated.push(st.userData.tick); }
   // A venue's world is ringed by a belt of trees on the bowl's rim (trees.js), open where the road home and the channel cross it
   if (entry.kind === "venue") treeBelts.push(buildTreeBelt(scene, WORLD.radius, pal(), { density: treeDensity(tierName) }));
   if (trackDef()) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackDef().name; }); // the race sheets' and prompts' eyebrows
@@ -240,7 +244,7 @@ export async function runWorld(entry) {
     sky.userData.setNight(dark);
     // With bloom on, every pad ring is pushed to the same glow luminance whatever its district colour; without it they stay as tinted
     if (post.on) pads.forEach((pd) => toGlow(pd.ring.material.color));
-    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));
+    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));
   }
   $("theme").addEventListener("click", () => {
     dark = !dark;
@@ -594,7 +598,7 @@ export async function runWorld(entry) {
     const bar = $("focus-bar");
     bar.hidden = false; // shown first, so the band above it can be measured: the board is framed above the bar, not under it
     const inset = Math.max(0, innerHeight - bar.getBoundingClientRect().top);
-    const p = focusPose(boardPose(), baseFov, camera.aspect, { inset, viewH: innerHeight }); // baseFov, not camera.fov, which widens during a boost
+    const p = focusPose(boardPose(boardId), baseFov, camera.aspect, { inset, viewH: innerHeight }); // baseFov, not camera.fov, which widens during a boost
     focus.cam.set(p.cam.x, p.cam.y, p.cam.z);
     focus.look.set(p.look.x, p.look.y, p.look.z);
   }
@@ -611,7 +615,7 @@ export async function runWorld(entry) {
   function focusEnd() {
     if (!focus.on) return;
     focus.on = false;
-    if (nearBoard(car.s, boardPose())) boardNo = true; // Back by the board: the card waits until the car leaves and comes back, as Not now does
+    if (nearBoard(car.s, boardPose(boardId))) boardNo = true; // Back by the board: the card waits until the car leaves and comes back, as Not now does
     if (reduceMotion) focus.k = 0;
     document.body.classList.remove("is-focus");
     $("focus-bar").hidden = true;
@@ -625,16 +629,21 @@ export async function runWorld(entry) {
     camera.lookAt(camLook.clone().lerp(focus.look, k));
   }
   $("focus-back").addEventListener("click", focusEnd);
-  $("focus-save").addEventListener("click", () => shareBoard(boardImage(boardCanvas(), shareCaption(trackDef().name), { band: brandFor(trackDef().sponsor).band, ink: brandFor(trackDef().sponsor).paper }), { share: coarse, title: `${trackDef().name} top 10` })); // the share sheet on a touch screen, a download elsewhere (board-share.js)
+  $("focus-save").addEventListener("click", () => { // the board in view, saved: the share sheet on a touch screen, a download elsewhere (board-share.js)
+    const t = tracks().find((x) => x.id === boardId), brand = brandFor(t.sponsor);
+    shareBoard(boardImage(boardCanvas(boardId), shareCaption(t.name), { band: brand.band, ink: brand.paper }), { share: coarse, title: `${t.name} top 10` });
+  });
 
   // ── Skip drawing districts out of sight (beyond the fog) ──────────────
   function cullDistricts() {
     for (const [key, g] of Object.entries(districtGroups)) {
-      const d = districts()[key];
-      // The raceway is long and thin: measure to the track itself
-      g.visible = key === "raceway"
-        ? trackDistance(camera.position.x, camera.position.z) < 250
+      const d = districts()[key], was = g.visible;
+      // A track's raceway is long and thin: measure to the track itself
+      g.visible = g.userData.track
+        ? trackDistance(camera.position.x, camera.position.z, g.userData.track) < 250
         : Math.hypot(camera.position.x - d.centre[0], camera.position.z - d.centre[1]) < 250 + d.radius;
+      // A track's sign shows its own board: fetched the first time the track comes into view, not for every track at load
+      if (g.visible && !was && g.userData.track && raceBoard(g.userData.track).at === 0) fetchTop(g.userData.track);
     }
   }
 
@@ -648,13 +657,13 @@ export async function runWorld(entry) {
       if (d.plaza === false) continue;
       if (Math.hypot(s.x - d.centre[0], s.z - d.centre[1]) < d.radius + 3) text = d.name;
     }
-    if (!text && inRaceway(s.x, s.z)) text = trackDef().name;
+    if (!text) text = racewayName(s.x, s.z); // the track whose raceway it is, raced or not
     if (!text) {
       const info = roadInfo(s.x, s.z);
       if (info.d < 12) {
         const r = roads[info.road];
         const ahead = Math.cos(s.heading) * -info.tz + Math.sin(s.heading) * -info.tx > 0;
-        text = r.kind === "venue" ? `Road to ${r.venue.name}` : `Road to ${ds[ahead ? r.to : r.from]?.name ?? trackDef().name}`;
+        text = r.kind === "venue" ? `Road to ${r.venue.name}` : `Road to ${ds[ahead ? r.to : r.from]?.name ?? trackName(r.track) ?? trackDef().name}`;
       } else text = "Off the road";
     }
     if (text !== whereText) { whereText = text; $("where").textContent = text; }
@@ -682,12 +691,14 @@ export async function runWorld(entry) {
 
   // The board prompt (Ben, 3 Nov 2026): parked in front of the top 10 board, a card offers the zoom. Not now holds it until the
   // car leaves the board and comes back; it never shows over a pad prompt, a race invite, a sheet or the zoom itself.
-  let boardStill = 0, boardNo = false, boardAt = false;
+  // With a board at every track, the prompt and the zoom are for the board nearest the car (boardId); held while zoomed in
+  let boardStill = 0, boardNo = false, boardAt = false, boardId = trackDef()?.id ?? null;
   function boardPromptTick(dt) {
-    const near = nearBoard(car.s, boardPose());
+    if (!focus.on) boardId = nearestBoard(car.s.x, car.s.z) ?? boardId;
+    const near = nearBoard(car.s, boardPose(boardId));
     if (!near) boardNo = false;
     boardStill = Math.abs(car.s.speed) < FOCUS.still ? boardStill + dt : 0;
-    boardAt = atMarker(car.s, boardMarker()); // on the marker the card shows at once; elsewhere in front, after a second still
+    boardAt = atMarker(car.s, boardMarker(boardId)); // on the marker the card shows at once; elsewhere in front, after a second still
     const show = (boardAt || (near && boardStill >= 1)) && near && !boardNo && !focus.on && !activePad && $("race-invite").hidden;
     if ($("board-prompt").hidden === show) $("board-prompt").hidden = !show;
   }
@@ -979,7 +990,7 @@ export async function runWorld(entry) {
     checkPads();
     updateWhere();
   }
-  initRace({ show, place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: focusBoard });
+  initRace({ show, place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: () => { boardId = trackDef()?.id ?? boardId; focusBoard(); } }); // "See it on the board": the raced track's
   initArcade({ show, sound, isDark: () => dark });
   initEmotes({ send: sendEmote, myGroup: car.group, groupFor: peerGroup });
   initRaceLive({ place: placeCar, note: raceNote, cancelLap: () => raceCancel("Lap cancelled: on the grid"), closeSheets: () => dialogs.forEach((d) => d.open && d.close()), sound, onRaceway: () => inRaceway(car.s.x, car.s.z) });
@@ -994,7 +1005,7 @@ export async function runWorld(entry) {
     fireworks.userData.launch(() => { const s = car.s; return { x: s.x, y: s.y, z: s.z, fx: -Math.sin(s.heading), fz: -Math.cos(s.heading), v: s.speed }; }, { ahead: 50 });
   }
   function showCelebration({ rec, self }) {
-    peersNote(celebrationNote(rec, self, formatTime(rec.ms), entry.kind === "venue" ? trackDef().name : null), 6000); // the hub keeps "the Raceway", a venue uses its own name
+    peersNote(celebrationNote(rec, self, formatTime(rec.ms), trackName(rec.track || trackDef()?.id)), 6000); // the record's own track by name (the active one when it names none)
     launchFireworks();
     sound.fanfare();
   }
@@ -1433,7 +1444,7 @@ export async function runWorld(entry) {
     if (!reduceMotion) {
       const pulse = 0.65 + Math.sin(t * 3) * 0.2;
       pads.forEach((p) => (p.ring.material.opacity = p === activePad ? 1 : pulse));
-      boardMarker().ring.material.opacity = boardAt ? 1 : pulse; // the board's marker pulses like a pad
+      for (const id of boardIds()) boardMarker(id).ring.material.opacity = boardAt && id === boardId ? 1 : pulse; // each board's marker pulses like a pad
     }
     fps?.draw();
     if (!arcadeOpen()) post.render(); // the game in the arcade sheet gets the GPU; the world holds its last frame behind it

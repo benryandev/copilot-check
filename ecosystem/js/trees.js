@@ -1,9 +1,8 @@
 // Tree belts (plan 5 Task 1, Ben's amendment 1: the Lagoon is hidden in a forest). buildTreeBelt rings a venue's world with
-// low-poly trees between radius − 60 and radius, standing on the bowl's rim; buildArchTrees puts a short belt across a hub
-// venue road at its arch, so the road runs into the trees with the arch in the gap. Either is one InstancedMesh with one
-// material (trunk and crown in one geometry, coloured per vertex), so one draw call; nothing moves. The venue's belt is not
-// solid (scenery behind the rim); the hub's arch belt stands in open play space, so each of its drawn trunks is a small box
-// the car stops at (R25, trunkBox).
+// low-poly trees between radius − 60 and radius, standing on the bowl's rim: one InstancedMesh with one material (trunk and
+// crown in one geometry, coloured per vertex), so one draw call; nothing moves. The venue's belt is not solid (scenery behind
+// the rim). A tree in open play space is solid: trunkBox and setTrunks give each drawn trunk a small box the car stops at
+// (R25; the hub's arch belt used them until its arch went, tracks-in-world Task 6).
 // No tree on a road or its verge (and a short lane is kept open past a road's end), in or beside water, on a plaza or in the
 // Raceway. The phone and low tiers draw half the trees (setDensity; the half kept is every other cell of the grid, so it
 // thins evenly). Spots come from a seeded random, so the scene is the same on every load. Imports three.js and terrain.js
@@ -20,9 +19,6 @@ export const TREES = {
   waterClear: 3, // m from a bank
   plazaClear: 8, // m from a plaza's rim
   lane: 10, // m past the road home's end kept open in a venue's ring, so the road runs on into the trees rather than into a wall
-  // The hub's belt across a venue road, centred on the road's end (the arch stands 5 m inside it) with no lane, so the trees
-  // close in a few metres behind the arch and nothing of the world beyond shows through it
-  arch: { width: 56, depth: 28, cell: 5, lane: 0 },
 };
 
 /** The share of trees a tier draws: all on high and medium, half on the phone and low tiers. */
@@ -142,22 +138,5 @@ export function buildTreeBelt(scene, radius, palette, { density = 1 } = {}) {
   const spots = grid([0, 0], [1, 0], [0, 1], [-radius, radius], [-radius, radius], TREES.cell, keep, 17);
   const mesh = instanced(scene, spots, palette, density);
   mesh.name = "tree-belt";
-  return mesh;
-}
-
-/** The hub's belt across a venue road: TREES.arch.width across and depth along, centred on the road's end (its arch 5 m
- * inside), the road in its gap and the trees closing behind the arch. */
-export function buildArchTrees(parent, road, palette, { density = 1 } = {}) {
-  const p = road.pts ?? road.points, [x1, z1] = p[p.length - 1], [x0, z0] = p[p.length - 2], l = Math.hypot(x1 - x0, z1 - z0) || 1;
-  const f = [(x1 - x0) / l, (z1 - z0) / l], n = [-f[1], f[0]];
-  const { width, depth, cell, lane } = TREES.arch, open = lanes(lane);
-  const spots = grid([x1, z1], f, n, [-depth / 2, depth / 2], [-width / 2, width / 2], cell, (x, z) => clear(x, z, open), 23);
-  const mesh = instanced(parent, spots, palette, density);
-  mesh.name = `arch-trees-${road.to}`;
-  // Solid trunks (R25): the runner adds userData.boxes to the colliders; setDensity keeps them to the trees it draws
-  const boxes = spots.map(trunkBox), draw = mesh.userData.setDensity;
-  mesh.userData.boxes = boxes;
-  mesh.userData.setDensity = (d) => { draw(d); setTrunks(boxes, mesh.count); };
-  setTrunks(boxes, mesh.count);
   return mesh;
 }

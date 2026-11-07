@@ -18,6 +18,8 @@ const ctx = await browser.newContext({ viewport: { width: 600, height: 400 } });
 await ctx.addInitScript(() => localStorage.setItem('eco-quality', 'phone'));
 const page = await ctx.newPage();
 const errors = [];
+const tops = []; // the boards asked for, by track: each track's sign fetches its own the first time it comes into view
+page.on('request', (r) => { const m = /\/race\/top\?track=([a-z0-9-]+)/.exec(r.url()); if (m) tops.push(m[1]); });
 page.on('pageerror', (e) => { const m = String(e).split('\n')[0]; errors.push(m); console.log('  page error', m); });
 await page.goto(`${base}/ecosystem/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 90000 });
@@ -62,6 +64,42 @@ if (merge.left.length) fail(`the merge left shared batches: ${merge.left.slice(0
 if (merge.missing.length) fail(`named nodes gone from the scene: ${merge.missing.join(', ')}`);
 if (!merge.attached) fail('a node a monument holds, or its aux group, is no longer attached to the scene (monumentsState)');
 if (!merge.orreryModel) fail("the Orrery's pedestal is no longer found by name (monumentsState)");
+
+// Every track's raceway in the hub (tracks-in-world Task 6): one group per track, each culled by its own distance (runner.js
+// cullDistricts: shown within 250 m of its own track), and the far track's board fetched only once it comes into view
+const lagoonAtLoad = tops.includes('lagoon-v2');
+const tracksIn = await page.evaluate(async () => {
+  const T = await import('/ecosystem/js/terrain.js'), e = window.__eco, b = window.__b;
+  const groups = Object.values(b.districtGroups).filter((g) => g.userData.track);
+  const meshes = (g) => { let n = 0; g.traverse((o) => { if (o.isMesh) n++; }); return n; };
+  const out = { groups: groups.map((g) => ({ key: g.userData.key, id: g.userData.track, meshes: meshes(g) })), checks: [] };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const t of T.tracks()) {
+    const other = T.tracks().find((x) => x !== t);
+    // its grid, then the point of it farthest from the other track
+    let far = 0, fd = -1;
+    for (let s = 0; s < t.len; s += 10) { const p = t.at(s), d = T.trackDistance(p.x, p.z, other.id); if (d > fd) { fd = d; far = s; } }
+    for (const s of [t.len - 14, far]) {
+      const p = t.at(s);
+      e.placeCar(p.x, p.z, Math.atan2(-p.fx, -p.fz));
+      // The cull runs every 16 frames, slow under software rendering: up to 8 s for it to agree, then the reading as it stands
+      const read = () => groups.map((g) => ({ at: `${t.id}@${Math.round(s)}`, id: g.userData.track, visible: g.visible, want: T.trackDistance(e.camera.position.x, e.camera.position.z, g.userData.track) < 250 }));
+      await wait(500);
+      for (let i = 0; i < 30 && read().some((c) => c.visible !== c.want); i++) await wait(250);
+      out.checks.push(...read());
+    }
+  }
+  return out;
+});
+console.log('     raceway groups', tracksIn.groups.map((g) => `${g.key}:${g.id} (${g.meshes} meshes)`).join(', '));
+if (tracksIn.groups.map((g) => g.id).sort().join() !== 'lagoon-v2,realfi-v1') fail(`one raceway group per track expected, got ${tracksIn.groups.map((g) => g.id).join(', ')}`);
+for (const g of tracksIn.groups) if (!(g.meshes > 5)) fail(`${g.id}'s raceway group holds only ${g.meshes} meshes`);
+const wrong = tracksIn.checks.filter((c) => c.visible !== c.want);
+if (wrong.length) fail(`a raceway group culled by the wrong distance: ${wrong.map((c) => `${c.id} at ${c.at} visible ${c.visible}`).join('; ')}`);
+if (!tracksIn.checks.some((c) => !c.visible)) fail('no position hid a raceway group: the culling was never exercised');
+console.log('     culling', tracksIn.checks.map((c) => `${c.id}@${c.at.split('@')[0]}=${c.visible ? 'shown' : 'hidden'}`).join(' '));
+if (lagoonAtLoad) fail("the Lagoon's board was fetched at load, with the Lagoon out of view");
+if (!tops.includes('lagoon-v2')) fail("the Lagoon's board was never fetched once it came into view");
 
 // Everything that moves or redraws, as the smokes and the shoot drive it, then a drive and a teleport
 await page.evaluate((raw) => {

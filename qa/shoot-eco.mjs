@@ -7,10 +7,8 @@
 // in another zone is parked, not drawn), jump (the lap run to the ramp's run-up first so the HUD counts its checkpoints, then
 // the car driven over the ramp at speed and shot in the air over the inlet, the stunt camera up), map, race (the finish sheet
 // with Lagoon times above its floor, a new best, each time stated once). raceway and ghost are hub states only: the venue is the track, so raceway would be
-// the grid again, and the ghost needs the open worker's board, which is a production check. Two hub states cross the portal
-// and need ?venues=1 (the shoot adds it): portalOut (the flight to the Lagoon frozen mid-way with the portalHold hook) and
-// portalIn (the venue's hold under a real hand-off record, then the landed frame). They run with --page or on their own:
-// --states=portalOut,portalIn.
+// the grid again, and the ghost needs the open worker's board, which is a production check. (The portal states went with the
+// hub's arch: tracks-in-world Task 6.)
 // Shoots each state × width × theme to qa/shots/eco-<state>-<width>-<theme>.png (the venue's prefixed, above) and prints, per frame:
 //   - sideways scroll, sheets past the viewport, HUD pieces off-screen or overlapping each other;
 //   - tap targets under 44px on touch layouts (375 and 768 run as touch devices);
@@ -41,14 +39,13 @@ const WIDTHS = (opt('widths') || ['360', '375', '390', '430', '844', '768', '100
 const THEMES = opt('themes') || ['light', 'dark'];
 const ALL = ['loading', 'arrive', 'intro', 'drive', 'boost', 'bridge', 'ford', 'stunt', 'ridge', 'windsocks', 'stop', 'plaza', 'yard', 'yardSheet', 'cabinet', 'arcade', 'peers', 'emote', 'peersSheet', 'map', 'mapEnd', 'raceway', 'walls', 'ghost', 'fireworks', 'raceGrid', 'racePos', 'raceInvite', 'race', 'deeplink', 'guide'];
 const PAGE = args.find(a => a.startsWith('--page='))?.slice(7) || null;
-const VENUE_STATES = ['loading', 'intro', 'grid', 'drive', 'peers', 'jump', 'map', 'race'], PORTAL_STATES = ['portalOut', 'portalIn'];
+const VENUE_STATES = ['loading', 'intro', 'grid', 'drive', 'peers', 'jump', 'map', 'race'];
 // A venue run's frames carry its slug (R30), so they sit beside the hub's instead of over them
 const SLUG = PAGE ? (/\/tracks\/([a-z0-9-]+)\/?/.exec(PAGE)?.[1] ?? 'venue') : null;
 const PREFIX = SLUG ? `eco-${SLUG}-` : 'eco-';
-const pick = opt('states') || (PAGE ? [...VENUE_STATES, ...PORTAL_STATES] : ALL);
+const pick = opt('states') || (PAGE ? VENUE_STATES : ALL);
 const hubFlow = !PAGE && pick.some(x => ALL.includes(x));
 const venueFlow = !!PAGE && pick.some(x => VENUE_STATES.includes(x));
-const portalFlow = pick.some(x => PORTAL_STATES.includes(x));
 const FUNDING = JSON.parse(readFileSync(new URL('./fixtures/funding-2026-11-02.json', import.meta.url), 'utf8')); // the windsocks' fixed comparison (2 Nov 2026: ADA out straight, BTC gentle)
 const out = new URL('./shots/', import.meta.url).pathname;
 await mkdir(out, { recursive: true });
@@ -532,28 +529,6 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           document.getElementById('race').showModal();
         });
         await shot('race');
-      }
-      // Across the portal: the hub preview's flight to the venue, frozen mid-way; then released, the venue holds and lands
-      if (portalFlow) {
-        await page.goto(`${base}/ecosystem/?venues=1&mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 120000 });
-        await page.click('#start');
-        await sleep(500);
-        await page.evaluate(() => { const [l] = window.__eco.portalLines(); window.__eco.placeCar(l.x - l.fx * 15, l.z - l.fz * 15, Math.atan2(-l.fx, -l.fz)); window.__eco.keys.up = true; });
-        await page.waitForFunction(() => window.__eco.portalState?.(), null, { timeout: 60000 });
-        await page.evaluate(() => { window.__eco.keys.up = false; });
-        await page.waitForFunction(() => window.__eco.portalState().t > 0.5, null, { timeout: 60000 });
-        await page.evaluate(() => window.__eco.portalHold(true));
-        await shot('portalOut', 400);
-        await page.evaluate(() => window.__eco.portalHold(false));
-        await page.waitForURL(u => u.pathname.startsWith('/ecosystem/tracks/'), { timeout: 60000 });
-        await page.waitForFunction(() => document.body.classList.contains('is-holding'), null, { timeout: 60000 });
-        await page.waitForFunction(() => window.__eco && !document.body.classList.contains('is-holding') && !document.getElementById('loader'), null, { timeout: 180000 });
-        // The landed frame under a real hand-off record: the record was read (landing()), no intro opened, the car stopped
-        const landed = await page.evaluate(() => ({ record: !!window.__eco.landing(), intro: document.getElementById('intro').open, speed: window.__eco.car.s.speed }));
-        if (!landed.record) errors.push('portalIn: the venue opened without the hand-off record');
-        if (landed.intro) errors.push('portalIn: the landing opened #intro');
-        await shot('portalIn', 2500);
       }
       problems += errors.length;
       for (const e of errors) console.log(`     ${tag}: page error ${e}`);
