@@ -3,6 +3,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseDeepLink, stopUrl } from '../ecosystem/js/deeplink-math.js';
+import { resolve, CHECK_HOST, WORLD_HOST, WORLD_ORIGIN } from '../tools/lib/routes.mjs';
 
 const stops = ['strike', 'slp', 'raceway', 'arcade-flappy-coin'], districts = ['hub', 'perps', 'raceway'];
 
@@ -22,8 +23,8 @@ test('parseDeepLink: a known stop or district, the raceway as the start line, an
 });
 
 test('stopUrl builds the shareable link', () => {
-  assert.equal(stopUrl('https://strike.benryan.com.au', 'slp'), 'https://strike.benryan.com.au/ecosystem/?stop=slp');
-  assert.equal(stopUrl('http://localhost:8080', 'project-tamtam'), 'http://localhost:8080/ecosystem/?stop=project-tamtam');
+  assert.equal(stopUrl('https://strikedrive.xyz', 'slp'), 'https://strikedrive.xyz/?stop=slp');
+  assert.equal(stopUrl('http://localhost:8080', 'project-tamtam'), 'http://localhost:8080/?stop=project-tamtam');
 });
 
 test('?start=1 alone is the RealFi Raceway\'s grid', () => {
@@ -51,30 +52,25 @@ test('?track= wins over ?start=1 (an old track page\'s own query rides along on 
   assert.deepEqual(parseDeepLink('?track=nope&stop=slp', stops, districts, trackIds), { kind: 'stop', key: 'slp' });
 });
 
-// Review Focus 5: the old track pages 301 to ?track=, in all three path shapes, and nothing else under /ecosystem/tracks/
-// (the track modules and tracks.json live there and must still be served)
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-function redirectFor(path) {
-  for (const r of vercel.redirects || []) {
-    // path-to-regexp's ":name(pattern)" as the route matcher reads it
-    const names = [];
-    const re = new RegExp('^' + r.source.replace(/:([a-z]+)\(([^)]+)\)/g, (_, n, p) => { names.push(n); return `(${p})`; }) + '$');
-    const m = re.exec(path);
-    if (m) return { to: r.destination.replace(/:([a-z]+)/g, (_, n) => m[names.indexOf(n) + 1]), permanent: r.permanent, statusCode: r.statusCode };
-  }
-  return null;
-}
-test('vercel.json: /ecosystem/tracks/<slug>, its trailing slash and its index.html 301 to /ecosystem/?track=<slug>', () => {
+// Review Focus 5: the old track pages 301 to the world root's ?track=, in every path shape, through the routing module
+// (tools/lib/routes.mjs, which vercel.json is generated from); the track data stays served as assets
+const route = (host, path, query = '') => resolve({ host, path, query });
+test('routes: /ecosystem/tracks/<slug>, its trailing slash and its index.html 301 in one hop to https://strikedrive.xyz/?track=<slug>', () => {
   for (const p of ['/ecosystem/tracks/lagoon', '/ecosystem/tracks/lagoon/', '/ecosystem/tracks/lagoon/index.html']) {
-    const r = redirectFor(p);
-    assert.ok(r, `${p} redirects`);
-    assert.equal(r.to, '/ecosystem/?track=lagoon', p);
-    assert.ok(r.permanent === true || r.statusCode === 301, `${p} is permanent`);
-    assert.equal(r.statusCode ?? 308, 301, `${p}: 301, as the plan says`);
+    const r = route(CHECK_HOST, p);
+    assert.equal(r.status, 301, p);
+    assert.equal(r.location, `${WORLD_ORIGIN}/?track=lagoon`, p);
   }
-  assert.equal(redirectFor('/ecosystem/tracks/realfi/').to, '/ecosystem/?track=realfi');
-  for (const p of ['/ecosystem/tracks/tracks.json', '/ecosystem/tracks/lagoon.js', '/ecosystem/tracks/realfi.js', '/ecosystem/', '/ecosystem/tracks/', '/ecosystem/tracks/lagoon/og.png', '/ecosystem/tracks/Lagoon/']) {
-    assert.equal(redirectFor(p), null, `${p} is not redirected`);
+  assert.equal(route(CHECK_HOST, '/ecosystem/tracks/realfi/').location, `${WORLD_ORIGIN}/?track=realfi`);
+  // Vercel keeps the request's params first, then the destination's (production, 7 Nov 2026)
+  assert.equal(route(CHECK_HOST, '/ecosystem/tracks/lagoon/', '?start=1').location, `${WORLD_ORIGIN}/?start=1&track=lagoon`);
+  for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon/']) {
+    const r = route(WORLD_HOST, p);
+    assert.equal(r.status, 301, p);
+    assert.equal(r.location, '/?track=lagoon', p);
+  }
+  for (const p of ['/ecosystem/tracks/tracks.json', '/ecosystem/tracks/lagoon.js', '/ecosystem/tracks/realfi.js']) {
+    for (const host of [CHECK_HOST, WORLD_HOST]) assert.equal(route(host, p).status, 200, `${host}${p} is served, not redirected`);
   }
 });
 

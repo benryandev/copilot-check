@@ -1,5 +1,5 @@
 // Third-party projects on Builders' Row, added by hand after Ben approves a submission from
-// /ecosystem/submit/ (vetting checklist: docs/ECOSYSTEM-PLAN.md in the Strike repo). Each entry:
+// /submit/ (vetting checklist: docs/ECOSYSTEM-PLAN.md in the Strike repo). Each entry:
 //   key      short unique id, lower case (also the logo's file name)
 //   name     as the project writes it (the shop sign), at most 40 characters
 //   summary  one or two sentences in our words, checked against the live product

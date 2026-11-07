@@ -1,6 +1,6 @@
 // Deep links into the world (no three.js): ?stop=<key> opens the world at that pad with its sheet open, ?district=<key>
 // arrives at the district's plaza, ?track=<slug> flies in over that track and lands on its grid with it active (the old
-// track pages, /ecosystem/tracks/<slug>/, redirect there: vercel.json), and ?start=1 alone puts the car on the RealFi
+// track pages, /ecosystem/tracks/<slug>/, redirect to /?track=<slug>: tools/lib/routes.mjs), and ?start=1 alone puts the car on the RealFi
 // Raceway's grid, as ?stop=raceway does. Query flags like ?arrive, ?mp and ?mix; the hash stays for #owner=. Unit tests:
 // qa/deeplink-unit.mjs. Keys are validated before any lookup.
 
@@ -25,4 +25,4 @@ export function parseDeepLink(search, stopKeys, districtKeys, trackIds = []) {
   return { kind: null, key: null };
 }
 
-export const stopUrl = (origin, key) => `${origin}/ecosystem/?stop=${encodeURIComponent(key)}`;
+export const stopUrl = (origin, key) => `${origin}/?stop=${encodeURIComponent(key)}`;

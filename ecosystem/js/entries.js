@@ -9,7 +9,7 @@ import { resolveTrack, venueFrame } from "./track-math.js";
 
 const BUILDERS = ["districts", "stops", "boards", "monuments", "yard", "ridge", "windsocks", "blimp", "furniture", "signs", "props", "bridges", "raceway", "stands"];
 const builders = (on) => Object.fromEntries(BUILDERS.map((k) => [k, on(k)]));
-const HOME = "/ecosystem/";
+const HOME = "/";
 const MAX_RADIUS = 320; // the room's pose bound is 400 m; a venue world stays well inside it
 
 export function hubEntry() {
@@ -55,7 +55,7 @@ export function venueEntry(mod, { slug }) {
   const home = { kind: "venue", from: "raceway", to: "home", venue: { key: "home", name: "Strike HQ", sign: "Back to the World", colour: HUB_COLOUR, url: HOME }, points: homePts };
   const flight = trackFlight(track, [0, 0]);
   return {
-    kind: "venue", zone: track.id, url: `/ecosystem/?track=${slug}`, title: track.name, // where the track lands now (deeplink-math.js)
+    kind: "venue", zone: track.id, url: `/?track=${slug}`, title: track.name, // where the track lands now (deeplink-math.js)
     terrain: {
       world: { cx: 0, cz: 0, radius },
       roads: [{ kind: "track", track: track.id, from: "track", to: "track", closed: true, half: track.half, points: track.worldPoints }, home],

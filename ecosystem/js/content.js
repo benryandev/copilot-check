@@ -192,7 +192,7 @@ ROADS.push({ kind: "track", track: LAGOON.id, from: "lagoon", to: "lagoon", clos
 ROADS.push(trackRoad("collateral", "earn", "lagoon", trackJoin(LAGOON, LAGOON_JOIN)));
 // Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. Each has one
 // road of kind "track" in ROADS naming it (`track: id`). A track past the first has a `line` for the site's listings
-// (tools/site-pages.mjs), which link it as /ecosystem/?track=<slug>; RealFi is listed as the Raceway district's stop.
+// (tools/site-pages.mjs), which link it as /?track=<slug>; RealFi is listed as the Raceway district's stop.
 export const TRACKS = [
   { key: "raceway", track: TRACK },
   { key: "lagoon", track: LAGOON, line: "A timed lap on tarmac and dirt with a jump over the water, in the world's northeast, reached by a road from Collateral & Stablecoins." },

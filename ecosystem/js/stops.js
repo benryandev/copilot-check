@@ -371,7 +371,7 @@ export const STOPS = [
       "Send your project through the form. Changes to a listing use the same form.",
     ],
     live: null,
-    docs: "/ecosystem/submit/",
+    docs: "/submit/",
     docsLabel: "Submit your project",
     site: `${DOCS}/${page}`,
     siteLabel: label,
@@ -678,7 +678,7 @@ export const STOPS = [
       "The rings take different times to come round, so the shape you see from the road is never quite the same twice. With reduced motion on they hold still.",
     ],
     live: null,
-    docs: "/ecosystem/stops/#district-partners",
+    docs: "/stops/#district-partners",
     docsLabel: "Every partner stop",
   },
   {

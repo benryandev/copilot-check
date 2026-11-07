@@ -107,7 +107,7 @@ form.addEventListener("change", (e) => {
 const SERVER = {
   rate: "That's a few submissions from here in the last hour. Please try again later.",
   busy: "Lots of submissions today. Please try again tomorrow.",
-  origin: "Submissions only work from strike.benryan.com.au.",
+  origin: "Submissions only work from strikedrive.xyz.",
   too_large: "That's too long to send. Shorten the longer fields and try again.",
 };
 form.addEventListener("submit", async (e) => {

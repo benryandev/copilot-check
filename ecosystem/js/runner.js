@@ -783,7 +783,7 @@ export async function runWorld(entry) {
     document.head.append(link);
   }));
   async function openGuide(url, { pushHistory = true } = {}) {
-    const isStops = url.startsWith("/ecosystem/stops/");
+    const isStops = url.startsWith("/stops/");
     await Promise.all([ensureCss("/ecosystem/guides/guides.css"), isStops ? ensureCss("/ecosystem/stops/stops.css") : null]);
     const r = await mountGuide(url, {
       fetch: (u, o) => fetch(u, o), parse: (h) => new DOMParser().parseFromString(h, "text/html"), history, worldUrl: location.href, pushHistory,
@@ -792,7 +792,7 @@ export async function runWorld(entry) {
         rewriteLinks(node, new URL(url, location.origin).href);
         const h1 = node.querySelector("h1") || node.prepend(Object.assign(document.createElement("h1"), { textContent: title })) || node.querySelector("h1"); // the stops page keeps its h1 in its header
         h1.id = "guide-title";
-        $("guide-eyebrow").textContent = isStops ? "Every stop as text" : url === "/ecosystem/guides/" ? "Strike guides" : "Strike guide";
+        $("guide-eyebrow").textContent = isStops ? "Every stop as text" : url === "/guides/" ? "Strike guides" : "Strike guide";
         $("guide-main").replaceChildren(node);
         savedTitle ??= document.title;
         document.title = `${title} · Strike ecosystem`;

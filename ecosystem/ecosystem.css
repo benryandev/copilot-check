@@ -430,7 +430,7 @@ body:has(#touch:not([hidden])) .emote-row { bottom: calc(max(var(--space-2xs), e
 @media (max-width: 600px), (max-height: 500px) {
   .hud-title .br-label { display: none; }
   .foot-credit { display: none; } /* phones: the disclosure and the credit link are what fit */
-  body:not(.guide-page) .hud-foot a[href="/ecosystem/stops/"] { display: none; } /* the stops page link lives on the intro and in Map view; at 11 px the line has no room for it on a 360 px phone */
+  body:not(.guide-page) .hud-foot a[href="/stops/"] { display: none; } /* the stops page link lives on the intro and in Map view; at 11 px the line has no room for it on a 360 px phone */
   .hud-foot { font-size: 0.7rem; }
   .pad-btn { width: 4rem; height: 4rem; }
   .pad-gas { width: 4.75rem; height: 4.75rem; }

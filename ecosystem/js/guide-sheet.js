@@ -3,7 +3,7 @@
 // returns to the pad and the world's URL without a reload. Works for the guides index and the stops page too.
 // No three.js, no DOM at module level: the browser pieces are injected, so qa/guide-sheet-unit.mjs runs in node.
 
-const IN_WORLD = [/^\/ecosystem\/guides\/(?!img\/)[a-z0-9-]*\/?$/, /^\/ecosystem\/stops\/$/];
+const IN_WORLD = [/^\/guides\/(?!img\/)[a-z0-9-]*\/?$/, /^\/stops\/$/];
 export const isInWorldPath = (pathname) => IN_WORLD.some((re) => re.test(pathname));
 
 // A stop sheet's guide pill. One guide: "Read the guide" (the sheet is already about it; the full title rides on the
@@ -61,7 +61,7 @@ export function classifyLink(href, pageUrl) {
   if (u.origin !== at.origin) return "external";
   if (u.hash && u.pathname === at.pathname && u.search === at.search) return "anchor";
   if (isInWorldPath(u.pathname)) return "guide";
-  if (u.pathname === "/ecosystem/" && (u.searchParams.has("stop") || u.searchParams.has("district"))) return "drive"; // a deep link: the visitor is already in the world, so drive, don't reload
+  if (u.pathname === "/" && (u.searchParams.has("stop") || u.searchParams.has("district"))) return "drive"; // a deep link: the visitor is already in the world, so drive, don't reload
   return "plain";
 }
 

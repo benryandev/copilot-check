@@ -19,7 +19,7 @@ test('hubEntry is the hub, every builder on (its tracks are in its world; the po
   for (const k of BUILDERS) assert.equal(e.builders[k], true, `builder ${k}`);
   assert.equal(e.terrain, null); assert.equal(e.track, null); assert.equal('portal' in e, false);
   assert.deepEqual(e.spawn, { x: 0, z: 14, heading: 0 });
-  assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/'); assert.equal(e.multiplayer, true);
+  assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/'); assert.equal(e.multiplayer, true);
 });
 
 test('venueEntry centres the track, sizes the world and turns the hub builders off (tiny fixture)', () => {
@@ -34,8 +34,8 @@ test('venueEntry centres the track, sizes the world and turns the hub builders o
     assert.equal(e.terrain.world.radius, extent + 80); assert.equal(e.terrain.world.cx, 0); assert.equal(e.terrain.world.cz, 0);
     assert.equal(e.terrain.track, e.track);
     assert.equal(e.terrain.roads.length, 2); // the track, then the road home (Task 5b)
-    assert.equal(e.terrain.roads[1].kind, 'venue'); assert.equal(e.terrain.roads[1].venue.url, '/ecosystem/'); assert.equal(e.terrain.roads[1].venue.name, 'Strike HQ');
-    assert.equal(e.url, '/ecosystem/?track=tiny', 'where the track lands now');
+    assert.equal(e.terrain.roads[1].kind, 'venue'); assert.equal(e.terrain.roads[1].venue.url, '/'); assert.equal(e.terrain.roads[1].venue.name, 'Strike HQ');
+    assert.equal(e.url, '/?track=tiny', 'where the track lands now');
     const r = e.terrain.roads[0];
     assert.equal(r.kind, 'track'); assert.equal(r.closed, true); assert.equal(r.half, 6); assert.deepEqual(r.points, pts);
     assert.deepEqual(e.terrain.jumps, []); assert.deepEqual(e.terrain.waters, []); assert.deepEqual(e.terrain.districts, {}); assert.deepEqual(e.terrain.stops, []);
@@ -44,7 +44,7 @@ test('venueEntry centres the track, sizes the world and turns the hub builders o
     const g = e.track.at(e.track.len - 14);
     assert.ok(Math.abs(e.spawn.x - g.x) < 1e-9 && Math.abs(e.spawn.z - g.z) < 1e-9, 'spawn on the grid');
     assert.ok(Math.abs(-Math.sin(e.spawn.heading) - g.fx) < 1e-9 && Math.abs(-Math.cos(e.spawn.heading) - g.fz) < 1e-9, 'facing along the track');
-    assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/');
+    assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/');
     assert.equal('portal' in e, false);
     assert.equal(e.multiplayer, true);
   }
@@ -98,7 +98,7 @@ test('venueEntry on the Lagoon: centred, sized under the 320 m ceiling, hub buil
   const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   assert.ok(Math.abs(cx) < 1 && Math.abs(cz) < 1, 'centred');
   assert.deepEqual(e.terrain.districts, {}); assert.equal(e.builders.districts, false); assert.equal(e.builders.raceway, true); assert.equal(e.builders.stands, true);
-  assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/ecosystem/');
+  assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/');
   assert.equal(e.track.gates.length, 12); assert.equal(e.track.water.length, 2, 'the inlet and the lake');
   assert.equal(e.carColour, 0x22c55e, 'no sponsor: the hub green');
 });

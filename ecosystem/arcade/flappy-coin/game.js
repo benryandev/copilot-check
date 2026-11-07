@@ -45,7 +45,7 @@
   ];
 
   // ---------- Leaderboard ----------
-  // In the Strike ecosystem world (strike.benryan.com.au/ecosystem) this runs in a frame; scores go to the world's arcade
+  // In the Strike ecosystem world (strikedrive.xyz) this runs in a frame; scores go to the world's arcade
   // board on the Copilot Watch worker, and the world is told when a run ends so its cabinet can show the top score.
   // (The original used Claude's shared db, which only exists when the file is opened inside Claude.)
   const API = 'https://copilot-watch.benryan.workers.dev', GAME = 'flappy-coin';

@@ -2,7 +2,7 @@
 // underneath naming the board, the day and the site. Offered through the share sheet on a touch screen (a phone or a
 // tablet) and as a download everywhere else, since a desktop's share sheet has no "save". No three.js and no DOM until
 // a function is called, so node can test the caption, the fit and the branching.
-export const SITE = "strike.benryan.com.au/ecosystem";
+export const SITE = "strikedrive.xyz";
 export const BAND = 110; // px under the board
 const FONT = { from: 44, to: 24 }; // px: the caption starts at 44 and steps down until it fits the band
 
