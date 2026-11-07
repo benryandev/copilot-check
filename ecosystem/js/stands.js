@@ -10,6 +10,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { terrainHeight, groundHeight, groundVertexHeight } from "./terrain.js";
 
 export const STAND = { depth: 8, tiers: 4, rise: 0.8, seat: 0.9, base: 1, sample: 3 }; // m: depth, tier count, each tier's rise, crowd spacing, how far the base sinks below the lowest ground, footprint sample spacing
+const WALL = 0.3; // m: the back and end walls' thickness
 const CROWD = [0xe4572e, 0x2fa7c9, 0xf3b61f, 0x76b041, 0xf5f6f8, 0x7d5ba6, 0x1b1f24, 0xef8a17]; // shirts, the same in both themes
 
 // A seeded random, so the crowd is the same on every load (the scene's fingerprint is stable)
@@ -59,17 +60,20 @@ export function buildStands(scene, track, palette, { reduceMotion = false } = {}
     const L = b.hx * 2;
     for (let i = 0; i < STAND.tiers; i++) { // each tier a step up and back, from below the ground so a slope never shows a gap
       const top = STAND.rise * (i + 1), h = top + sink;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(L, h, td), mats.seat);
-      m.position.set(0, top - h / 2, -STAND.depth / 2 + td * (i + 0.5));
+      // The last tier stops at the back wall's inner face: left flush with the wall's outer face (z = depth / 2) its back face
+      // z-fought the wall's, a grey-and-brown staircase of the tiers' heights down the flat outside, shimmering as the car moved
+      const td_i = i === STAND.tiers - 1 ? td - WALL : td;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(L, h, td_i), mats.seat);
+      m.position.set(0, top - h / 2, -STAND.depth / 2 + td * i + td_i / 2);
       g.add(m);
       seats.push({ b, y: y0 + top, v: -STAND.depth / 2 + td * (i + 0.35) });
     }
     const backH = STAND.rise * STAND.tiers + 2.4 + sink; // a back wall above the top tier, and the two ends
-    const back = new THREE.Mesh(new THREE.BoxGeometry(L + 0.4, backH, 0.3), mats.frame);
-    back.position.set(0, backH / 2 - sink, STAND.depth / 2 - 0.15);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(L + 0.4, backH, WALL), mats.frame);
+    back.position.set(0, backH / 2 - sink, STAND.depth / 2 - WALL / 2);
     g.add(back);
     for (const x of [-L / 2, L / 2]) {
-      const end = new THREE.Mesh(new THREE.BoxGeometry(0.3, backH, STAND.depth), mats.frame);
+      const end = new THREE.Mesh(new THREE.BoxGeometry(WALL, backH, STAND.depth), mats.frame);
       end.position.set(x, backH / 2 - sink, 0);
       g.add(end);
     }

@@ -108,3 +108,19 @@ test('the runner builds every track\'s stands into its raceway group under build
   assert.equal(venueEntry(lagoon, { slug: 'lagoon' }).builders.stands, true);
   assert.equal(hubEntry().builders.stands, true);
 });
+
+test('no tier\'s back face sits flush with the back wall\'s outer face (coplanar faces z-fight into a staircase on the outside)', () => withLagoon(() => {
+  const g = buildStands(new THREE.Scene(), trk, pal);
+  const stand = g.children[0]; // the first stand's group: tiers, then the back wall, then the two ends
+  const box = (m) => new THREE.Box3().setFromObject(m);
+  const meshes = stand.children.filter((o) => o.isMesh && o.geometry.type === 'BoxGeometry');
+  const wall = meshes.find((m) => m.geometry.parameters.depth === 0.3 && m.geometry.parameters.width > 10);
+  const wallBack = box(wall).max.z, wallInner = box(wall).min.z;
+  const tiers = meshes.filter((m) => m.geometry.parameters.depth > 0.3 && m.geometry.parameters.width === wall.geometry.parameters.width - 0.4);
+  assert.equal(tiers.length, STAND.tiers);
+  for (const t of tiers) {
+    const zmax = box(t).max.z;
+    assert.ok(Math.abs(zmax - wallBack) > 0.05, `a tier's back face (${zmax.toFixed(3)}) is clear of the wall's outer face (${wallBack.toFixed(3)})`);
+    assert.ok(zmax <= wallInner + 1e-6, 'and stops at the wall\'s inner face');
+  }
+}));
