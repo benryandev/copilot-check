@@ -479,9 +479,9 @@ body:has(#touch:not([hidden])) .emote-row { bottom: calc(max(var(--space-2xs), e
 .map-group-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .map-list + .map-group-row { margin-top: var(--space-lg); }
 .map-group-row + .map-list { margin-top: var(--space-2xs); }
-.map-list + .map-best { margin-top: var(--space-xs); } /* Post my best, under the Lap record: part of that row, not a new group */
+.map-track > .map-best, .map-track + .map-list { margin-top: var(--space-xs); } /* Post my best sits under its track's top 3; race control's card under the track group */
 .map-best p { margin: 0; font-size: 0.9rem; }
-#map-race-top { margin-top: var(--space-lg); }
+#map-groups > * + .map-track { margin-top: var(--space-lg); }
 /* Phones: READ beside each card squeezed the description to a narrow column; put it underneath */
 @media (max-width: 480px) {
   .map-item { flex-direction: column; }

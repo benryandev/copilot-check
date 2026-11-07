@@ -14,11 +14,11 @@ test('the Map offers the device best only when it has never made the board and c
   assert.equal(unpostedBest(null, fmt), null);
 });
 
-test('the venue Map row: a Post my best button that closes the Map and opens the saved lap in the race sheet', () => {
+test('each track\'s Map group: a Post my best button that closes the Map and opens that track\'s saved lap', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /unpostedBest\(deviceBest\(\), formatTime\)/);
+  assert.match(src, /trackMapGroup\(\{ name: t\.name, board: raceBoard\(t\.id\), best: deviceBest\(t\.id\)/);
   assert.match(src, /textContent: "Post my best"/);
-  assert.match(src, /\$\("map"\)\.close\(\);\s*openBest\(\);/);
+  assert.match(src, /\$\("map"\)\.close\(\); openBest\(t\.id\);/);
 });
 
 test('race.js opens the saved best in the finish sheet with its own title, and a real finish puts the title back', () => {

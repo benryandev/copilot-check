@@ -18,29 +18,34 @@ test('a slow roll keeps the footer and reverse counts as driving', () => {
   assert.equal(run({ driving: true, t: 0 }, 1, 3).driving, true, 'a slow roll is not still');
 });
 
-// The Map sheet on a venue (R31, fix wave G): its lap record row, and the runner's venue-only branch
-import { venueRecord } from '../ecosystem/js/map-math.js';
+// The Map sheet: one group per track, top 3 each (tracks-in-world Task 9)
+import { trackMapGroup } from '../ecosystem/js/map-math.js';
 import { readFileSync } from 'node:fs';
 const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return `${m}:${s.toFixed(3).padStart(6, '0')}`; }; // raceway.js formatTime
-test('a venue\'s lap record: the board\'s best when it has one, else the device\'s, else an invitation', () => {
-  const board = { status: 'ok', top: [{ name: 'Ben', ms: 29469 }, { name: 'Rook', ms: 30100 }] };
-  assert.deepEqual(venueRecord(board, { ms: 29000 }, fmt), { source: 'board', title: 'Lap record', text: 'Ben, 0:29.469' }, 'the board wins over a faster unposted device best');
-  assert.deepEqual(venueRecord({ status: 'ok', top: [] }, { ms: 31250 }, fmt), { source: 'device', title: 'Your best lap', text: '0:31.250 on this device' });
-  assert.deepEqual(venueRecord({ status: 'offline', top: [] }, { ms: 31250 }, fmt).source, 'device', 'offline still shows the device best');
-  assert.equal(venueRecord({ status: 'loading', top: [] }, null, fmt).source, null);
-  assert.match(venueRecord({ status: 'ok', top: [] }, null, fmt).text, /Race one/);
-  assert.match(venueRecord({ status: 'offline', top: [] }, null, fmt).text, /offline/);
-  assert.equal(venueRecord(undefined, null, fmt).source, null);
+const ten = Array.from({ length: 10 }, (_, i) => ({ name: `P${i + 1}`, ms: 29000 + i * 100 }));
+test('a track\'s Map group: a board of 10 gives the top 3 in order', () => {
+  const g = trackMapGroup({ name: 'The Lagoon', board: { status: 'ok', top: ten }, best: null, fmt });
+  assert.equal(g.title, 'The Lagoon');
+  assert.deepEqual(g.rows, [{ name: 'P1', time: '0:29.000' }, { name: 'P2', time: '0:29.100' }, { name: 'P3', time: '0:29.200' }]);
+  assert.equal(g.offline, false); assert.equal(g.offer, null); assert.equal(g.note, null);
 });
-test('the runner: a venue\'s Map leads with its rows, drops the Strike figures, keeps phone rows; the hub branch is unchanged', () => {
+test('a track\'s Map group: an empty board invites, an offline board says so, a loading one waits', () => {
+  assert.match(trackMapGroup({ name: 'x', board: { status: 'ok', top: [] }, best: null, fmt }).note, /Set the first/);
+  const off = trackMapGroup({ name: 'x', board: { status: 'offline', top: [] }, best: null, fmt });
+  assert.equal(off.offline, true); assert.deepEqual(off.rows, []); assert.match(off.note, /offline/);
+  assert.match(trackMapGroup({ name: 'x', board: { status: 'loading', top: [] }, best: null, fmt }).note, /Loading/);
+  assert.deepEqual(trackMapGroup({ name: 'x', board: undefined, best: null, fmt }).rows, []);
+});
+test('a track\'s Map group: a device best that never made the board is offered, else nothing', () => {
+  const best = { ms: 30372, splits: [1, 2, 3], posted: false };
+  assert.deepEqual(trackMapGroup({ name: 'x', board: { status: 'ok', top: ten }, best, fmt }).offer, { text: 'Not on the board yet.' });
+  assert.equal(trackMapGroup({ name: 'x', board: { status: 'ok', top: ten }, best: { ...best, posted: true }, fmt }).offer, null);
+});
+test('the runner: every track gets a group with Go to start on its own grid, Post my best for its own id; the lazy fetch retries a failure', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /const onVenue = entry\.kind === "venue";\n\s*\$\("map-live"\)\.hidden = onVenue;\n\s*if \(!onVenue\) fillStats\(\$\("map-live"\), \["volume24h", "openInterest", "markets", "maxLeverage"\]\);\n\s*const groups = onVenue \? venueMapRows\(\) : \[\];/);
-  assert.match(src, /if \(\$\("map"\)\.open && entry\.kind !== "venue"\) fillStats\(\$\("map-live"\)/, 'the live refresh skips a venue');
-  assert.match(src, /venueRecord\(raceBoard\(\), deviceBest\(\), formatTime\)/);
-  assert.match(src, /textContent: "Go to start" \}\);\n\s*start\.setAttribute\("aria-label", "Go to the start line"\);\n\s*start\.addEventListener\("click", \(\) => teleportDistrict\("raceway"\)\);/);
-  // The Venues group (each venue's Drive in, a venue's way home) went with the venue page and its portal (tracks-in-world Task 8)
-  assert.doesNotMatch(src, /venueRoadList|portalGo|"Back to the World"/);
-  assert.match(src, /const rec = \$\("map-venue-record"\);\n\s*if \(rec\) fillVenueRecord\(rec\);/, 'the record follows the board');
-  const css = readFileSync('ecosystem/ecosystem.css', 'utf8');
-  assert.doesNotMatch(css + src, /map-item--row/, 'no card on a venue has a button beside it any more, so the phone row rule is gone');
+  assert.match(src, /for \(const t of tracks\(\)\) if \(Date\.now\(\) - raceBoard\(t\.id\)\.at > 60_000\) fetchTop\(t\.id\)/);
+  assert.match(src, /function goToTrackStart\(id\) \{[^]*raceCancel\([^]*setActiveTrack\(id\)\) onTrackChange\(id\);\s*toStart\(\);/);
+  assert.match(src, /\$\("map"\)\.close\(\); openBest\(t\.id\);/);
+  assert.doesNotMatch(src, /venueMapRows|map-race-top|map-venue-record|boardAsked|topList/);
+  assert.match(src, /b\.status !== "ok" && Date\.now\(\) - b\.at > 60_000\) fetchTop\(id\)/, 'a failed first fetch is asked again');
 });

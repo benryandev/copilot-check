@@ -36,8 +36,8 @@ import { celebrationNote } from "./race-live-math.js";
 import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
-import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, topList, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
-import { venueRecord, unpostedBest } from "./map-math.js";
+import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
+import { trackMapGroup } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects } from "./peers.js";
@@ -608,9 +608,9 @@ export async function runWorld(entry) {
   });
 
   // ── Skip drawing districts out of sight (beyond the fog) ──────────────
-  // A track's sign shows its own board: asked for the first time the track is in view (at the first cull too, so a page that
-  // opens on a track's grid gets it), not for every track at load. Once per track: the race sheets refresh it after that.
-  const boardAsked = new Set();
+  // A track's sign shows its own board: asked when the track is in view and its board has not loaded (at the first cull too,
+  // so a page that opens on a track's grid gets it), not for every track at load. A failed ask is tried again a minute
+  // later while it stays in view; the race sheets refresh a loaded board after that.
   function cullDistricts() {
     for (const [key, g] of Object.entries(districtGroups)) {
       const d = districts()[key], id = g.userData.track;
@@ -618,7 +618,7 @@ export async function runWorld(entry) {
       g.visible = id
         ? trackDistance(camera.position.x, camera.position.z, id) < 250
         : Math.hypot(camera.position.x - d.centre[0], camera.position.z - d.centre[1]) < 250 + d.radius;
-      if (g.visible && id && !boardAsked.has(id)) { boardAsked.add(id); if (raceBoard(id).at === 0) fetchTop(id); }
+      if (g.visible && id) { const b = raceBoard(id); if (b.status !== "ok" && Date.now() - b.at > 60_000) fetchTop(id); } // fetchTop ignores a track already being asked
     }
   }
 
@@ -1029,57 +1029,63 @@ export async function runWorld(entry) {
     $("peers-status").textContent = "Saving…";
   });
 
-  // A venue's own Map rows (R31): its name with Go to start, then its lap record (the board's best, else the device's). The
-  // hub's Strike figures are not shown on a venue. Its cards stand alone, with no button beside them to keep on a phone's row.
-  function venueMapRows() {
+  // A track's Go to start: it becomes the active track (a lap running on another is cancelled first), then the car goes to its grid
+  function goToTrackStart(id) {
+    if (raceOnGrid()) return onGridNote();
+    raceCancel("Lap cancelled: you jumped elsewhere");
+    if (trackDef()?.id !== id && setActiveTrack(id)) onTrackChange(id);
+    toStart();
+  }
+  const trackAtDistrict = (key) => tracks().find((t) => (roads.find((r) => r.kind === "track" && r.track === t.id)?.from ?? "raceway") === key);
+  // One track's Map group (map-math.js trackMapGroup): its name with Go to start, its top 3, and Post my best when this device
+  // has a best that never made the board (6 Nov 2026: a refused lap could only be posted from a finish card)
+  function trackGroup(t) {
+    const g = Object.assign(document.createElement("div"), { className: "map-track" });
+    g.dataset.track = t.id;
     const h = Object.assign(document.createElement("div"), { className: "map-group-row" });
-    h.append(Object.assign(document.createElement("p"), { className: "map-group", textContent: trackDef().name }));
+    h.append(Object.assign(document.createElement("p"), { className: "map-group", textContent: t.name }));
     const start = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Go to start" });
-    start.setAttribute("aria-label", "Go to the start line");
-    start.addEventListener("click", () => teleportDistrict("raceway"));
+    start.setAttribute("aria-label", `Go to the ${t.name} start line`);
+    start.addEventListener("click", () => goToTrackStart(t.id));
     h.append(start);
-    const ul = Object.assign(document.createElement("ul"), { className: "map-list" });
-    const li = Object.assign(document.createElement("li"), { className: "map-item" });
-    const card = Object.assign(document.createElement("button"), { type: "button", className: "map-go", id: "map-venue-record" });
-    card.addEventListener("click", () => teleportDistrict("raceway"));
-    fillVenueRecord(card);
-    li.append(card);
-    ul.append(li);
-    // A best that never made the board (refused, offline, a missed tap) can be posted from here, no lap needed
-    const offer = unpostedBest(deviceBest(), formatTime);
-    if (!offer) return [h, ul];
+    g.append(h);
+    fillTrackGroup(g, t);
+    return g;
+  }
+  // The top 3 and the offer, redrawn when the track's board changes (the header stays)
+  function fillTrackGroup(g, t) {
+    const m = trackMapGroup({ name: t.name, board: raceBoard(t.id), best: deviceBest(t.id), fmt: formatTime });
+    g.querySelector(".map-top, .map-top-note")?.remove();
+    g.querySelector(".map-best")?.remove();
+    const top = m.rows.length ? Object.assign(document.createElement("ol"), { className: "race-top map-top" }) : Object.assign(document.createElement("p"), { className: "muted race-top-empty map-top-note", textContent: m.note });
+    for (const r of m.rows) {
+      const li = document.createElement("li");
+      li.append(Object.assign(document.createElement("span"), { textContent: r.name }), Object.assign(document.createElement("span"), { className: "race-top-ms", textContent: r.time }));
+      top.append(li);
+    }
+    g.append(top);
+    if (!m.offer) return;
     const row = Object.assign(document.createElement("div"), { className: "map-group-row map-best" });
     const post = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Post my best" });
-    post.setAttribute("aria-label", `Post your best lap, ${formatTime(offer.best.ms)}, to the leaderboard`);
-    post.addEventListener("click", () => {
-      $("map").close();
-      openBest();
-    });
-    row.append(Object.assign(document.createElement("p"), { className: "muted", textContent: offer.text }), post);
-    return [h, ul, row];
-  }
-  function fillVenueRecord(card) {
-    const r = venueRecord(raceBoard(), deviceBest(), formatTime);
-    card.setAttribute("aria-label", `${r.title}, ${r.text.replace(/\.$/, "")}. Go to the start line.`); // the invitation ends in its own full stop
-    card.replaceChildren(Object.assign(document.createElement("strong"), { textContent: r.title }), Object.assign(document.createElement("span"), { textContent: r.text }));
+    post.setAttribute("aria-label", `Post your best ${t.name} lap, ${formatTime(deviceBest(t.id).ms)}, to the leaderboard`);
+    post.addEventListener("click", () => { $("map").close(); openBest(t.id); });
+    row.append(Object.assign(document.createElement("p"), { className: "muted", textContent: m.offer.text }), post);
+    g.append(row);
   }
   function openMap() {
     raceCancel("Lap cancelled: Map view");
-    if (Date.now() - raceBoard().at > 60_000) fetchTop();
-    const onVenue = entry.kind === "venue";
-    $("map-live").hidden = onVenue;
-    if (!onVenue) fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
-    const groups = onVenue ? venueMapRows() : [];
-    groups.push(...Object.entries(districts()).flatMap(([key, d]) => {
-      if (!stops().some((s) => s.district === key)) return [];
+    for (const t of tracks()) if (Date.now() - raceBoard(t.id).at > 60_000) fetchTop(t.id); // every track's board, not only the active one's
+    fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
+    const groups = Object.entries(districts()).flatMap(([key, d]) => {
+      const t = trackAtDistrict(key);
+      if (!t && !stops().some((s) => s.district === key)) return [];
       const h = document.createElement("div");
       h.className = "map-group-row";
       const label = Object.assign(document.createElement("p"), { className: "map-group", textContent: d.name });
       h.append(label);
-      if (key !== "hub") {
-        const race = key === "raceway";
-        const go = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: race ? "Go to start" : "Drive in" });
-        go.setAttribute("aria-label", race ? `Go to the ${d.name} start line` : `Go to the ${d.name} entrance`);
+      if (key !== "hub" && !t) {
+        const go = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Drive in" });
+        go.setAttribute("aria-label", `Go to the ${d.name} entrance`);
         go.addEventListener("click", () => teleportDistrict(key));
         h.append(go);
       }
@@ -1106,13 +1112,10 @@ export async function runWorld(entry) {
           return li;
         }),
       );
-      if (key !== "raceway") return [h, ul];
-      // The raceway's top 10, kept fresh while Map view is open
-      const top = document.createElement("div");
-      top.id = "map-race-top";
-      top.append(Object.assign(document.createElement("p"), { className: "map-group", textContent: "Top 10 laps" }), topList());
-      return [h, ul, top];
-    }));
+      // A track's group leads (name, Go to start, top 3, Post my best); the district's own cards (race control) follow it
+      if (t) return ul.children.length ? [trackGroup(t), ul] : [trackGroup(t)];
+      return [h, ul];
+    });
     $("map-groups").replaceChildren(...groups);
     show($("map"));
     fillMapPeers(peersState());
@@ -1121,11 +1124,8 @@ export async function runWorld(entry) {
   // The Fill Yard's figures tick every second while its sheet is open
   onYardStats(() => { if ($("stop").open && (openKey === "fillyard" || openKey === "monument-developers")) fillStats($("stop-live"), stops().find((x) => x.key === openKey).live); });
   onMonumentStats(() => { const ks = $("stop").open && openKey?.startsWith("monument-") ? stops().find((x) => x.key === openKey)?.live : null; if (ks) fillStats($("stop-live"), ks); }); // the Orrery has no live keys: nothing to refresh
-  onBoard(() => {
-    const el = $("map-race-top");
-    if (el) el.replaceChildren(el.firstChild, topList());
-    const rec = $("map-venue-record");
-    if (rec) fillVenueRecord(rec);
+  onBoard(() => { // a board reply (or a posted best) redraws that track's group while the Map is open
+    for (const g of document.querySelectorAll("#map-groups .map-track")) fillTrackGroup(g, tracks().find((t) => t.id === g.dataset.track));
   });
   $("intro-map").addEventListener("click", openMap);
   $("start").addEventListener("click", () => $("intro").close());
@@ -1218,7 +1218,7 @@ export async function runWorld(entry) {
         const s = stops().find((x) => x.key === openKey);
         if (s.live) fillStats($("stop-live"), s.live);
       }
-      if ($("map").open && entry.kind !== "venue") fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
+      if ($("map").open) fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
     } catch (err) {
       console.warn("[eco] live data", err);
     }

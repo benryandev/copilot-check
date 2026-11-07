@@ -66,15 +66,15 @@ test("every sheet obeys Ben's copy rule: plain sentences, no colon, semicolon or
   assert.deepEqual(bad, [], bad.join('\n'));
 });
 // The tracks' reader-facing copy under the same rule: each listing line (content.js TRACKS, on the stops page, the guides
-// index and llms.txt), the Tracks section's line, and the venue Map rows' fixed lines (map-math.js venueRecord). The venue
+// index and llms.txt), the Tracks section's line, and the Map's fixed lines (map-math.js trackMapGroup). The venue
 // page's own copy went with the page (tracks-in-world Task 8).
 test("the tracks' copy obeys Ben's copy rule: each listing line, the Tracks section's line, the lap record rows", async () => {
   const { readFileSync } = await import('node:fs');
   const { TRACKS } = await import('../ecosystem/js/content.js');
   const stopsPage = readFileSync(new URL('../ecosystem/stops/index.html', import.meta.url), 'utf8');
   const section = /<h2 id="h-tracks">Tracks<\/h2>\s*<p class="district-line">([^<]*)<\/p>/.exec(stopsPage)[1];
-  const { venueRecord } = await import('../ecosystem/js/map-math.js');
-  const fmt = (ms) => `${ms} ms`, rows = [venueRecord({ status: 'ok', top: [] }, null, fmt), venueRecord({ status: 'offline', top: [] }, null, fmt), venueRecord({ status: 'ok', top: [] }, { ms: 1 }, fmt)].flatMap((r) => [r.title, r.text]);
+  const { trackMapGroup } = await import('../ecosystem/js/map-math.js');
+  const fmt = (ms) => `${ms} ms`, rows = ['ok', 'offline', 'loading'].flatMap((status) => { const g = trackMapGroup({ name: 'x', board: { status, top: [] }, best: { ms: 1, splits: [1] }, fmt }); return [g.note, g.offer?.text]; }).filter(Boolean);
   const lines = TRACKS.filter((t) => t.line).map((t) => t.line);
   assert.ok(lines.length >= 1, 'the Lagoon has a line');
   const texts = [...lines, section, ...rows];
