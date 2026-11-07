@@ -9,7 +9,7 @@ import { boardHeader, brandFor } from "./sponsor-math.js";
 import { wallSpots, wallBoxes } from "./walls-math.js";
 import { checkpointFlags, FLAG_W, FLAG_H, FLAG_BASE } from "./flags-math.js";
 import { MARKER, markerPos, drapedRing, drapedDisc } from "./focus-math.js";
-import { yawOf, propSpots, boardSpot, GANTRY_TOP } from "./raceway-math.js";
+import { yawOf, propSpots, boardSpot, BOARD_LIFT, GANTRY_TOP } from "./raceway-math.js";
 import { markKeep } from "./freeze.js";
 import {
   M, accent, box, cyl, mesh, canvasTexture, colliders, redraws, addCollider, addProp, orientedBox, tintedBasic, makeLabel,
@@ -70,7 +70,7 @@ function buildGantry(L, parent, gate) {
   const posts = [box(1.2, 7.4, 1.2, M.build, -half, 0, 0), box(1.2, 7.4, 1.2, M.build, half, 0, 0)];
   g.add(...posts);
   for (const x of [-half, half]) g.add(box(1.28, 0.3, 1.28, A, x, 1.2, 0), box(1.28, 0.3, 1.28, A, x, 5.4, 0));
-  g.add(box(half * 2 + 1.6, 2, 1.2, L.beam, 0, GANTRY_TOP - 2, 0)); // its top is the board's sight line (raceway-math.js boardSpot)
+  g.add(box(half * 2 + 1.6, 2, 1.2, L.beam, 0, GANTRY_TOP - 2, 0));
   const b = banner(half * 2 + 1.2, 1.7, 2048, (ctx, w, h) => {
     ctx.fillStyle = L.brand.band;
     ctx.fillRect(0, 0, w, h);
@@ -255,12 +255,12 @@ function buildBoard(L, parent) {
   sign.redraw = board.redraw;
   sign.tex = board.tex;
   realfiLogo.then(() => sign.pal && board.redraw(sign.pal));
-  const at = boardSpot(L.track, terrainHeight), lift = at.lift; // beside the straight ahead of the grid, raised over the gantry's beam
+  const at = boardSpot(L.track), lift = BOARD_LIFT; // where the track's data puts it, facing the grid
   const g = new THREE.Group();
   g.position.set(at.x, terrainHeight(at.x, at.z), at.z);
   g.rotation.y = at.yaw;
   const pw = W / 100, ph = H / 100;
-  const legs = [cyl(0.35, lift, M.trim, -pw / 2 + 1.5, 0, 0, 8), cyl(0.35, lift, M.trim, pw / 2 - 1.5, 0, 0, 8)];
+  const legs = [cyl(0.35, BOARD_LIFT, M.trim, -pw / 2 + 1.5, 0, 0, 8), cyl(0.35, BOARD_LIFT, M.trim, pw / 2 - 1.5, 0, 0, 8)];
   const back = box(pw + 0.4, ph + 0.4, 0.5, M.build, 0, lift - 0.2, 0);
   const panel = markKeep(mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: board.tex, toneMapped: false }), 0, lift + ph / 2, 0.3)); // repainted with every reply (merge.js)
   panel.castShadow = false;

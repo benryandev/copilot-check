@@ -26,6 +26,8 @@ export default function realfi({ origin, angle }) {
     water: [],
     surface: [],
     stands: [],
+    // The top 10 board (raceway-math.js boardSpot): in the infield ahead of the line, turned towards the grid (30 Oct 2026)
+    board: { at: [-36, -15], face: [-78, -40] },
     floorMs: 22914,
     limits: { maxSpeed: 29, segMaxSpeed: 36 },
   };

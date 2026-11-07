@@ -99,7 +99,7 @@ test('the Lagoon\'s gates, board and stands in the hub are its venue page\'s mov
 test('raceway.js builds from the track it is given; the runner builds one raceway per track, each group culled by its own distance', () => {
   const src = readFileSync('ecosystem/js/raceway.js', 'utf8');
   assert.match(src, /export function buildRaceway\(parent, track, gates\)/);
-  assert.match(src, /propSpots\(L\.track\)/); assert.match(src, /boardSpot\(L\.track, terrainHeight\)/); assert.match(src, /wallSpots\(L\.track\)/);
+  assert.match(src, /propSpots\(L\.track\)/); assert.match(src, /boardSpot\(L\.track\)/); assert.match(src, /wallSpots\(L\.track\)/);
   const rest = src.replace(/^const activeId = \(\) => trackDef\(\)\?\.id \?\? null;\n/m, ''); // only the board accessors' default reads it
   assert.notEqual(rest, src);
   assert.doesNotMatch(rest, /trackDef\(\)|raceGates|trackAt\(|TRACK_HALF|GATE_HALF/, 'nothing in the build reads the active track');
@@ -111,54 +111,82 @@ test('raceway.js builds from the track it is given; the runner builds one racewa
   assert.doesNotMatch(run, /buildArchTrees/);
 });
 
-// Task 4b (Ben, 7 Nov 2026): "from the start line, you should be able to clearly see the leaderboard". From the chase camera
-// on each grid (race.js toStart, camera-math.js chaseFrame, runner.js placeCamera: 6.5 m up, fov 55 landscape and 68 portrait)
-// the board's panel is wholly in view at 1440 by 900, clear of the HUD's corner card, and above the start gantry, so neither
-// hides the other; at 375 by 812 it shows above the gantry, cropped at most at its edge. It stands off the track ahead.
-test('each track\'s board is in full view from its grid at 1440 by 900, above the gantry, off the track; on a phone it shows', async () => {
+// Task 12a (Ben, 7 Nov 2026): "Where the RealFi one was positioned is fine. It's just the lagoons board was placed behind
+// where you line up for a race so you couldn't see it." RealFi's board stands where it did on main before Task 4b, on 5 m
+// legs; the Lagoon's (same board, same legs) is seen from its grid's chase camera (race.js toStart, camera-math.js
+// chaseFrame, runner.js placeCamera: 6.5 m up, fov 55 in landscape) whole at 1024, 1280, 1440 and 1920, never behind the
+// gantry's beam, and the race card and the buttons cover no more of it than of RealFi's, in px² and as a share of the board.
+// On a phone it may be cropped (Ben).
+const VIEWS = [[1024, 768], [1280, 800], [1440, 900], [1920, 1080]];
+const CARD = [16, 16, 309, 107]; // the race card on the grid in landscape (16 px in, 293 by 91), measured in the browser
+async function boardView(t, at, w, h) {
   const THREE = await import('../ecosystem/vendor/three.module.min.js');
-  const { boardSpot, BOARD, GANTRY_TOP } = await import('../ecosystem/js/raceway-math.js');
+  const { BOARD_LIFT, GANTRY_TOP } = await import('../ecosystem/js/raceway-math.js');
   const { chaseFrame } = await import('../ecosystem/js/camera-math.js');
+  const y0 = T.terrainHeight(at.x, at.z), c = Math.cos(at.yaw), sn = Math.sin(at.yaw);
+  const corner = (lx, ly) => [at.x + lx * c + 0.3 * sn, y0 + BOARD_LIFT + ly, at.z - lx * sn + 0.3 * c]; // raceway.js buildBoard: 14 by 10 m
+  const g = t.at(t.len - 14), y = T.groundHeight(g.x, g.z), { back, ahead, lift } = chaseFrame({ aspect: w / h, speed: 0, grid: true });
+  const cam = new THREE.PerspectiveCamera(w < h ? 68 : 55, w / h, 0.1, 320), px = g.x - g.fx * back, pz = g.z - g.fz * back;
+  cam.position.set(px, Math.max(y + 6.5, T.groundHeight(px, pz) + 2), pz);
+  cam.lookAt(g.x + g.fx * ahead, y + lift, g.z + g.fz * ahead); cam.updateMatrixWorld();
+  const proj = (p) => { const v = new THREE.Vector3(...p).project(cam); return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h, v.z]; };
+  const box = (pts) => { const q = pts.map(proj); return { x0: Math.min(...q.map((p) => p[0])), x1: Math.max(...q.map((p) => p[0])), y0: Math.min(...q.map((p) => p[1])), y1: Math.max(...q.map((p) => p[1])), front: q.every((p) => p[2] < 1) }; };
+  const gate = t.at(0), gy = T.terrainHeight(gate.x, gate.z), gw = t.half + 2.8; // the gantry's posts and beam (raceway.js buildGantry)
+  const gantry = box([-gw, gw].flatMap((l) => [0, GANTRY_TOP].map((yy) => [gate.x + gate.rx * l, gy + yy, gate.z + gate.rz * l])));
+  const b = box([corner(-7, 0), corner(7, 0), corner(-7, 10), corner(7, 10)]);
+  const over = (r) => Math.max(0, Math.min(b.x1, r[2]) - Math.max(b.x0, r[0])) * Math.max(0, Math.min(b.y1, r[3]) - Math.max(b.y0, r[1]));
+  return {
+    b, card: over(CARD), buttons: over([w - 282, 16, w - 16, 60]), // the buttons, measured: 266 by 44, 16 px from the top right
+    whole: b.front && b.x0 >= 0 && b.x1 <= w && b.y0 >= 0 && b.y1 <= h,
+    behindBeam: b.x1 > gantry.x0 && b.x0 < gantry.x1 && b.y1 > gantry.y0, // in the gantry's columns and reaching below its top
+  };
+}
+test('RealFi\'s board stands where it did on main; the Lagoon\'s is whole in view from its grid, never behind the gantry', async () => {
+  const { boardSpot, BOARD_LIFT } = await import('../ecosystem/js/raceway-math.js');
+  const [realfi, lagoon] = T.tracks();
+  // main's raceway.js buildBoard: at toWorld(-36, -15) facing toWorld(-78, -40), on 5 m legs, 1400 by 1000 canvas px at 100 a metre
+  const r = boardSpot(realfi);
+  assert.ok(Math.abs(r.x - 267.41531628991834) < 1e-9 && Math.abs(r.z - 112.82308546376015) < 1e-9, `RealFi's board at ${r.x}, ${r.z}`);
+  assert.ok(Math.abs(angle(r.yaw - -3.1282806864480457)) < 1e-9, `RealFi's board turned ${r.yaw}`);
+  assert.equal(BOARD_LIFT, 5);
+  const src = readFileSync('ecosystem/js/raceway.js', 'utf8');
+  assert.match(src, /const W = 1400, H = 1000;/); assert.match(src, /cyl\(0\.35, BOARD_LIFT, M\.trim, -pw \/ 2 \+ 1\.5/);
+  for (const [w, h] of VIEWS) {
+    const ref = await boardView(realfi, r, w, h), v = await boardView(lagoon, boardSpot(lagoon), w, h), at = JSON.stringify(v.b);
+    assert.ok(v.whole, `the Lagoon at ${w}: the whole board in view ${at}`);
+    assert.ok(!v.behindBeam, `the Lagoon at ${w}: behind the gantry's beam ${at}`);
+    assert.ok(v.card <= ref.card, `the Lagoon at ${w}: ${v.card.toFixed(0)} px² over the race card, RealFi's ${ref.card.toFixed(0)}`);
+    const share = (q) => q.card / ((q.b.x1 - q.b.x0) * (q.b.y1 - q.b.y0)); // how much of the board the card hides
+    assert.ok(share(v) <= share(ref), `the Lagoon at ${w}: the card hides ${(share(v) * 100).toFixed(0)}% of it, RealFi's ${(share(ref) * 100).toFixed(0)}%`);
+    assert.ok(v.buttons <= ref.buttons, `the Lagoon at ${w}: ${v.buttons.toFixed(0)} px² over the buttons, RealFi's ${ref.buttons.toFixed(0)}`);
+    if (w === 1440) assert.ok((v.b.y1 - v.b.y0) * 0.076 > 8, `the Lagoon's rows at 1440: ${((v.b.y1 - v.b.y0) * 0.076).toFixed(1)} px`);
+  }
+});
+test('each track\'s board stands off the track, out of the water, clear of walls, stands, stops and trees', async () => {
+  const { boardSpot } = await import('../ecosystem/js/raceway-math.js');
   const { MARKER, markerPos } = await import('../ecosystem/js/focus-math.js');
   const { worldClear } = await import('../ecosystem/js/trees.js');
+  const { standBoxes } = await import('../ecosystem/js/stands.js');
+  const { STOPS } = await import('../ecosystem/js/content.js');
   for (const t of T.tracks()) {
-    const at = boardSpot(t, T.terrainHeight), y0 = T.terrainHeight(at.x, at.z), c = Math.cos(at.yaw), sn = Math.sin(at.yaw);
-    const corner = (lx, ly) => [at.x + lx * c + 0.3 * sn, y0 + at.lift + ly, at.z - lx * sn + 0.3 * c]; // raceway.js buildBoard: 14 by 10 m
-    const panel = [corner(-7, 0), corner(7, 0), corner(-7, 10), corner(7, 10)];
-    const view = (w, h) => {
-      const g = t.at(t.len - 14), y = T.groundHeight(g.x, g.z), { back, ahead, lift } = chaseFrame({ aspect: w / h, speed: 0, grid: true });
-      const cam = new THREE.PerspectiveCamera(w < h ? 68 : 55, w / h, 0.1, 320), px = g.x - g.fx * back, pz = g.z - g.fz * back;
-      cam.position.set(px, Math.max(y + 6.5, T.groundHeight(px, pz) + 2), pz);
-      cam.lookAt(g.x + g.fx * ahead, y + lift, g.z + g.fz * ahead); cam.updateMatrixWorld();
-      const proj = (p) => { const v = new THREE.Vector3(...p).project(cam); return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h, v.z]; };
-      const box = (pts) => { const q = pts.map(proj); return { x0: Math.min(...q.map((p) => p[0])), x1: Math.max(...q.map((p) => p[0])), y0: Math.min(...q.map((p) => p[1])), y1: Math.max(...q.map((p) => p[1])), front: q.every((p) => p[2] < 1) }; };
-      const gate = t.at(0), gy = T.terrainHeight(gate.x, gate.z), gw = t.half + 2.8; // the gantry's posts and beam (raceway.js buildGantry)
-      const gantry = box([-gw, gw].flatMap((l) => [0, GANTRY_TOP].map((yy) => [gate.x + gate.rx * l, gy + yy, gate.z + gate.rz * l])));
-      return { b: box(panel), gantry, centre: proj([at.x, y0 + at.lift + 5, at.z]) };
-    };
-    const L = view(1440, 900), P = view(375, 812), id = t.id;
-    // 1440 by 900: the centre inside the horizontal field of view, the whole panel in view, off the corner card (16..308 by
-    // 16..106) and the buttons (from x 1158, to y 60), and wholly above the gantry: its rows are all seen
-    assert.ok(L.b.front && L.centre[0] > 0 && L.centre[0] < 1440, `${id}: the board's centre in view (x ${L.centre[0].toFixed(0)})`);
-    assert.ok(L.b.x0 >= 0 && L.b.x1 <= 1440 && L.b.y0 >= 0 && L.b.y1 <= 900, `${id}: the whole board in view ${JSON.stringify(L.b)}`);
-    assert.ok(!(L.b.x0 < 308 && L.b.y0 < 106) && !(L.b.x1 > 1158 && L.b.y0 < 60), `${id}: clear of the HUD`);
-    assert.ok(L.b.y1 < L.gantry.y0, `${id}: above the gantry (board to y ${L.b.y1.toFixed(0)}, gantry from ${L.gantry.y0.toFixed(0)})`);
-    assert.ok(L.b.y1 - L.b.y0 > 120, `${id}: ${(L.b.y1 - L.b.y0).toFixed(0)} px tall`);
-    // 375 by 812: above the gantry and at least most of it on screen
-    const shown = (Math.min(P.b.x1, 375) - Math.max(P.b.x0, 0)) / (P.b.x1 - P.b.x0);
-    assert.ok(P.b.front && shown > 0.8 && P.b.y0 > 0 && P.b.y1 < P.gantry.y0, `${id}: on a phone ${JSON.stringify(P.b)} (${(shown * 100).toFixed(0)}% across)`);
-    // Off the track ahead: its foot and both legs (1.5 m in from the panel's ends) at least 5 m off the track's edge, and its
-    // marker ring (focus-math.js) clear of the track too; nothing of it in the water
+    const at = boardSpot(t), c = Math.cos(at.yaw), sn = Math.sin(at.yaw), id = t.id;
+    // Its foot and both legs (1.5 m in from the panel's ends) at least 5 m off the track's edge, so no car leaving the grid
+    // or running wide meets them, and its marker ring (focus-math.js) clear of the track; nothing of it in the water
     const legs = [-5.5, 5.5].map((l) => [at.x + l * c, at.z - l * sn]), feet = [[at.x, at.z], ...legs];
     const off = (x, z) => Math.min(...t.pts.map(([u, v]) => Math.hypot(x - u, z - v))) - t.half;
     for (const [x, z] of feet) { assert.ok(off(x, z) >= 5, `${id}: a leg ${off(x, z).toFixed(1)} m off the track`); assert.equal(T.onWater(x, z), false); }
     const m = markerPos({ x: at.x, z: at.z, fx: sn, fz: c });
-    assert.ok(off(m.x, m.z) >= MARKER.r + 2, `${id}: the marker ${off(m.x, m.z).toFixed(1)} m off the track`);
-    assert.ok(at.lift >= BOARD.minLift);
+    assert.ok(off(m.x, m.z) >= MARKER.r + 2, `${id}: the marker ${off(m.x, m.z).toFixed(1)} m off the track`); assert.equal(T.onWater(m.x, m.z), false);
     // No tree may stand where the board does (the raceway rule clears it; the board's legs are colliders the trees keep 5 m from)
     for (const [x, z] of feet) assert.equal(worldClear(x, z), false, `${id}: a tree could stand at a leg`);
-    // no wall or stand there either
     const walls = wallBoxes(wallSpots(t), t.place?.turn);
     for (const [x, z] of feet) assert.ok(walls.every((b) => Math.hypot(x - b.cx, z - b.cz) > b.hx + 3), `${id}: a wall by a leg`);
+    // At least 25 m from every stand's footprint (stands.js standBoxes: local x along the track, three's rotation.y), marker too
+    for (const s of standBoxes(t)) for (const [x, z] of [...feet, [m.x, m.z]]) {
+      const dx = x - s.cx, dz = z - s.cz, u = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw), v = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+      const d = Math.hypot(Math.max(0, Math.abs(u) - s.hx), Math.max(0, Math.abs(v) - s.hz));
+      assert.ok(d >= 25, `${id}: ${d.toFixed(1)} m from a stand`);
+    }
+    for (const s of STOPS) if (s.pos) assert.ok(Math.hypot(at.x - s.pos[0], at.z - s.pos[1]) >= 15, `${id}: by ${s.key}`);
   }
 });
