@@ -814,7 +814,7 @@ export async function runWorld(entry) {
       e.preventDefault();
       const link = parseDeepLink(drive.getAttribute("data-guide-drive"), stops().map((s) => s.key), Object.keys(districts()));
       $("guide").close();
-      if (link.kind === "start") { toStart(); paused = false; }
+      if (link.kind === "start") { raceStart(); paused = false; }
       else if (link.kind === "district") { if (link.key === "hub") placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); else teleportDistrict(link.key); paused = false; }
       else if (link.kind === "stop") { const st = stops().find((x) => x.key === link.key); teleport(st); openStop(st); }
       return;
@@ -885,7 +885,8 @@ export async function runWorld(entry) {
   // Drop the car on the road just outside a district's arch, facing in
   function teleportDistrict(key) {
     if (raceOnGrid()) return onGridNote();
-    if (key === "raceway") return toStart();
+    const tr = trackAtDistrict(key);
+    if (tr) return goToTrackStart(tr.id); // a track's district (the Raceway, the Lagoon): its own grid, whatever track is active
     raceCancel("Lap cancelled: you jumped elsewhere");
     jumped = true;
     const r = roads.find((x) => (x.kind === "spoke" || x.kind === "drive") && x.to === key);
@@ -1038,6 +1039,8 @@ export async function runWorld(entry) {
     toStart();
   }
   const trackAtDistrict = (key) => tracks().find((t) => (roads.find((r) => r.kind === "track" && r.track === t.id)?.from ?? "raceway") === key);
+  // The RealFi Raceway's start (Race control, ?start=1, the intro's Race, a guide's Drive there), whatever track is active
+  const raceStart = () => goToTrackStart((trackAtDistrict("raceway") ?? tracks()[0]).id);
   // One track's Map group (map-math.js trackMapGroup): its name with Go to start, its top 3, and Post my best when this device
   // has a best that never made the board (6 Nov 2026: a refused lap could only be posted from a finish card)
   function trackGroup(t) {
@@ -1106,7 +1109,7 @@ export async function runWorld(entry) {
           go.setAttribute("aria-label", `Go to ${s.name}`);
           go.append(Object.assign(document.createElement("strong"), { textContent: s.name }), Object.assign(document.createElement("span"), { textContent: s.summary }));
           // The raceway's card goes to the start line, as "Go to start" and "Race again" do; Read still opens its sheet
-          go.addEventListener("click", () => (s.key === "raceway" ? toStart() : teleport(s)));
+          go.addEventListener("click", () => (s.key === "raceway" ? raceStart() : teleport(s)));
           const read = document.createElement("button");
           read.type = "button";
           read.className = "map-read";
@@ -1134,7 +1137,7 @@ export async function runWorld(entry) {
   });
   $("intro-map").addEventListener("click", openMap);
   $("start").addEventListener("click", () => $("intro").close());
-  $("intro-race").addEventListener("click", () => { $("intro").close(); toStart(); });
+  $("intro-race").addEventListener("click", () => { $("intro").close(); raceStart(); });
   // Browsers allow sound only after a gesture: the first click or key on the page starts the context
   for (const id of ["start", "intro-race", "intro-map", "sound-chip"]) $(id).addEventListener("click", () => sound.unlock());
   addEventListener("keydown", () => sound.unlock(), { once: false });
@@ -1410,7 +1413,7 @@ export async function runWorld(entry) {
     const drive = () => { paused = false; };
     if (wantsArrival()) { const f = trackFlight(trackDef()); fly({ hq: f.look, start: f, fog: f.fog }, drive); } else drive();
   }
-  else if (deepLink.kind === "start") { toStart(); paused = false; }
+  else if (deepLink.kind === "start") { raceStart(); paused = false; }
   else if (deepLink.kind === "district") { if (deepLink.key === "hub") placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); else teleportDistrict(deepLink.key); paused = false; }
   else if (deepLink.kind === "stop") { const s = stops().find((x) => x.key === deepLink.key); teleport(s); openStop(s); $("stop").querySelector("[data-close] .br-button-label").textContent = "Start driving"; } // nobody has driven yet; openStop puts "Keep driving" back next time
   // The flight starts under the loader, so the first frame anyone sees is already moving

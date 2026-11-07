@@ -1,6 +1,7 @@
 // qa/track-switch-unit.mjs: which track is raced follows the car (track-switch-math.js activeFor)
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { activeFor } from '../ecosystem/js/track-switch-math.js';
 
 test('activeFor: entering another track\'s raceway with no lap running makes it the active track', () => {
@@ -36,4 +37,24 @@ test('runner.js checks the track in its 16-frame block with one racewayOf; race-
   const set = live.indexOf('if (trackDef()?.id !== LIVE_TRACK && setActiveTrack(LIVE_TRACK)) onTrackChange(LIVE_TRACK);');
   assert.ok(set > 0 && set < live.indexOf('trackAt(trackLen - g.back)'));
   assert.match(live, /const LIVE_TRACK = "realfi-v1";/);
+});
+
+// Final review I2: the Map's Race control card, a guide's "Drive there" for the Raceway, ?start=1, the intro's Race and
+// teleportDistrict("raceway") went to the ACTIVE track's grid (race.js toStart), which can be the Lagoon's. Each now goes
+// through goToTrackStart, the path the Map group's Go to start uses, so a lap in progress is cancelled the same way
+test('every way to the Raceway\'s start lands on RealFi\'s grid whatever track is active, through goToTrackStart', () => {
+  execFileSync(process.execPath, ['--check', 'ecosystem/js/runner.js']); // it still parses (the regexes below cannot tell)
+  const runner = readFileSync('ecosystem/js/runner.js', 'utf8');
+  assert.match(runner, /const raceStart = \(\) => goToTrackStart\(\(trackAtDistrict\("raceway"\) \?\? tracks\(\)\[0\]\)\.id\);/);
+  assert.match(runner, /go\.addEventListener\("click", \(\) => \(s\.key === "raceway" \? raceStart\(\) : teleport\(s\)\)\);/, 'the Map\'s Race control card');
+  assert.match(runner, /if \(link\.kind === "start"\) \{ raceStart\(\); paused = false; \}/, 'a guide\'s Drive there');
+  assert.match(runner, /else if \(deepLink\.kind === "start"\) \{ raceStart\(\); paused = false; \}/, '?start=1 and ?stop=raceway');
+  assert.match(runner, /\$\("intro-race"\)\.addEventListener\("click", \(\) => \{ \$\("intro"\)\.close\(\); raceStart\(\); \}\);/, 'the intro\'s Race');
+  assert.match(runner, /function teleportDistrict\(key\) \{\n\s*if \(raceOnGrid\(\)\) return onGridNote\(\);\n\s*const tr = trackAtDistrict\(key\);\n\s*if \(tr\) return goToTrackStart\(tr\.id\);/, 'a track\'s district goes to that track\'s start');
+  // toStart() (the active track, deliberately) is left only in goToTrackStart itself and the ?track= landing, which has just
+  // made its track active; race.js's Race again keeps it too
+  const bare = [...runner.matchAll(/\btoStart\(\)/g)].map((m) => runner.slice(runner.lastIndexOf('\n', m.index) + 1, runner.indexOf('\n', m.index)).trim());
+  assert.equal(bare.length, 2, `bare toStart() calls: ${bare.join(' | ')}`);
+  const go = runner.slice(runner.indexOf('function goToTrackStart(id) {'), runner.indexOf('const trackAtDistrict'));
+  assert.match(go, /if \(trackDef\(\)\?\.id !== id && setActiveTrack\(id\)\) onTrackChange\(id\);\n\s*toStart\(\);/);
 });
