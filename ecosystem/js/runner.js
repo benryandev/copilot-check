@@ -1076,7 +1076,11 @@ export async function runWorld(entry) {
     raceCancel("Lap cancelled: Map view");
     for (const t of tracks()) if (Date.now() - raceBoard(t.id).at > 60_000) fetchTop(t.id); // every track's board, not only the active one's
     fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
-    const groups = Object.entries(districts()).flatMap(([key, d]) => {
+    // The track districts sit together, in the order they are listed, where the first of them stands (the Lagoon's district is
+    // built last, so left alone its group would come after Fill Yard)
+    const ds = Object.entries(districts()), at = ds.findIndex(([k]) => trackAtDistrict(k));
+    const ordered = at < 0 ? ds : [...ds.slice(0, at).filter(([k]) => !trackAtDistrict(k)), ...ds.filter(([k]) => trackAtDistrict(k)), ...ds.slice(at).filter(([k]) => !trackAtDistrict(k))];
+    const groups = ordered.flatMap(([key, d]) => {
       const t = trackAtDistrict(key);
       if (!t && !stops().some((s) => s.district === key)) return [];
       const h = document.createElement("div");
