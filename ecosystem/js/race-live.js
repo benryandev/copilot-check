@@ -1,18 +1,18 @@
-// Live races on the Raceway (multiplayer stage two). The room (copilot-world) owns the race; this module mirrors
-// it: puts the car on the grid, locks the throttle until the shared Go, shows the countdown and positions, reports
+// Live races (multiplayer stage two), on the host's track since 7 Nov 2026. The room (copilot-world) owns the race; this module
+// mirrors it: puts the car on the grid, locks the throttle until the shared Go, shows the countdown and positions, reports
 // checkpoints and the finish, and offers the Race / Join buttons. The lap itself is still timed by race.js, line to
 // line, so a race lap can post to the leaderboard like any other.
-import { gridSlot, positionLine, countdownText, raceErrNote } from "./race-live-math.js";
-import { trackAt, trackLen, trackDef, setActiveTrack } from "./terrain.js";
+import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startLabel } from "./race-live-math.js";
+import { trackAt, trackLen, trackDef, setActiveTrack, trackName } from "./terrain.js";
 import { sendRace, serverNow, setRacers, peersState } from "./peers.js";
 import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
 
-// Live races are run on the Raceway only (the world room's grid): placing the car makes it the active track first
-const LIVE_TRACK = "realfi-v1";
+// A race runs on the track its host opened it on (race.track): placing the car on its grid makes that the active track first
+const TERRAIN = { activeId: () => trackDef()?.id ?? null, setActive: setActiveTrack, at: trackAt, len: () => trackLen };
 
 const $ = (id) => document.getElementById(id);
-let hooks = {}; // { place(x, z, heading), note(text, ms), closeSheets(), sound, onRaceway: () => bool }
-let race = null; // { id, host, name, startsAt, grid, state, order, dnf }
+let hooks = {}; // { place(x, z, heading), note(text, ms), closeSheets(), sound, cancelLap(), raceTrack: () => id | null }
+let race = null; // { id, host, name, track, startsAt, grid, state, order, dnf }
 let entered = false, locked = false, onGrid = false, lastCount = null, lastGoIn = null;
 
 const myId = () => peersState().me?.id ?? null;
@@ -37,13 +37,13 @@ export function raceError(m) {
 export function raceEvent(m) {
   switch (m.t) {
     case "race.open":
-      race = { id: m.id, host: m.host, name: m.name, startsAt: m.startsAt, grid: m.grid, state: "open", order: [], dnf: [] };
+      race = { id: m.id, host: m.host, name: m.name, track: liveTrackOf(m), startsAt: m.startsAt, grid: m.grid, state: "open", order: [], dnf: [] };
       entered = isEntrant();
       if (entered) toGrid(); else showInvite(m);
       break;
     case "race.sync": // the room told us on arrival about a race already on (we are never in it: new socket, new id)
       offGrid();
-      race = { id: m.id, host: m.host, name: m.name, startsAt: m.startsAt, grid: m.grid, state: m.state, order: m.order || [], dnf: [] };
+      race = { id: m.id, host: m.host, name: m.name, track: liveTrackOf(m), startsAt: m.startsAt, grid: m.grid, state: m.state, order: m.order || [], dnf: [] };
       entered = false;
       if (race.state === "open") showInvite(m);
       break;
@@ -107,11 +107,19 @@ export const raceLocked = () => locked;
 export const raceOnGrid = () => onGrid;
 export const raceLiveState = () => ({ race, entered, locked, onGrid, state: race?.state ?? null });
 
-/** The Race button: start one, join the open one, or leave the grid. */
+/** The Race button: start one on the track the car is on (the floating button) or the active one (the Who's here sheet),
+ *  join the open one wherever it is, or leave the grid. */
 export function raceButton() {
   if (race && race.state === "open") { if (entered) leave(); else join(); return; }
   if (race && race.state !== "done") return;
-  sendRace({ t: "race.open" });
+  const track = openTrack();
+  if (!track) return hooks.note?.("Drive onto a race track to start a race", 3000);
+  sendRace({ t: "race.open", track });
+}
+/** The track a race started now would run on: the race track under the car, else the active one if the room races it. */
+function openTrack() {
+  const here = hooks.raceTrack?.() ?? null, active = trackDef()?.id ?? null;
+  return here ?? (LIVE_TRACKS.includes(active) ? active : null);
 }
 function join() { sendRace({ t: "race.join" }); }
 function leave() { sendRace({ t: "race.leave" }); }
@@ -121,15 +129,16 @@ function toGrid() {
   const k = mySlot();
   if (!k) return;
   hooks.cancelLap?.(); // a lap already under way must not finish at Go
-  if (trackDef()?.id !== LIVE_TRACK && setActiveTrack(LIVE_TRACK)) onTrackChange(LIVE_TRACK);
-  const g = gridSlot(k), p = trackAt(trackLen - g.back);
-  hooks.place?.(p.x + p.rx * g.v, p.z + p.rz * g.v, Math.atan2(-p.fx, -p.fz));
+  const at = gridPlacement(race.track, k, TERRAIN); // the race's track becomes the active one, then its slot k
+  if (!at) { hooks.note?.("That race is on a track this page does not have. Reload to join", 5000); leave(); return; }
+  if (at.switched) onTrackChange(race.track);
+  hooks.place?.(at.x, at.z, at.heading);
   locked = true; onGrid = true; lastCount = null; lastGoIn = null;
   setGhostHidden(true);
   setRacers(others());
   hideInvite();
   const goIn = Math.max(0, Math.round((race.startsAt - serverNow()) / 1000));
-  hooks.note?.(`On the grid, slot ${k}. Go in ${goIn} s`, 2500);
+  hooks.note?.(gridNote(k, goIn, trackName(race.track)), 2500);
 }
 function offGrid() {
   locked = false; onGrid = false;
@@ -167,7 +176,9 @@ export function raceReset() { if (race) clear(); draw(); }
 
 function showInvite(m) {
   if (entered) return;
-  $("race-invite-text").textContent = `${m.name} started a race on the Raceway. 20 s to the grid.`;
+  const where = trackName(liveTrackOf(m));
+  $("race-invite-track").textContent = where ?? "Live race";
+  $("race-invite-text").textContent = inviteText(m.name, where);
   $("race-invite").hidden = false;
 }
 function hideInvite() { $("race-invite").hidden = true; }
@@ -176,12 +187,14 @@ function hideInvite() { $("race-invite").hidden = true; }
 function draw() {
   const btn = $("peers-race"), go = $("race-go");
   const n = peersState().peers.length;
-  let label = "Start a race", disabled = n === 0, title = n === 0 ? "Nobody else is here yet" : "";
+  const open = openTrack(), where = trackName(open);
+  let label = startLabel(where), disabled = n === 0 || !open;
+  let title = n === 0 ? "Nobody else is here yet" : !open ? "Drive onto a race track to start a race" : "";
   if (race && race.state === "open") { label = entered ? "Leave the grid" : `Join the race (${race.grid.length} on the grid)`; disabled = !entered && race.grid.length >= 8; }
   else if (race && race.state !== "done") { label = "Race on"; disabled = true; }
   btn.querySelector(".br-button-label").textContent = label;
   btn.disabled = disabled; btn.title = title;
-  go.hidden = !(n > 0 && (!race || race.state === "open" || race.state === "done") && !entered && hooks.onRaceway?.());
+  go.hidden = !(n > 0 && (!race || race.state === "open" || race.state === "done") && !entered && hooks.raceTrack?.() != null);
   go.textContent = race && race.state === "open" ? "Join the race" : "Race";
 }
 export const redrawRaceButtons = draw;
@@ -189,13 +202,13 @@ export const redrawRaceButtons = draw;
 /** Test hook (QA shots): stand in a race state without a room. */
 export function injectRaceLive(kind) {
   const me = myId() || "me";
-  if (kind === "invite") { race = null; entered = false; showInvite({ name: "Juno" }); draw(); return; }
+  if (kind === "invite") { race = null; entered = false; showInvite({ name: "Juno", track: trackDef()?.id }); draw(); return; }
   const grid = [{ id: me, name: "You", slot: 1 }, { id: "p1", name: "Juno", slot: 2 }, { id: "p2", name: "Rook", slot: 3 }];
   if (kind === "grid") {
-    race = { id: "qa", host: me, name: "You", startsAt: serverNow() + 2600, grid, state: "countdown", order: [], dnf: [] };
+    race = { id: "qa", host: me, name: "You", track: liveTrackOf({ track: trackDef()?.id }), startsAt: serverNow() + 2600, grid, state: "countdown", order: [], dnf: [] };
     entered = true; toGrid(); hooks.note?.("3", 60_000);
   } else if (kind === "pos") {
-    race = { id: "qa", host: me, name: "You", startsAt: serverNow() - 9000, grid, state: "running", dnf: [],
+    race = { id: "qa", host: me, name: "You", track: liveTrackOf({ track: trackDef()?.id }), startsAt: serverNow() - 9000, grid, state: "running", dnf: [],
       order: [{ id: "p1", name: "Juno", cp: 2, at: 8400, fin: false, pos: 1 }, { id: me, name: "You", cp: 2, at: 8812, fin: false, pos: 2 }, { id: "p2", name: "Rook", cp: 1, at: 4100, fin: false, pos: 3 }] };
     entered = true; locked = false; onGrid = false; setGhostHidden(true); drawPositions();
   }

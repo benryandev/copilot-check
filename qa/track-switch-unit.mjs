@@ -34,9 +34,28 @@ test('runner.js checks the track in its 16-frame block with one racewayOf; race-
   assert.match(block.slice(0, 1200), /if \(sw\.cancel\) raceCancel\("Lap cancelled: another track"\);\s*else if \(sw\.id !== cur && setActiveTrack\(sw\.id\)\) onTrackChange\(sw\.id\);/);
   assert.ok(block.indexOf('onTrackChange(sw.id)') < block.indexOf('raceRefresh('), 'the new track is refreshed in the same block');
   const live = readFileSync('ecosystem/js/race-live.js', 'utf8');
-  const set = live.indexOf('if (trackDef()?.id !== LIVE_TRACK && setActiveTrack(LIVE_TRACK)) onTrackChange(LIVE_TRACK);');
-  assert.ok(set > 0 && set < live.indexOf('trackAt(trackLen - g.back)'));
-  assert.match(live, /const LIVE_TRACK = "realfi-v1";/);
+  // the race's own track (7 Nov 2026), through gridPlacement (race-live-math.js, unit-tested on the real terrain), and the same
+  // onTrackChange the runner's switch and goToTrackStart use; a lap under way is cancelled first
+  const grid = live.slice(live.indexOf('function toGrid() {'), live.indexOf('function offGrid() {'));
+  assert.ok(grid.indexOf('hooks.cancelLap?.()') > 0 && grid.indexOf('hooks.cancelLap?.()') < grid.indexOf('gridPlacement(race.track, k, TERRAIN)'));
+  assert.match(grid, /if \(at\.switched\) onTrackChange\(race\.track\);/);
+  assert.ok(grid.indexOf('onTrackChange(race.track)') < grid.indexOf('hooks.place?.(at.x, at.z, at.heading)'));
+  assert.doesNotMatch(live, /LIVE_TRACK = "realfi-v1"/, 'no track is assumed any more');
+});
+
+test('race-live.js: race.open names the track, a race keeps its track, the button follows raceTrackHere', () => {
+  execFileSync(process.execPath, ['--check', 'ecosystem/js/race-live.js']);
+  const live = readFileSync('ecosystem/js/race-live.js', 'utf8'), runner = readFileSync('ecosystem/js/runner.js', 'utf8');
+  assert.match(live, /sendRace\(\{ t: "race\.open", track \}\)/, 'race.open names the track');
+  assert.equal((live.match(/track: liveTrackOf\(m\)/g) || []).length, 2, 'race.open and race.sync keep the race\'s track');
+  assert.match(live, /const where = trackName\(liveTrackOf\(m\)\);\n\s*\$\("race-invite-track"\)\.textContent = where \?\? "Live race";\n\s*\$\("race-invite-text"\)\.textContent = inviteText\(m\.name, where\);/, 'the invite and its eyebrow name the race\'s track');
+  const draw = live.slice(live.indexOf('function draw() {'), live.indexOf('export const redrawRaceButtons'));
+  assert.match(draw, /hooks\.raceTrack\?\.\(\) != null/, 'the floating Race button needs a race track under the car');
+  assert.match(runner, /raceTrack: \(\) => raceHere \}\);/, 'the hook reads the block\'s answer: still one racewayOf');
+  const block = runner.slice(runner.indexOf('if ((frameNo++ & 15) === 0) {'));
+  assert.match(block.slice(0, 1400), /raceHere = raceTrackHere\(\{ here: at, active: trackDef\(\)\?\.id \?\? null \}\);[^\n]*\n\s*redrawRaceButtons\(\);/);
+  const html = readFileSync('ecosystem/index.html', 'utf8');
+  assert.match(html, /id="race-invite-track"/, 'the invite\'s eyebrow is the race\'s track, not the active one');
 });
 
 // Final review I2: the Map's Race control card, a guide's "Drive there" for the Raceway, ?start=1, the intro's Race and

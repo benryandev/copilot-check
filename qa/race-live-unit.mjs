@@ -69,3 +69,66 @@ test('the record note names the venue, and the hub keeps "the Raceway"', () => {
   assert.equal(celebrationNote({ ...rec, trackName: 'Elsewhere' }, false, t, 'The Lagoon'), 'Ana set a new record on Elsewhere with 0:30.120');
   for (const n of [celebrationNote(rec, true, t, 'The Lagoon'), celebrationNote(rec, false, t)]) assert.ok(!/[:;\u2013\u2014-]/.test(n.replace(/\d:\d\d\.\d{3}/, '')), 'no colon, semicolon or dash in the sentence');
 });
+
+// ── Live races on any track (7 Nov 2026): a race carries its track and everyone goes to it ──
+import { LIVE_TRACKS, liveTrackOf, raceTrackHere, placeName, inviteText, gridNote, gridPlacement } from '../ecosystem/js/race-live-math.js';
+import * as T from '../ecosystem/js/terrain.js';
+
+test('the live race tracks are RealFi and the Lagoon, as the room has them; a race with no track is RealFi (an older room)', () => {
+  assert.deepEqual([...LIVE_TRACKS], ['realfi-v1', 'lagoon-v2']); assert.ok(Object.isFrozen(LIVE_TRACKS));
+  assert.equal(liveTrackOf({ track: 'lagoon-v2' }), 'lagoon-v2');
+  assert.equal(liveTrackOf({ track: 'realfi-v1' }), 'realfi-v1');
+  for (const m of [{}, { track: '' }, { track: 7 }, { track: null }, null]) assert.equal(liveTrackOf(m), 'realfi-v1', JSON.stringify(m));
+  assert.equal(liveTrackOf({ track: 'future-v1' }), 'future-v1', 'a track this page may not have is kept: toGrid refuses it');
+});
+
+test('the Race button shows only on a race track that is the active one; between tracks it hides', () => {
+  assert.equal(raceTrackHere({ here: 'realfi-v1', active: 'realfi-v1' }), 'realfi-v1');
+  assert.equal(raceTrackHere({ here: 'lagoon-v2', active: 'lagoon-v2' }), 'lagoon-v2');
+  assert.equal(raceTrackHere({ here: null, active: 'realfi-v1' }), null, 'the road or a district');
+  assert.equal(raceTrackHere({ here: null, active: 'lagoon-v2' }), null);
+  assert.equal(raceTrackHere({ here: 'lagoon-v2', active: 'realfi-v1' }), null, 'onto another track with a lap running: hidden until it switches');
+  assert.equal(raceTrackHere({ here: 'future-v1', active: 'future-v1' }), null, 'a track the room does not race');
+});
+
+test('the invite and the grid note name the track by its display name', () => {
+  assert.equal(placeName('The Lagoon'), 'The Lagoon'); assert.equal(placeName('RealFi Raceway'), 'the RealFi Raceway'); assert.equal(placeName(null), 'the Raceway');
+  assert.equal(inviteText('Ben', 'The Lagoon'), 'Ben started a race on The Lagoon. 20\u00a0s to the grid.');
+  assert.equal(inviteText('Juno', 'RealFi Raceway'), 'Juno started a race on the RealFi Raceway. 20\u00a0s to the grid.');
+  assert.equal(gridNote(2, 18, 'The Lagoon'), 'On the grid at The Lagoon, slot 2. Go in 18 s');
+  assert.equal(gridNote(1, 20, 'RealFi Raceway'), 'On the grid at the RealFi Raceway, slot 1. Go in 20 s');
+  for (const n of [inviteText('Ben', 'The Lagoon'), gridNote(2, 18, 'The Lagoon')]) assert.ok(!/[:;–—-]/.test(n), 'no colon, semicolon or dash in the sentence');
+});
+
+test('raceErrNote: a race asked for on a track the room does not race shows the room\'s why', () => {
+  assert.deepEqual(raceErrNote({ t: 'err', error: 'race_track', why: 'Live races run on the RealFi Raceway and The Lagoon' }), { text: 'Live races run on the RealFi Raceway and The Lagoon', ms: 4000 });
+  assert.deepEqual(raceErrNote({ t: 'err', error: 'race_track' }), { text: 'Drive onto a race track to start a race', ms: 4000 });
+});
+
+test('gridPlacement: a Lagoon race makes the Lagoon the active track and puts the car on its grid slot; RealFi likewise', () => {
+  const terrain = { activeId: () => T.trackDef()?.id ?? null, setActive: T.setActiveTrack, at: T.trackAt, len: () => T.trackLen };
+  try {
+    T.setActiveTrack('realfi-v1');
+    for (const [track, k] of [['lagoon-v2', 2], ['realfi-v1', 1], ['realfi-v1', 3]]) {
+      const before = T.trackDef().id;
+      const at = gridPlacement(track, k, terrain);
+      assert.equal(T.trackDef().id, track, `${track}: the active track`);
+      assert.equal(at.switched, before !== track, `${track}: switched only when it was not already active`);
+      const g = gridSlot(k), p = T.trackAt(T.trackLen - g.back);
+      assert.ok(Math.hypot(at.x - (p.x + p.rx * g.v), at.z - (p.z + p.rz * g.v)) < 1e-9, `${track}: on slot ${k}`);
+      assert.equal(at.heading, Math.atan2(-p.fx, -p.fz));
+      const line = T.gatesOf(track)[0];
+      assert.ok(Math.hypot(at.x - line.x, at.z - line.z) < 30, `${track}: behind its own start line`);
+      assert.equal(T.racewayOf(at.x, at.z), track, `${track}: inside its own raceway`);
+    }
+    assert.equal(gridPlacement('future-v1', 1, terrain), null, 'a track this world does not have: nowhere, nothing moved');
+    assert.equal(T.trackDef().id, 'realfi-v1');
+  } finally { T.setActiveTrack('realfi-v1'); }
+});
+
+test('the Who\'s here sheet\'s button names the track a race would start on', async () => {
+  const { startLabel } = await import('../ecosystem/js/race-live-math.js');
+  assert.equal(startLabel('The Lagoon'), 'Start a race at The Lagoon');
+  assert.equal(startLabel('RealFi Raceway'), 'Start a race at the RealFi Raceway');
+  assert.equal(startLabel(null), 'Start a race');
+});

@@ -129,7 +129,14 @@ test('hi without storage: a throwing storage getter gives no device field, and t
   assert.equal(safeDevice(() => { throw new Error('quota'); }, () => ({})), null, 'the token read throws');
   assert.equal(safeDevice(() => 'a'.repeat(32), () => ({})), 'a'.repeat(32));
   const hi = hiMessage({ name: 'Nova', zone: 'hub', owner: null, device: safeDevice(() => 'x', blocked) });
-  assert.deepEqual(hi, { t: 'hi', v: 1, name: 'Nova', zone: 'hub' });
+  assert.deepEqual(hi, { t: 'hi', v: 1, name: 'Nova', zone: 'hub', raceTracks: true });
   assert.ok(!('device' in hi) && !('owner' in hi));
-  assert.deepEqual(hiMessage({ name: '', zone: 'realfi-v1', owner: 'o', device: 'd' }), { t: 'hi', v: 1, name: undefined, zone: 'realfi-v1', device: 'd', owner: 'o' });
+  assert.deepEqual(hiMessage({ name: '', zone: 'realfi-v1', owner: 'o', device: 'd' }), { t: 'hi', v: 1, name: undefined, zone: 'realfi-v1', device: 'd', owner: 'o', raceTracks: true });
+});
+
+test('hi says this page knows about race tracks (raceTracks: true), so the room sends it races on every track', () => {
+  const hi = hiMessage({ name: 'Nova', zone: 'hub' });
+  assert.equal(hi.raceTracks, true);
+  const big = hiMessage({ name: 'x'.repeat(20), zone: 'lagoon-v2', owner: 'o'.repeat(48), device: 'd'.repeat(32), car: 3 });
+  assert.ok(JSON.stringify(big).length < 256, `a full hi fits the room's 256-byte frame (${JSON.stringify(big).length})`);
 });

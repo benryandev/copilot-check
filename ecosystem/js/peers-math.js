@@ -113,5 +113,7 @@ export function safeDevice(tokenFor, getStore) {
 /** The `hi` frame: no token means no `device` field, never no `hi`. */
 export function hiMessage({ name, zone, owner, device, car }) {
   const c = parseCar(car); // the design we drive (car-design.js); none is no field
-  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}) };
+  // raceTracks: this page sends race.open with its track and can drive to a race on any track (the room sends a race off
+  // RealFi only to pages that say so)
+  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true };
 }

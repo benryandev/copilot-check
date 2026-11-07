@@ -33,7 +33,7 @@ import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./
 import { myCarDesign } from "./car-design.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
-import { celebrationNote } from "./race-live-math.js";
+import { celebrationNote, raceTrackHere } from "./race-live-math.js";
 import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
@@ -917,7 +917,8 @@ export async function runWorld(entry) {
   initRace({ show, place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: () => { boardId = trackDef()?.id ?? boardId; focusBoard(); } }); // "See it on the board": the raced track's
   initArcade({ show, sound, isDark: () => dark });
   initEmotes({ send: sendEmote, myGroup: car.group, groupFor: peerGroup });
-  initRaceLive({ place: placeCar, note: raceNote, cancelLap: () => raceCancel("Lap cancelled: on the grid"), closeSheets: () => dialogs.forEach((d) => d.open && d.close()), sound, onRaceway: () => inRaceway(car.s.x, car.s.z) });
+  let raceHere = null; // the race track under the car, or null (race-live-math.js raceTrackHere), set in the 16-frame block
+  initRaceLive({ place: placeCar, note: raceNote, cancelLap: () => raceCancel("Lap cancelled: on the grid"), closeSheets: () => dialogs.forEach((d) => d.open && d.close()), sound, raceTrack: () => raceHere });
 
   // ── A new #1 on the Raceway: fireworks for everyone here, a note, the board and ghost refreshed ──
   // The setter hears it from their own post (while the finish sheet is up, so it waits for the sheet to close); everyone
@@ -1341,6 +1342,7 @@ export async function runWorld(entry) {
       }
       raceHud(here);
       raceRefresh(here);
+      raceHere = raceTrackHere({ here: at, active: trackDef()?.id ?? null }); // the Race button's track (race-live.js), after any switch
       redrawRaceButtons();
     }
     animated.forEach((f) => f(t));

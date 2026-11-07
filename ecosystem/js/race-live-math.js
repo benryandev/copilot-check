@@ -35,9 +35,36 @@ export function clockOffset(samples) {
 /** The note for a room error that belongs to live racing, or null: a race asked for away from the Raceway shows the
  *  room's own words (capped), with the same words when an older room sends none. */
 export function raceErrNote(m) {
-  if (!m || m.error !== "race_zone") return null;
-  const why = typeof m.why === "string" && m.why.trim() ? m.why.trim().slice(0, 120) : "Live races run at the Raceway for now";
+  if (!m || (m.error !== "race_zone" && m.error !== "race_track")) return null;
+  const fallback = m.error === "race_track" ? "Drive onto a race track to start a race" : "Live races run at the Raceway for now";
+  const why = typeof m.why === "string" && m.why.trim() ? m.why.trim().slice(0, 120) : fallback;
   return { text: why, ms: 4000 };
+}
+
+// ── Live races on any track (7 Nov 2026) ──
+/** The tracks the room races on (copilot-watch src/world.js WORLD_RACE_TRACKS): a race opens on the host's active track. */
+export const LIVE_TRACKS = Object.freeze(["realfi-v1", "lagoon-v2"]);
+/** The track of a race.open or ok.race: its own, or RealFi from a room that sends none (a room from before tracks). */
+export const liveTrackOf = (m) => (typeof m?.track === "string" && m.track ? m.track : "realfi-v1");
+/** The race track the car is on for the Race button: `here` (racewayOf the car) when it is also the active track and the room
+ *  races on it, else null. Between tracks (the road, a district) or onto another track before the switch: null, so it hides. */
+export const raceTrackHere = ({ here, active }) => (here !== null && here === active && LIVE_TRACKS.includes(here) ? here : null);
+/** "The Lagoon" as it is, "RealFi Raceway" as "the RealFi Raceway", nothing as "the Raceway". */
+export const placeName = (name) => (!name ? "the Raceway" : /^the /i.test(name) ? name : `the ${name}`);
+/** The invite another player sees: the host and the race's track (a no-break space keeps "20 s" together). */
+export const inviteText = (host, trackName) => `${host} started a race on ${placeName(trackName)}. 20 s to the grid.`;
+/** The Who's here sheet's Race button: the track a race started now would run on, if any. */
+export const startLabel = (name) => (name ? `Start a race at ${placeName(name)}` : "Start a race");
+/** The note when the car lands on the grid. */
+export const gridNote = (slot, goIn, trackName) => `On the grid at ${placeName(trackName)}, slot ${slot}. Go in ${goIn} s`;
+/** Where grid slot `k` of `track` is: makes `track` the active one first (switched says whether it changed, so the caller runs
+ *  onTrackChange), then `k`'s spot behind its line, facing up the track. `t` is the terrain: { activeId(), setActive(id),
+ *  at(s), len() }. Null, with nothing changed, for a track this world does not have. */
+export function gridPlacement(track, k, t) {
+  let switched = false;
+  if (t.activeId() !== track) { if (!t.setActive(track)) return null; switched = true; }
+  const g = gridSlot(k), p = t.at(t.len() - g.back);
+  return { switched, x: p.x + p.rx * g.v, z: p.z + p.rz * g.v, heading: Math.atan2(-p.fx, -p.fz) };
 }
 
 /** The note when a new #1 lands. `time` is the record already formatted. `venueName` is the name of the track the record
