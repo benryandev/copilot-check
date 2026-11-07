@@ -58,10 +58,10 @@ export default {
     { s: 247.4, off: 16, len: 40 }, // outside the water jump, facing the landing: s 227.4 to 267.4, its south end 2 m past the inlet's far bank (s 215.9 + halfW 9.5 = 225.4; plan 5 R13)
     { s: 0, off: 16, len: 90 }, // along the start straight, centred on the line ([-40, -60])
   ],
-  // The top 10 board (raceway-math.js boardSpot): on the infield side 66 m past the line and 40 m off it, turned to the grid's
-  // chase camera ([-65, -60]). From there it shows whole at 1024 to 1920 in landscape, beside the gantry and never behind its
-  // beam, and the race card hides less of it than of RealFi's board (Task 12a placement search, 7 Nov 2026)
-  board: { at: [26, -20], face: [-65, -60] },
+  // The top 10 board (raceway-math.js boardSpot): on the infield side 46.5 m past the line and 33 m off it, turned to the
+  // grid's chase camera ([-65, -60]). The nearest spot (Ben, 7 Nov: "move the lagoon board a bit closer") that shows whole at
+  // 1024 to 1920 in landscape, never behind the gantry's beam, with the race card over it no more than over RealFi's board
+  board: { at: [6.5, -27], face: [-65, -60] },
   // The road home (entries.js venueEntry): square off the start straight's outside at s 65 (about [25, -60]), past the start-line
   // stand's end (s 45) and well short of Turn 1's walls (s 119.9), out to the tree belt; the infield is the lake (plan 5 R13)
   home: { s: 65, side: 1 },
