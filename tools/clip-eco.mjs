@@ -16,12 +16,16 @@ try { ({ chromium } = await import('playwright')); } catch {
   ({ chromium } = createRequire(`${g}/`)('playwright'));
 }
 const STILL = process.argv.includes('--still');
+const BASE = process.env.BASE || 'http://localhost:8766'; // the world served locally (qa/serve.mjs on 8766 acts as strikedrive.xyz)
+const CAR = process.argv.find((a) => a.startsWith('--car='))?.slice(6); // a car design 0..3 for the shot (?car=, never saved)
 const here = (p) => new URL(p, import.meta.url).pathname;
-const JUMP = 0, BACK = 40; // the Perpetuals jump; start 40 m before it
+const JUMP = +(process.env.JUMP ?? 0), BACK = 40; // the Perpetuals jump (the clip drives it from 40 m before; the still sets the car in flight past its lip)
+const ALT = +(process.env.ALT ?? 1.4), PAST = +(process.env.PAST ?? 3), VY = +(process.env.VY ?? 3);
 const AIR = 61; // frame at which the car is mid-air (deterministic on the virtual clock)
 // Fixed camera, relative to the car at AIR: ahead, right, up (metres). The still sits close; the clip's camera is
 // further ahead and out to the side, so the car crosses in front of it instead of flying at it.
-const CAM_STILL = { f: 9, r: -6, u: -0.8 }, CAM_CLIP = { f: 15, r: -10, u: -0.4 };
+const SV = (process.env.STILLCAM || '10,-8,-0.2,-5,1.6,50').split(',').map(Number); // f,r,u, look lr,lu, fov
+const CAM_STILL = { f: SV[0], r: SV[1], u: SV[2] }, CAM_CLIP = { f: 15, r: -10, u: -0.4 };
 const CUT = 48, FRAMES = 100, SIZE = STILL ? [2400, 1260] : [1080, 1080];
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -44,7 +48,7 @@ async function openWorld([w, h]) {
     window.__step = (ms) => { now += ms; const q = queue; queue = []; q.forEach((cb) => cb(now)); };
   });
   const page = await ctx.newPage();
-  await page.goto('http://localhost:8766/#light');
+  await page.goto(`${BASE}/${CAR ? `?car=${CAR}` : ''}#light`);
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
   await page.click('#start');
   await page.evaluate(() => new Promise((r) => setTimeout(r, 2500))); // models in
@@ -103,8 +107,16 @@ await page.context().close();
 
 page = await openWorld(SIZE);
 if (STILL) {
-  for (let i = 0; i < AIR; i++) await step(page, 1000 / 30);
-  await aimCamera(page, at, CAM_STILL, { lr: -4.5, lu: 1.2, fov: 50 });
+  // The car is set in flight a little past the lip rather than driven there: the roads and the trees move, the shot must not
+  const at = await page.evaluate(({ JUMP, PAST, VY, ALT }) => {
+    const e = window.__eco, j = e.jumps[JUMP], s = e.car.s;
+    const lx = j.ox + j.fx * (j.length + PAST), lz = j.oz + j.fz * (j.length + PAST);
+    Object.assign(s, { x: lx, z: lz, heading: Math.atan2(-j.fx, -j.fz), speed: 22, steer: 0, vy: VY, air: true, airTime: 0.3 });
+    s.y = e.groundHeight(j.ox + j.fx * j.length, j.oz + j.fz * j.length) + j.height + ALT;
+    e.placeCamera(0, true);
+    return { x: s.x, y: s.y, z: s.z, heading: s.heading };
+  }, { JUMP, PAST, VY, ALT });
+  await aimCamera(page, at, CAM_STILL, { lr: SV[3], lu: SV[4], fov: SV[5] });
   await page.evaluate(() => window.__step(0));
   await page.screenshot({ path: here('./og-eco-world.png') });
   console.log('tools/og-eco-world.png written');
