@@ -60,7 +60,7 @@ export async function createKit({ name, args = process.argv.slice(2), size = [12
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
     page.on('console', (m) => { if (TRACE || m.type() === 'log' && !m.text().startsWith('[eco]')) console.log(m.text()); });
-    await page.goto(`${base}/ecosystem/?mp=0&arrive=${arrive ? 1 : 0}#${theme}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/?mp=0&arrive=${arrive ? 1 : 0}#${theme}`, { waitUntil: 'domcontentloaded' });
     if (arrive) {
       await page.waitForFunction(() => document.body.classList.contains('is-arriving'), null, { timeout: 60000 });
       await page.evaluate(() => { document.getElementById('arrive').style.transition = 'none'; window.__virtual(); });

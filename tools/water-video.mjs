@@ -109,7 +109,7 @@ const SHOTS = [
       for (const el of a.querySelectorAll('.br-label, .arrive-hint')) { el.style.color = ink.color; el.style.textShadow = ink.textShadow; }
       a.querySelector('.br-label').style.fontSize = '0.95rem';
       const hint = a.querySelector('.arrive-hint');
-      hint.textContent = 'strike.benryan.com.au/ecosystem'; hint.style.fontSize = '1.25rem'; hint.style.textTransform = 'none'; hint.style.letterSpacing = '0.02rem'; hint.style.fontWeight = '600';
+      hint.textContent = 'strikedrive.xyz'; hint.style.fontSize = '1.25rem'; hint.style.textTransform = 'none'; hint.style.letterSpacing = '0.02rem'; hint.style.fontWeight = '600';
     }, BLIMP_DEG);
     await rec(page, 3.0, (t) => page.evaluate((t) => {
       const a = document.getElementById('arrive'), o = Math.min(1, Math.max(0, (t - 0.4) / 0.9));

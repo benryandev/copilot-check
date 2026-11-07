@@ -36,7 +36,7 @@ async function world(theme, query = 'mp=0&sound=0&arrive=0') {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
-  await page.goto(`${base}/ecosystem/?${query}#${theme}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?${query}#${theme}`, { waitUntil: 'domcontentloaded' });
   return page;
 }
 const step = (page, n = 1) => page.evaluate(({ n, dt }) => { for (let i = 0; i < n; i++) window.__step(dt); }, { n, dt: DT });
@@ -70,7 +70,7 @@ for (const [name, key, theme] of [['sheet-plinth-night', 'monument-analytics', '
 for (const theme of ['dark', 'light']) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: theme });
   const page = await ctx.newPage();
-  await page.goto(`${base}/ecosystem/stops/#${theme}`, { waitUntil: 'load' });
+  await page.goto(`${base}/stops/#${theme}`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}stops-page-${theme}.png`, timeout: 120000 });

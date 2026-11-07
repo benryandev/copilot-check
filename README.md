@@ -27,7 +27,7 @@ From a report, or with `/paper <wallet>` in [Copilot Watch](https://t.me/Copilot
 
 ## The ecosystem world
 
-[strike.benryan.com.au/ecosystem](https://strike.benryan.com.au/ecosystem/) is a drivable 3D map of Strike's features: nine districts on a ring of dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a timed raceway with a shared leaderboard, the leader's ghost and live races against each other, a yard where every trade on Strike arrives as a crate, other visitors driving around you as named cars (and waving), and a community arcade cabinet. It is a fan-built map on live data, not affiliated with Strike. It lives in `ecosystem/` and shares nothing with the report above except the design kit.
+[strikedrive.xyz](https://strikedrive.xyz/) is a drivable 3D map of Strike's features: nine districts on a ring of dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a timed raceway with a shared leaderboard, the leader's ghost and live races against each other, a yard where every trade on Strike arrives as a crate, other visitors driving around you as named cars (and waving), and a community arcade cabinet. It is a fan-built map on live data, not affiliated with Strike. It lives in `ecosystem/` and shares nothing with the report above except the design kit.
 
 ### How it is built
 

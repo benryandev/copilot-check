@@ -119,7 +119,7 @@ const ctx2 = await browser.newContext({ viewport: { width: 1600, height: 1600 },
 await ctx2.route(/\/race\/(event|time)$/, (r) => r.fulfill({ status: 204, body: '' }));
 const p2 = await ctx2.newPage();
 await p2.addInitScript(() => { try { localStorage.setItem('eco-quality', 'high'); } catch {} });
-await p2.goto(`${base}/ecosystem/?mp=0&arrive=0#light`, { waitUntil: 'domcontentloaded' });
+await p2.goto(`${base}/?mp=0&arrive=0#light`, { waitUntil: 'domcontentloaded' });
 await p2.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
 await p2.click('#start');
 await p2.evaluate(() => new Promise((r) => setTimeout(r, 4000))); // models in

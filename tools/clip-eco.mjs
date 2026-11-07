@@ -44,7 +44,7 @@ async function openWorld([w, h]) {
     window.__step = (ms) => { now += ms; const q = queue; queue = []; q.forEach((cb) => cb(now)); };
   });
   const page = await ctx.newPage();
-  await page.goto('http://localhost:8080/ecosystem/#light');
+  await page.goto('http://localhost:8766/#light');
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
   await page.click('#start');
   await page.evaluate(() => new Promise((r) => setTimeout(r, 2500))); // models in

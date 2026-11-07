@@ -43,7 +43,7 @@ async function open([w, h], { theme = 'light', arrive = false } = {}) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
-  await page.goto(`${base}/ecosystem/?mp=0&arrive=${arrive ? 1 : 0}#${theme}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?mp=0&arrive=${arrive ? 1 : 0}#${theme}`, { waitUntil: 'domcontentloaded' });
   if (arrive) {
     await page.waitForFunction(() => document.body.classList.contains('is-arriving'), null, { timeout: 60000 });
     await page.evaluate(() => { document.getElementById('arrive').style.transition = 'none'; window.__virtual(); });

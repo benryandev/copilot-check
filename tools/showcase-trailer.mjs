@@ -202,7 +202,7 @@ const SHOTS = [
       const a = document.getElementById('arrive');
       a.style.transition = 'none'; a.hidden = false; a.style.opacity = '0';
       const hint = a.querySelector('.arrive-hint');
-      hint.textContent = 'strike.benryan.com.au/ecosystem'; hint.style.fontSize = '1.05rem'; hint.style.textTransform = 'none';
+      hint.textContent = 'strikedrive.xyz'; hint.style.fontSize = '1.05rem'; hint.style.textTransform = 'none';
     });
     await rec(page, 3.2, (t) => page.evaluate((t) => {
       const a = document.getElementById('arrive'), o = Math.min(1, Math.max(0, (t - 0.5) / 0.9));

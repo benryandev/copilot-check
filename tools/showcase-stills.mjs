@@ -35,7 +35,7 @@ async function open(theme) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
-  await page.goto(`${base}/ecosystem/?mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
   await page.click('#start');
   await page.evaluate(() => new Promise((r) => setTimeout(r, 2500))); // models in

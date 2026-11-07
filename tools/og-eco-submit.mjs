@@ -18,7 +18,7 @@ if (!process.argv.includes('--card')) {
   const ctx = await browser.newContext({ viewport: { width: 2400, height: 1260 } });
   await ctx.addInitScript(() => { try { localStorage.setItem('eco-quality', 'high'); } catch {} });
   const page = await ctx.newPage();
-  await page.goto('http://localhost:8080/ecosystem/#light');
+  await page.goto('http://localhost:8766/#light');
   await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
   await page.click('#start');
   await page.evaluate(() => window.__eco.teleport('copilot-watch'));
