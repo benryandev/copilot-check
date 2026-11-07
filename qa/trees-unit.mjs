@@ -199,8 +199,12 @@ test('every drawn trunk is solid and no hidden one is; the phone and low tiers d
   assert.equal(mesh.count, N); check();
   mesh.userData.setDensity(treeDensity('phone'));
   assert.ok(Math.abs(mesh.count - N / 2) <= 1, `phone ${mesh.count} of ${N}`); check();
-  const half = trees(mesh), q = [0, 0, 0, 0]; for (const t of half) q[(Math.floor((Math.atan2(t.z, t.x) + Math.PI) / (Math.PI / 2))) % 4]++;
-  for (const n of q) assert.ok(n > half.length / 10, `the phone's half spread over the world: ${q}`);
+  // The half drawn is spread over the world: each quadrant keeps about half of its own trees. (Measured against the quadrant's
+  // own count, not the whole: how many trees a quadrant has is the world's layout, and the Lagoon's woods and RealFi's
+  // clearing make them uneven; Task 4b's placement took the south-east quadrant to 9% of the whole.)
+  const quad = (list) => { const q = [0, 0, 0, 0]; for (const t of list) q[(Math.floor((Math.atan2(t.z, t.x) + Math.PI) / (Math.PI / 2))) % 4]++; return q; };
+  const half = quad(trees(mesh)), whole = quad(trees(mesh, N));
+  half.forEach((n, i) => assert.ok(n > whole[i] * 0.35 && n < whole[i] * 0.65, `the phone's half spread over the world: ${half} of ${whole}`));
   mesh.userData.setDensity(treeDensity('high')); assert.equal(mesh.count, N); check();
   const thin = buildWorldTrees(new THREE.Scene(), pal, { density: 0.5 });
   assert.equal(thin.userData.total, N); assert.ok(thin.userData.boxes.slice(thin.count).every((b) => b.minX > b.maxX));

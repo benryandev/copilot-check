@@ -184,36 +184,38 @@ for (const key of RING_KEYS) {
 
 // ── The Lagoon (tracks-in-world, 7 Nov 2026): its venue track moved into the hub, northeast past Earn & Collateral ──
 // Placed by its venue frame (track-math.js placeTrack): world = at + Rot(turn) · venue. Ben's sketch (map "A") put the centre
-// at (355, -288) turned -0.68; that turn points the start straight's outside at s 65 (track.home, where the venue page's road
-// home left it) away from the ring. Turned 0.52 it faces the ring, and the centre moves in to keep the Lagoon about 300 m
-// from HQ, as Ben agreed (about a 12 second drive): the closest point is 297 m from HQ, 161 m from RealFi, 63 m from Earn's
-// plaza and 104 m from Collateral's, and over 110 m from the Earn ring roads (qa/content-unit.mjs). Its road runs 140 m from
-// Collateral; its farthest point, 483 m from HQ, sets the world's radius (terrain.js worldRadiusFor: 530).
-export const LAGOON_PLACE = { at: [249, -275], turn: 0.52 };
+// at (355, -288) turned -0.68. Its road from Collateral joins the start straight's outside behind the start line (Ben, 7 Nov:
+// a driver arriving turns onto the straight and finds the grid ahead), so the turn makes that side face the ring and the
+// centre keeps the Lagoon about 300 m from HQ, as Ben agreed (about a 12 second drive). The closest point is 287 m from HQ,
+// 159 m from RealFi, 49 m from Earn's plaza and 125 m from Collateral's, and over 115 m from the Earn ring roads
+// (qa/content-unit.mjs). Its road runs 135 m; its farthest point, 529 m from HQ, sets the world's radius (terrain.js
+// worldRadiusFor: 575).
+export const LAGOON_PLACE = { at: [330, -237], turn: 0.31 };
 export const LAGOON = placeTrack(lagoon, LAGOON_PLACE);
 DISTRICTS.lagoon = { key: "lagoon", name: LAGOON.name, colour: 0x2fa7c9, board: null, ring: -1, centre: LAGOON_PLACE.at, radius: 165, plaza: false };
-// Where a track's road meets it, from its `home` ({ s, side }): square off the centreline at s, clear of the track's edge by
-// 4 m plus the road's half width (3.6, terrain.js ROAD_HALF), as the venue page's road home started (portal-math.js
-// venueArchRoad). x, z the point; nx, nz the unit direction away from the track.
-export function homeMouth(track) {
-  const g = track.at(track.home.s), sg = Math.sign(track.home.side) || 1, nx = -g.fz * sg, nz = g.fx * sg, d = track.half + 4 + 3.6;
-  return { x: g.x + nx * d, z: g.z + nz * d, nx, nz };
+// Where the Lagoon's road joins it: 62 m behind the start line on the straight's outside, 18 m past the last corner's exit
+// ([-120, -60], s -80) and 13 m short of the start-line stand's end (s -45) with the road's half width taken off
+export const LAGOON_JOIN = LAGOON.len - 62;
+// The point on a track's outside edge (its right, where `side` is +1; the home side) at s, and the unit direction away from it
+export function trackJoin(track, s, side = 1) {
+  const g = track.at(s), nx = -g.fz * side, nz = g.fx * side;
+  return { x: g.x + nx * track.half, z: g.z + nz * track.half, nx, nz, s };
 }
-// A road from a district's ring exit to a track's home: it leaves the exit as the venue roads did (half way between the
-// ring road's direction and straight out from HQ) for 20 m, runs straight on to 40 m short of the track, then square into
-// the home along the venue page's road home, so the ground beside the track keeps the venue's heights (terrain.js). Four
-// points in line at the end keep the curve's last 30 m straight (a Catmull-Rom span is straight when its four points are).
-function trackRoad(key, toward, to, track) {
+// A road from a district's ring exit to a track: it leaves the exit as the venue roads did (half way between the ring road's
+// direction and straight out from HQ) for 20 m, runs straight on to 40 m short of the track, then square into the track's
+// edge at the join. Four points in line at the end keep its last 30 m straight (a Catmull-Rom span is straight when its four
+// points are).
+function trackRoad(key, toward, to, join) {
   const d = DISTRICTS[key], exit = d.exits.find((e) => e.to === toward);
   const ol = Math.hypot(...d.centre), ux = exit.dir[0] + d.centre[0] / ol, uz = exit.dir[1] + d.centre[1] / ol, ul = Math.hypot(ux, uz);
   const [x0, z0] = exit.at, b = [x0 + (ux / ul) * 20, z0 + (uz / ul) * 20];
-  const m = homeMouth(track), on = (k) => [m.x + m.nx * k, m.z + m.nz * k], p = on(40);
+  const on = (k) => [join.x + join.nx * k, join.z + join.nz * k], p = on(40);
   const lerp = (k) => [b[0] + (p[0] - b[0]) * k, b[1] + (p[1] - b[1]) * k];
   return { kind: "track-road", from: key, to, points: [exit.at, b, lerp(1 / 3), lerp(2 / 3), p, on(30), on(20), on(10), on(0)] };
 }
 // The Lagoon's roads go after every other road, so the indices above (TRACK_ROAD, the jumps' spokes) are unchanged
 ROADS.push({ kind: "track", track: LAGOON.id, from: "lagoon", to: "lagoon", closed: true, half: LAGOON.half, points: LAGOON.worldPoints });
-ROADS.push(trackRoad("collateral", "earn", "lagoon", LAGOON));
+ROADS.push(trackRoad("collateral", "earn", "lagoon", trackJoin(LAGOON, LAGOON_JOIN)));
 // Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. Each has one
 // road of kind "track" in ROADS naming it (`track: id`).
 export const TRACKS = [{ key: "raceway", track: TRACK }, { key: "lagoon", track: LAGOON }];

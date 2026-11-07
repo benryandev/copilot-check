@@ -211,6 +211,11 @@ export function buildTreeBelt(scene, radius, palette, { density = 1 } = {}) {
   return mesh;
 }
 
+// The even spots, then the odd ones (spaced() keeps that order), each group in a seeded random order
+function shuffledHalves(spots, rand) {
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  return [...shuffle(spots.filter((t) => !t.odd)), ...shuffle(spots.filter((t) => t.odd))];
+}
 /** The hub's trees: a jittered grid of worldCell over the open ground and of woodCell within TREES.woods of each placed track's
  * extent, every spot under worldClear, `gap` apart, and clear of `near(x, z, r)`'s colliders (the runner's collidersNear; none
  * in node). One InstancedMesh, seeded, so the same trees on every load; every drawn trunk solid (userData.boxes). */
@@ -231,7 +236,9 @@ export function buildWorldTrees(scene, palette, { density = 1, near = null } = {
   const R = WORLD.radius, rand = rng(29);
   const open = cells([WORLD.cx, WORLD.cz], [1, 0], [0, 1], [-R, R], [-R, R], TREES.worldCell, (x, z) => !inWoods(x, z) && free(x, z), rand);
   const wood = woods.flatMap((w) => cells([w.x, w.z], [1, 0], [0, 1], [-w.r, w.r], [-w.r, w.r], TREES.woodCell, (x, z) => Math.hypot(x - w.x, z - w.z) <= w.r && free(x, z), rand));
-  const spots = spaced([...wood, ...open], TREES.gap);
+  // Each parity shuffled (seeded): the even trees outnumber half, so in scan order the phone's half would drop the last
+  // cells scanned, the east of the world; shuffled, every part of the world keeps about half its trees (Task 4b)
+  const spots = shuffledHalves(spaced([...wood, ...open], TREES.gap), rand);
   const mesh = solid(instanced(scene, spots, palette, density), spots);
   mesh.name = "world-trees";
   return mesh;
