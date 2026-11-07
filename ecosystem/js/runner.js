@@ -1003,7 +1003,7 @@ export async function runWorld(entry) {
     const r = celebrateOnce(celebrated, rec, Date.now());
     celebrated = r.seen;
     if (!r.fire) return;
-    if (!self) { fetchTop(rec.track); refreshGhost(rec.track); } // the record's own track (the active one when the room says none)
+    if (!self) { fetchTop(rec.track || undefined); refreshGhost(rec.track || undefined); } // the record's own track (the active one when the room says none)
     if (anyOpen()) celebrationPending = { rec, self };
     else showCelebration({ rec, self });
   }
@@ -1382,12 +1382,6 @@ export async function runWorld(entry) {
       // The chase camera widens a little while boosting, and comes back
       const wantFov = baseFov + (info.boost > 0 ? 7 : 0);
       if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * (1 - Math.exp(-dt * 6)); camera.updateProjectionMatrix(); }
-      // The track raced follows the car: entering another track's raceway between laps makes it the active one
-      const cur = trackDef()?.id ?? null;
-      if (cur !== null) {
-        const id = activeFor({ here: racewayOf(car.s.x, car.s.z), current: cur, lapRunning: lapRunning() || raceOnGrid() });
-        if (id !== cur && setActiveTrack(id)) onTrackChange(id);
-      }
       raceTick(px, pz, car.s.x, car.s.z, car.s.heading, dt);
       raceLiveTick();
       sendPose(car.s, jumped, performance.now());
@@ -1422,7 +1416,15 @@ export async function runWorld(entry) {
     else if (!debugCam) { placeCamera(dt); stuntTick(dt); focusTick(dt); cineCam?.(dt); }
     if ((frameNo++ & 15) === 0) {
       if (!debugCam) cullDistricts();
-      const here = inRaceway(car.s.x, car.s.z);
+      // The track raced follows the car: entering another track's raceway between laps makes it the active one (a lap left
+      // running there is cancelled first). Every 16 frames is soon enough: the raceway reaches 30 m past the road, about
+      // 1.25 s at the car's 24 m/s top speed, and 16 frames is 0.27 s at 60 fps (1.07 s even at 15 fps).
+      const at = racewayOf(car.s.x, car.s.z), here = at !== null, cur = trackDef()?.id ?? null;
+      if (cur !== null) {
+        const sw = activeFor({ here: at, current: cur, lapRunning: lapRunning(), held: raceOnGrid() });
+        if (sw.cancel) raceCancel("Lap cancelled: another track");
+        else if (sw.id !== cur && setActiveTrack(sw.id)) onTrackChange(sw.id);
+      }
       raceHud(here);
       raceRefresh(here);
       redrawRaceButtons();
