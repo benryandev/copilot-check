@@ -595,12 +595,41 @@ export function groundVertexHeight(x, z) {
   const w = waterInfo(x, z, waterReach), nearRiver = w.d < w.half + 3;
   return terrainHeight(x, z, info) - kerbLift(x, z, info) - (nearRiver ? 0.15 : 0); // no kerb in the coarse mesh: its cells are metres wide and would alias the lip
 }
+// The ground keeps its full detail only where something shapes it: the box round every road (with roadInfo's reach), every
+// body of water and every placed track's hills, GROUND_MARGIN m wider. Outside it the land is plain hills and trees, and the
+// grid lines there are GROUND_COARSE times as far apart (tracks-in-world, 7 Nov: the world at 575 m doubled the ground built
+// at load; the plain band past the content is about half the vertices and none of the detail).
+export const GROUND_COARSE = 2, GROUND_MARGIN = 10;
+export function groundDetailBox() {
+  const b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  const add = (x, z, m) => { b.x0 = Math.min(b.x0, x - m); b.x1 = Math.max(b.x1, x + m); b.z0 = Math.min(b.z0, z - m); b.z1 = Math.max(b.z1, z + m); };
+  for (const r of roads) for (const [x, z] of r.pts) add(x, z, r.half + 26 + GROUND_MARGIN);
+  for (const w of waters) for (const [x, z] of w.pts || []) add(x, z, waterReach + GROUND_MARGIN);
+  for (const f of hillFrames) add(f.ax, f.az, f.to + GROUND_MARGIN);
+  for (const d of Object.values(districts())) if (d.centre) add(d.centre[0], d.centre[1], (d.radius || 0) + GROUND_MARGIN);
+  return b;
+}
+/** Grid lines along one axis from lo to hi: `step` m apart (or a little less) across [a, b], `coarse` times that outside,
+ * every span even, the first and last lines on lo and hi exactly. */
+export function groundLines(lo, hi, a, b, step, coarse = GROUND_COARSE) {
+  a = Math.max(lo, Math.min(hi, a)); b = Math.max(a, Math.min(hi, b));
+  const out = [];
+  const span = (from, to, s) => { const n = Math.max(1, Math.ceil((to - from) / s - 1e-9)); for (let i = 0; i < n; i++) out.push(from + ((to - from) * i) / n); };
+  if (a > lo) span(lo, a, step * coarse);
+  if (b > a) span(a, b, step);
+  if (hi > b) span(b, hi, step * coarse);
+  out.push(hi);
+  return out;
+}
 export function buildGround(segments, palette) {
-  const size = WORLD.radius * 2 + 40;
-  const geo = new THREE.PlaneGeometry(size, size, segments, segments);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(WORLD.cx, 0, WORLD.cz);
+  const size = WORLD.radius * 2 + 40, step = size / segments, box = groundDetailBox();
+  const xs = groundLines(WORLD.cx - size / 2, WORLD.cx + size / 2, box.x0, box.x1, step);
+  const zs = groundLines(WORLD.cz - size / 2, WORLD.cz + size / 2, box.z0, box.z1, step);
+  // A plane with the same vertex order and triangles as before, each vertex moved onto its grid line (no map, so no UVs to fix)
+  const geo = new THREE.PlaneGeometry(size, size, xs.length - 1, zs.length - 1);
+  geo.rotateX(-Math.PI / 2); // row 0 lands at the plane's −z edge, column 0 at its −x edge
   const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setXYZ(i, xs[i % xs.length], 0, zs[Math.floor(i / xs.length)]);
   const shade = new Float32Array(pos.count); // 0..1 variation, coloured per theme
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);

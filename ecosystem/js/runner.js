@@ -110,7 +110,8 @@ export async function runWorld(entry) {
   // The loader's first three steps say what this world builds
   const STEPS = ["Laying the roads", "Raising the districts", "Marking out the raceway"];
   await load.step(STEPS[0]);
-  // Ground segments grow with the world (it reached past Partners for the raceway), same density
+  // Ground segments grow with the world (it reached past Partners for the raceway), same density where anything is built;
+  // buildGround spaces its lines wider in the plain band past the roads and tracks
   let ground = buildGround(Math.round((tier().ground * WORLD.radius) / 280), pal());
   const roadMesh = buildRoads(pal());
   const jumpMesh = buildJumps(pal());
