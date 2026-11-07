@@ -1,6 +1,7 @@
-// Pieces every generated page shares (the stops page, the guides): the site origin, escaping, the kit's head links,
+// Pieces every generated page shares (the stops page, the guides): the two site origins (the world on strikedrive.xyz, Copilot Check on strike.benryan.com.au), escaping, the kit's head links,
 // icons, and the Check page's theme toggle, so the pages feel like one site.
-export const SITE = 'https://strike.benryan.com.au';
+import { WORLD_ORIGIN, CHECK_ORIGIN } from './routes.mjs';
+export { WORLD_ORIGIN, CHECK_ORIGIN };
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const ICON_LINKS = `  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">

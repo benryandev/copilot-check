@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://strikedrive.xyz/sitemap.xml

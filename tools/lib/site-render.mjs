@@ -2,13 +2,13 @@
 // text), the sitemap, and the review markdown Ben reads before a sheet goes live. Pure strings, no DOM;
 // run by tools/site-pages.mjs, checked by qa/site-pages-unit.mjs (drift) and qa/site-render-unit.mjs.
 
-import { SITE, esc, THEME_TOGGLE } from './site-common.mjs';
+import { WORLD_ORIGIN, CHECK_ORIGIN, esc, THEME_TOGGLE } from './site-common.mjs';
 import { guidePath, guidesForStop, sortedGuides } from './guide-render.mjs';
 export { THEME_TOGGLE };
 const DOCS = 'https://docs.strikefinance.org';
 
 // Tracks (content.js TRACKS past the Raceway, tools/site-pages.mjs trackListings): a name, one line and the link into the
-// world that lands on the track's grid (/ecosystem/?track=<slug>). An empty list adds nothing.
+// world that lands on the track's grid (/?track=<slug>). An empty list adds nothing.
 const trackList = (ctx) => ctx.tracks || [];
 
 // Page order: the hub, the ring clockwise from north (content.js ORDER), then the two off-ring places.
@@ -30,8 +30,8 @@ const DISTRICT_LINES = {
   yard: 'Every fill on Strike\'s order books, arriving as crates on a conveyor.',
 };
 
-export const stopHref = (key) => `/ecosystem/?stop=${encodeURIComponent(key)}`;
-export const districtHref = (key) => `/ecosystem/?district=${encodeURIComponent(key)}`;
+export const stopHref = (key) => `/?stop=${encodeURIComponent(key)}`;
+export const districtHref = (key) => `/?district=${encodeURIComponent(key)}`;
 
 // The stops a reader can learn something from: not the empty Builders' Row plots, not the arcade cabinets.
 export const publicStops = (stops) => stops.filter((s) => s.shape !== 'plot' && !s.arcade);
@@ -90,13 +90,13 @@ ${byDistrict(stops, key).map((s) => renderStop(s, labels, guides)).join('\n')}
 function jsonLd(ctx) {
   const { stops, districts, generated } = ctx;
   // Name and link only: the summaries are already in the page, and repeating 69 of them doubled its size
-  const items = publicStops(stops).map((s, i) => ({ '@type': 'ListItem', position: i + 1, name: `${s.name} (${districts[s.district].name})`, url: `${SITE}${stopHref(s.key)}` }));
+  const items = publicStops(stops).map((s, i) => ({ '@type': 'ListItem', position: i + 1, name: `${s.name} (${districts[s.district].name})`, url: `${WORLD_ORIGIN}${stopHref(s.key)}` }));
   const data = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebPage', '@id': `${SITE}/ecosystem/stops/`, url: `${SITE}/ecosystem/stops/`, name: 'Every stop in the Strike ecosystem',
+      { '@type': 'WebPage', '@id': `${WORLD_ORIGIN}/stops/`, url: `${WORLD_ORIGIN}/stops/`, name: 'Every stop in the Strike ecosystem',
         description: 'Every district and every stop in the drivable Strike ecosystem map, as text.', dateModified: generated, inLanguage: 'en',
-        isPartOf: { '@type': 'WebSite', name: 'Copilot Check', url: `${SITE}/` },
+        isPartOf: { '@type': 'WebSite', name: 'Strike Ecosystem', url: `${WORLD_ORIGIN}/` },
         author: { '@type': 'Person', name: 'Ben Ryan', url: 'https://benryan.com.au' } },
       { '@type': 'ItemList', name: 'Stops in the Strike ecosystem world', numberOfItems: items.length, itemListOrder: 'https://schema.org/ItemListOrderAscending', itemListElement: items },
     ],
@@ -115,20 +115,20 @@ export function renderStopsPage(ctx) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Every stop in the Strike ecosystem</title>
   <meta name="description" content="Every district and every stop in the drivable Strike ecosystem map, as text: what each feature does, in plain words, with a link that opens the world at that pad.">
-  <link rel="canonical" href="${SITE}/ecosystem/stops/">
+  <link rel="canonical" href="${WORLD_ORIGIN}/stops/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Strike Ecosystem">
   <meta property="og:title" content="Every stop in the Strike ecosystem">
   <meta property="og:description" content="The drivable Strike map as text: ${n} stops across ${order.length} districts, each with a link into the world.">
-  <meta property="og:url" content="${SITE}/ecosystem/stops/">
-  <meta property="og:image" content="${SITE}/ecosystem/img/og.png">
+  <meta property="og:url" content="${WORLD_ORIGIN}/stops/">
+  <meta property="og:image" content="${WORLD_ORIGIN}/ecosystem/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Strike Ecosystem: an aerial view of Strike HQ and the dirt roads out to its districts.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Every stop in the Strike ecosystem">
   <meta name="twitter:description" content="The drivable Strike map as text: ${n} stops across ${order.length} districts, each with a link into the world.">
-  <meta name="twitter:image" content="${SITE}/ecosystem/img/og.png">
+  <meta name="twitter:image" content="${WORLD_ORIGIN}/ecosystem/img/og.png">
   <script type="application/ld+json">${jsonLd(ctx)}</script>
   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/img/favicon.ico" sizes="32x32">
@@ -155,7 +155,7 @@ export function renderStopsPage(ctx) {
       </div>
       <h1>Every stop in the Strike ecosystem</h1>
       <p class="lede">Every district and every stop in the drivable map, as text. Each "Drive there" opens the world at that pad. Figures marked live are read from Strike's public API on the pad itself.</p>
-      <p class="stops-actions"><a class="br-button" href="/ecosystem/">Drive the world</a> <a class="br-button br-button--secondary" href="/">Copilot Check</a></p>
+      <p class="stops-actions"><a class="br-button" href="/">Drive the world</a> <a class="br-button br-button--secondary" href="https://strike.benryan.com.au/">Copilot Check</a></p>
     </div>
   </header>
   <div class="wrap stops-body">
@@ -192,37 +192,54 @@ ${entries.map((e) => `  <url>\n    <loc>${esc(e.loc)}</loc>\n    <lastmod>${esc(
 `;
 }
 
-// /llms.txt (llmstxt.org): the site's name, a one-paragraph summary, then the tools, the world and the guides, each
-// entry a link and one line. The guides come from guides.json, so a new guide appears on the next site-pages run.
+// llms.txt (llmstxt.org), one per host. Copilot Check's (strike.benryan.com.au/llms.txt) names the tools and points to the
+// world's; the world's (strikedrive.xyz/llms.txt, written to ecosystem/llms.txt) lists the world, its tracks and every guide.
+// Each entry is a link and one line; the guides come from guides.json, so a new guide appears on the next site-pages run.
 // No dates inside, so the file's bytes move only when an entry does.
-export function renderLlmsTxt({ guides, tracks = [] }) {
-  const entry = (name, url, line) => `- [${name}](${url}): ${line}`;
-  const guideEntries = sortedGuides(guides).map((g) => entry(g.title, SITE + guidePath(g.slug), g.subtitle));
-  const trackSection = tracks.length ? `## Tracks
+const llmsEntry = (name, url, line) => `- [${name}](${url}): ${line}`;
 
-${tracks.map((t) => entry(t.name, SITE + t.url, t.line)).join('\n')}
-
-` : '';
+export function renderLlmsTxt() {
+  const entry = llmsEntry;
   return `# Copilot Check
 
-> Independent tools for copy trading on Strike Finance, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets: check a wallet before copying it, paper-copy it with your own settings, get an alert when a copy needs a look, and learn Strike through a drivable 3D map of its ecosystem and plain-English guides.
+> Independent tools for copy trading on Strike Finance, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets: check a wallet before copying it, paper-copy it with your own settings, and get an alert when a copy needs a look.
 
 Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice; past results do not predict future ones. The tools run in the browser against Strike's and Hyperliquid's public APIs and store nothing about a visitor; a paper copy keeps only the wallet and its settings, for 30 days. Source: https://github.com/benryandev/copilot-check.
 
 ## Tools
 
-${entry('Copilot Check', SITE + '/', 'paste a Hyperliquid wallet and see how much of its profit Strike can copy, what it holds now, the catches in its record, and how a copy would have done at your size in both copy modes.')}
-${entry('Paper copy', SITE + '/paper.html', 'a paper copy of a wallet with your Strike copy settings, replayed on its real trades with no money; started from a report, or with /paper in Copilot Watch.')}
+${entry('Copilot Check', CHECK_ORIGIN + '/', 'paste a Hyperliquid wallet and see how much of its profit Strike can copy, what it holds now, the catches in its record, and how a copy would have done at your size in both copy modes.')}
+${entry('Paper copy', CHECK_ORIGIN + '/paper.html', 'a paper copy of a wallet with your Strike copy settings, replayed on its real trades with no money; started from a report, or with /paper in Copilot Watch.')}
 ${entry('Copilot Watch', 'https://t.me/CopilotWatchBot', 'a Telegram bot that sends Telegram and Discord alerts when a copy needs a look; source at https://github.com/benryandev/copilot-watch.')}
 
 ## The ecosystem world
 
-${entry('Strike Ecosystem', SITE + '/ecosystem/', 'a drivable 3D map of Strike\'s features, with districts on dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a raceway, and a yard where every trade on Strike arrives as a crate.')}
-${entry('Every stop, as text', SITE + '/ecosystem/stops/', 'every district and every stop in the world as plain text, what each feature does, each with a link that opens the world at that pad.')}
+${entry('Strike Ecosystem', WORLD_ORIGIN + '/', 'a drivable 3D map of Strike\'s features and plain-English guides to Strike, on their own site; its own list of pages is at ' + WORLD_ORIGIN + '/llms.txt.')}
+`;
+}
+
+export function renderWorldLlmsTxt({ guides, tracks = [] }) {
+  const entry = llmsEntry;
+  const guideEntries = sortedGuides(guides).map((g) => entry(g.title, WORLD_ORIGIN + guidePath(g.slug), g.subtitle));
+  const trackSection = tracks.length ? `## Tracks
+
+${tracks.map((t) => entry(t.name, WORLD_ORIGIN + t.url, t.line)).join('\n')}
+
+` : '';
+  return `# Strike Ecosystem
+
+> A drivable 3D map of the Strike Finance ecosystem, and plain-English guides to Strike, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets.
+
+Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The map reads Strike's public API in the browser and stores nothing about a visitor. Made by the same author as Copilot Check (${CHECK_ORIGIN}/), a tool that checks a Hyperliquid wallet before it is copied on Strike. Source: https://github.com/benryandev/copilot-check.
+
+## The ecosystem world
+
+${entry('Strike Ecosystem', WORLD_ORIGIN + '/', 'a drivable 3D map of Strike\'s features, with districts on dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a raceway, and a yard where every trade on Strike arrives as a crate.')}
+${entry('Every stop, as text', WORLD_ORIGIN + '/stops/', 'every district and every stop in the world as plain text, what each feature does, each with a link that opens the world at that pad.')}
 
 ${trackSection}## Guides
 
-${entry('Strike guides: start here', SITE + '/ecosystem/guides/', 'plain-English guides to Strike, from what a perp is to a first small trade, each one opening inside the world.')}
+${entry('Strike guides: start here', WORLD_ORIGIN + '/guides/', 'plain-English guides to Strike, from what a perp is to a first small trade, each one opening inside the world.')}
 ${guideEntries.join('\n')}
 `;
 }

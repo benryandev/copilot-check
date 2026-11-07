@@ -3,10 +3,12 @@
 // and images on their own line through a hook. Anything else throws, so a draft cannot sneak in raw HTML, code
 // fences or an H1. Text is escaped. Unit tests: qa/md-unit.mjs.
 
+import { WORLD_HOST, CHECK_HOST } from './routes.mjs';
+
 export const slugify = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const SITE_HOST = 'strike.benryan.com.au';
+const INTERNAL_HOSTS = [CHECK_HOST, WORLD_HOST];
 const unsupported = (line) => new Error(`unsupported markdown: ${line.slice(0, 40)}`);
 
 // Inline marks on already-escaped text: links, then bold, then italics (links first so URLs keep their characters)
@@ -14,7 +16,7 @@ export function inline(raw) {
   if (/<[a-zA-Z/!]/.test(raw) || raw.includes('`')) throw unsupported(raw);
   let s = esc(raw);
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, url) => {
-    const external = /^https?:\/\//.test(url) && !url.startsWith(`https://${SITE_HOST}`);
+    const external = /^https?:\/\//.test(url) && !INTERNAL_HOSTS.some((h) => url === `https://${h}` || url.startsWith(`https://${h}/`));
     return `<a href="${url}"${external ? ' rel="noopener"' : ''}>${text}</a>`;
   });
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the committed site pages from the world's data: ecosystem/stops/index.html, the guides, sitemap.xml, llms.txt and
+// Writes the committed site pages from the world's data: ecosystem/stops/index.html, the guides, both hosts' sitemap.xml and llms.txt (Check's at the root, the world's under ecosystem/) and
 // docs/stops-review.md (the markdown Ben reads before a sheet goes live; copied to the Strike repo's
 // docs/ECOSYSTEM-SHEETS.md), plus tools/lib/site-pages-state.json, which remembers each page's content
 // hash and the date it last changed, so a sitemap <lastmod> moves only when the page does.
@@ -13,11 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { STOPS, DISTRICTS, TRACKS } from '../ecosystem/js/content.js';
 import { trackSlug } from '../ecosystem/js/deeplink-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
-import { ORDER, renderLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
+import { WORLD_ORIGIN, CHECK_ORIGIN, WORLD_HOST } from './lib/routes.mjs';
+import { ORDER, renderLlmsTxt, renderWorldLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
 import { guidePath, renderGuidePage, renderGuidesIndex, renderGuidesModule, renderStillsCss } from './lib/guide-render.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SITE = 'https://strike.benryan.com.au';
 const STATE_PATH = 'tools/lib/site-pages-state.json';
 const GUIDES_PATH = 'tools/lib/guides.json';
 const DATE_MARK = '__LASTMOD__';
@@ -41,18 +41,21 @@ function hashFiles(paths) {
 
 // Pages in the sitemap. Static ones hash their backing files; rendered ones (the stops page, the guides) hash their
 // own render. The guides come from tools/lib/guides.json (tools/guide-build.mjs), one page each plus the index.
-const PAGES = [
-  { path: '/', files: ['index.html', 'src', 'css'] },
-  { path: '/ecosystem/', files: ['ecosystem/index.html', 'ecosystem/js', 'ecosystem/ecosystem.css', GUIDES_PATH] }, // the world's sheets link the guides
-  { path: '/ecosystem/stops/', render: 'stops' },
-  { path: '/ecosystem/submit/', files: ['ecosystem/submit'] },
-  { path: '/ecosystem/guides/', render: 'guides-index' },
+// Two sites, two sitemaps: Copilot Check's one page on strike.benryan.com.au, the world's pages on strikedrive.xyz (paths are
+// the public ones; the files sit under ecosystem/). The state keys the world's pages by host + path, since both sites have a '/'.
+const CHECK_PAGES = [{ path: '/', files: ['index.html', 'src', 'css'] }];
+const WORLD_PAGES = [
+  { path: '/', files: ['ecosystem/index.html', 'ecosystem/js', 'ecosystem/ecosystem.css', GUIDES_PATH] }, // the world's sheets link the guides
+  { path: '/stops/', render: 'stops' },
+  { path: '/submit/', files: ['ecosystem/submit'] },
+  { path: '/guides/', render: 'guides-index' },
 ];
+export const stateKey = (host, path) => (host === 'check' ? path : WORLD_HOST + path);
 
 // The tracks past the Raceway (RealFi is the Raceway district's stop), each listed by its link into the world, which lands
 // on its grid (deeplink-math.js). They are not pages: the old /ecosystem/tracks/<slug>/ pages redirect there (vercel.json),
 // so the sitemap and the state carry none.
-export const trackListings = (list = TRACKS) => list.filter((t) => t.line).map((t) => ({ key: t.key, name: t.track.name, url: `/ecosystem/?track=${trackSlug(t.track.id)}`, line: t.line }));
+export const trackListings = (list = TRACKS) => list.filter((t) => t.line).map((t) => ({ key: t.key, name: t.track.name, url: `/?track=${trackSlug(t.track.id)}`, line: t.line }));
 
 export function readState() {
   try { return JSON.parse(readFileSync(join(ROOT, STATE_PATH), 'utf8')); } catch { return {}; }
@@ -72,16 +75,19 @@ export function buildAll({ state = readState(), today = isoToday(), guidesFile =
     'guides-index': () => renderGuidesIndex(guidesFile, base),
   };
   for (const g of Object.values(guides)) renders[g.slug] = () => renderGuidePage(g, base);
-  const pages = [...PAGES, ...Object.values(guides).map((g) => ({ path: guidePath(g.slug), render: g.slug }))];
+  const worldPages = [...WORLD_PAGES, ...Object.values(guides).map((g) => ({ path: guidePath(g.slug), render: g.slug }))];
   const next = {};
-  const entries = pages.map((p) => {
+  const entriesFor = (host, origin, pages) => pages.map((p) => {
     const hash = p.render ? sha(renders[p.render]()) : hashFiles(p.files);
-    const prev = state[p.path];
+    const key = stateKey(host, p.path);
+    const prev = state[key];
     const lastmod = prev && prev.hash === hash ? prev.lastmod : today;
-    next[p.path] = { hash, lastmod };
-    return { loc: SITE + p.path, lastmod };
+    next[key] = { hash, lastmod };
+    return { loc: origin + p.path, lastmod };
   });
-  const generated = next['/ecosystem/stops/'].lastmod;
+  const checkEntries = entriesFor('check', CHECK_ORIGIN, CHECK_PAGES);
+  const worldEntries = entriesFor('world', WORLD_ORIGIN, worldPages);
+  const generated = next[stateKey('world', '/stops/')].lastmod;
   const ctx = { ...base, generated };
   return [
     { path: 'ecosystem/stops/index.html', content: renderStopsPage(ctx) },
@@ -89,8 +95,10 @@ export function buildAll({ state = readState(), today = isoToday(), guidesFile =
     ...Object.values(guides).map((g) => ({ path: `ecosystem/guides/${g.slug}/index.html`, content: renderGuidePage(g, base) })),
     { path: 'ecosystem/guides/stills.css', content: renderStillsCss(guidesFile) },
     { path: 'ecosystem/js/guides.js', content: renderGuidesModule(guidesFile) },
-    { path: 'sitemap.xml', content: renderSitemap(entries) },
-    { path: 'llms.txt', content: renderLlmsTxt(base) },
+    { path: 'sitemap.xml', content: renderSitemap(checkEntries) },
+    { path: 'ecosystem/sitemap.xml', content: renderSitemap(worldEntries) },
+    { path: 'llms.txt', content: renderLlmsTxt() },
+    { path: 'ecosystem/llms.txt', content: renderWorldLlmsTxt(base) },
     { path: 'docs/stops-review.md', content: renderReview(ctx) },
     { path: STATE_PATH, content: JSON.stringify(next, null, 2) + '\n' },
   ];

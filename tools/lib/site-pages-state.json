@@ -1,42 +1,42 @@
 {
   "/": {
-    "hash": "126f2a8cd8594f7b",
+    "hash": "d0a055db85cbc4ca",
     "lastmod": "2026-11-07"
   },
-  "/ecosystem/": {
-    "hash": "a784860a5230ee2e",
+  "strikedrive.xyz/": {
+    "hash": "1ddef122fedd4764",
     "lastmod": "2026-11-07"
   },
-  "/ecosystem/stops/": {
-    "hash": "59b59d74839a9e10",
+  "strikedrive.xyz/stops/": {
+    "hash": "ba3e9b5738da6f08",
     "lastmod": "2026-11-07"
   },
-  "/ecosystem/submit/": {
-    "hash": "3a7bf180e3524485",
-    "lastmod": "2026-11-02"
-  },
-  "/ecosystem/guides/": {
-    "hash": "94978f2f452a1481",
+  "strikedrive.xyz/submit/": {
+    "hash": "32674d60548e5609",
     "lastmod": "2026-11-07"
   },
-  "/ecosystem/guides/what-is-strike/": {
-    "hash": "254130255170cfab",
-    "lastmod": "2026-11-03"
+  "strikedrive.xyz/guides/": {
+    "hash": "a22a58ff771c9d92",
+    "lastmod": "2026-11-07"
   },
-  "/ecosystem/guides/what-is-a-perp/": {
-    "hash": "880752993158985d",
-    "lastmod": "2026-11-03"
+  "strikedrive.xyz/guides/what-is-strike/": {
+    "hash": "8ff5f07b05d90840",
+    "lastmod": "2026-11-07"
   },
-  "/ecosystem/guides/long-short-leverage/": {
-    "hash": "79de156e84c90285",
-    "lastmod": "2026-11-03"
+  "strikedrive.xyz/guides/what-is-a-perp/": {
+    "hash": "47431dd0f30e9c87",
+    "lastmod": "2026-11-07"
   },
-  "/ecosystem/guides/liquidation/": {
-    "hash": "4cc8d61967d78fc0",
-    "lastmod": "2026-11-03"
+  "strikedrive.xyz/guides/long-short-leverage/": {
+    "hash": "f0d5787c181d4e60",
+    "lastmod": "2026-11-07"
   },
-  "/ecosystem/guides/your-first-trade/": {
-    "hash": "00d16188beabe19e",
-    "lastmod": "2026-11-03"
+  "strikedrive.xyz/guides/liquidation/": {
+    "hash": "bf15e88e43cbdfc8",
+    "lastmod": "2026-11-07"
+  },
+  "strikedrive.xyz/guides/your-first-trade/": {
+    "hash": "9a7a6cc6b5d87367",
+    "lastmod": "2026-11-07"
   }
 }

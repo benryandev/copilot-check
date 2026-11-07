@@ -6,7 +6,7 @@ export const GUIDES = [
     "stop": "strike",
     "series": "start-here",
     "order": 0,
-    "path": "/ecosystem/guides/what-is-strike/"
+    "path": "/guides/what-is-strike/"
   },
   {
     "slug": "what-is-a-perp",
@@ -14,7 +14,7 @@ export const GUIDES = [
     "stop": "perpetuals",
     "series": "start-here",
     "order": 1,
-    "path": "/ecosystem/guides/what-is-a-perp/"
+    "path": "/guides/what-is-a-perp/"
   },
   {
     "slug": "long-short-leverage",
@@ -22,7 +22,7 @@ export const GUIDES = [
     "stop": "perpetuals",
     "series": "start-here",
     "order": 2,
-    "path": "/ecosystem/guides/long-short-leverage/"
+    "path": "/guides/long-short-leverage/"
   },
   {
     "slug": "liquidation",
@@ -30,7 +30,7 @@ export const GUIDES = [
     "stop": "liquidations",
     "series": "start-here",
     "order": 3,
-    "path": "/ecosystem/guides/liquidation/"
+    "path": "/guides/liquidation/"
   },
   {
     "slug": "your-first-trade",
@@ -38,7 +38,7 @@ export const GUIDES = [
     "stop": "getting-started",
     "series": "start-here",
     "order": 4,
-    "path": "/ecosystem/guides/your-first-trade/"
+    "path": "/guides/your-first-trade/"
   }
 ];
 export const guidesForStop = (stopKey) => GUIDES.filter((g) => g.stop === stopKey);

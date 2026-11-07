@@ -1,0 +1,23 @@
+# Strike Ecosystem
+
+> A drivable 3D map of the Strike Finance ecosystem, and plain-English guides to Strike, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets.
+
+Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The map reads Strike's public API in the browser and stores nothing about a visitor. Made by the same author as Copilot Check (https://strike.benryan.com.au/), a tool that checks a Hyperliquid wallet before it is copied on Strike. Source: https://github.com/benryandev/copilot-check.
+
+## The ecosystem world
+
+- [Strike Ecosystem](https://strikedrive.xyz/): a drivable 3D map of Strike's features, with districts on dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a raceway, and a yard where every trade on Strike arrives as a crate.
+- [Every stop, as text](https://strikedrive.xyz/stops/): every district and every stop in the world as plain text, what each feature does, each with a link that opens the world at that pad.
+
+## Tracks
+
+- [The Lagoon](https://strikedrive.xyz/?track=lagoon): A timed lap on tarmac and dirt with a jump over the water, in the world's northeast, reached by a road from Collateral & Stablecoins.
+
+## Guides
+
+- [Strike guides: start here](https://strikedrive.xyz/guides/): plain-English guides to Strike, from what a perp is to a first small trade, each one opening inside the world.
+- [What is Strike? A plain-English guide to the exchange](https://strikedrive.xyz/guides/what-is-strike/): What you can trade on Strike, how copy trading works, who it is for, and how a first visit goes, in plain words for people who have never traded a perp.
+- [What is a perp? Perpetual futures explained in plain English](https://strikedrive.xyz/guides/what-is-a-perp/): A perpetual future follows a price and never expires. What that means, how hourly funding keeps it close to the real price, and how to find a market on Strike.
+- [Long, short and leverage: what 2x, 10x and 20x really mean](https://strikedrive.xyz/guides/long-short-leverage/): Going long or short on Strike, what leverage really multiplies, how the same 5% move plays out at 2x, 10x and 20x, and the cross and isolated margin modes.
+- [Liquidation, and how to avoid it: a plain-English guide](https://strikedrive.xyz/guides/liquidation/): What the liquidation price is, why leverage pulls it closer, how Strike closes a position in stages, and the habits that keep a first trade well clear of it.
+- [Your first trade on Strike: fund, buy, set a stop, close](https://strikedrive.xyz/guides/your-first-trade/): A real $10 trade on Strike from start to finish: moving funds, placing a market order at 1x, attaching a stop-loss, and closing it, with every screen shown.

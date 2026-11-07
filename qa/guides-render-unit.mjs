@@ -14,7 +14,7 @@ const ld = (html) => JSON.parse(html.match(/<script type="application\/ld\+json"
 
 test('guide page: head, dates on the page, JSON-LD Article + FAQPage, buttons, no inline style or script, nothing unfilled', () => {
   const g = file.guides['what-is-strike'], html = renderGuidePage(g, ctx);
-  assert.ok(html.startsWith('<!doctype html>') && html.includes('<link rel="canonical" href="https://strike.benryan.com.au/ecosystem/guides/what-is-strike/">'));
+  assert.ok(html.startsWith('<!doctype html>') && html.includes('<link rel="canonical" href="https://strikedrive.xyz/guides/what-is-strike/">'));
   assert.ok(html.includes(`<title>${g.title} · Strike guides</title>`));
   assert.ok(html.includes('Published 10 Nov 2026 · Facts checked 10 Nov 2026'));
   const types = ld(html).map((n) => n['@type']);
@@ -23,12 +23,12 @@ test('guide page: head, dates on the page, JSON-LD Article + FAQPage, buttons, n
   assert.equal(a.datePublished, '2026-11-10'); assert.equal(a.dateModified, g.modified); assert.equal(a.author.name, 'Ben Ryan');
   assert.equal(f.mainEntity.length, 3); assert.ok(f.mainEntity[0].acceptedAnswer.text.length > 10);
   assert.equal(a.isAccessibleForFree, true, 'no paywall: the toolkit otherwise asks for the Subscription rich-result properties');
-  assert.ok(html.includes('href="/ecosystem/?stop=strike"') && html.includes('Read next: ') && html.includes('href="/ecosystem/guides/"'));
+  assert.ok(html.includes('href="/?stop=strike"') && html.includes('Read next: ') && html.includes('href="/guides/"'));
   assert.ok(html.includes('<body class="guide-page" data-stop="strike">') && html.includes('class="hud hud-foot"') && html.includes('Strike HQ'));
   assert.ok(html.includes('<main id="main" class="sheet guide-sheet">') && html.includes('<article class="guide-article">') && html.includes('<h1 id="guide-title">'));
   assert.ok(!/ style="/.test(html) && !/<script(?! type="application\/ld\+json")(?! src="\/src\/theme(-toggle)?\.js")/.test(html));
   assert.ok(!html.includes('{{') && !html.includes('Fact sources'));
-  assert.ok(html.includes('<meta property="og:image" content="https://strike.benryan.com.au/ecosystem/guides/img/what-is-strike/cover.png">'));
+  assert.ok(html.includes('<meta property="og:image" content="https://strikedrive.xyz/ecosystem/guides/img/what-is-strike/cover.png">'));
   assert.ok(html.includes('<div class="table"><table>'), 'tables are wrapped for horizontal scroll');
   assert.ok(!html.includes('guide-toc'), 'a short guide has no table of contents');
   assert.ok(html.includes('id="theme-toggle"') && html.includes('/src/theme-toggle.js'));
@@ -39,7 +39,7 @@ test('guide page: head, dates on the page, JSON-LD Article + FAQPage, buttons, n
 });
 test('index page lists both guides in order with CollectionPage + ItemList', () => {
   const html = renderGuidesIndex(file, ctx);
-  assert.ok(html.indexOf('/ecosystem/guides/what-is-strike/') < html.indexOf('/ecosystem/guides/what-is-a-perp/'));
+  assert.ok(html.indexOf('/guides/what-is-strike/') < html.indexOf('/guides/what-is-a-perp/'));
   assert.deepEqual(ld(html).map((n) => n['@type']), ['CollectionPage', 'ItemList']);
   assert.equal(ld(html)[1].numberOfItems, 2);
   assert.ok(html.includes('<title>Strike guides: start here and learn Strike from zero</title>') && html.includes('<h1 id="guide-title">Learn Strike from zero</h1>') && html.includes('data-stop="strike"'));
@@ -62,5 +62,5 @@ test('guides.js module and guidesForStop', () => {
   assert.deepEqual(guidesForStop('strike', file.guides).map((g) => g.slug), ['what-is-strike']);
   assert.deepEqual(guidesForStop('perpetuals', Object.values(file.guides)).map((g) => g.slug), ['what-is-a-perp']);
   assert.deepEqual(guidesForStop('nowhere', file.guides), []);
-  assert.equal(guidePath('x'), '/ecosystem/guides/x/'); assert.equal(longDate('2026-11-10'), '10 Nov 2026'); assert.equal(longDate('2026-01-02'), '2 Jan 2026');
+  assert.equal(guidePath('x'), '/guides/x/'); assert.equal(longDate('2026-11-10'), '10 Nov 2026'); assert.equal(longDate('2026-01-02'), '2 Jan 2026');
 });

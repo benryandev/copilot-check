@@ -24,5 +24,7 @@ test('images go through the hook; text is escaped; unsupported syntax throws', (
 });
 test('internal and relative links carry no rel; a heading inside a paragraph run is still a heading', () => {
   assert.equal(mdToHtml('[Guides](/guides/) and [site](https://strike.benryan.com.au/)'), '<p><a href="/guides/">Guides</a> and <a href="https://strike.benryan.com.au/">site</a></p>');
+  assert.equal(mdToHtml('[World](https://strikedrive.xyz/guides/x/) and [Ext](https://example.com/) and [Look-alike](https://strikedrive.xyz.evil.com/)'),
+    '<p><a href="https://strikedrive.xyz/guides/x/">World</a> and <a href="https://example.com/" rel="noopener">Ext</a> and <a href="https://strikedrive.xyz.evil.com/" rel="noopener">Look-alike</a></p>');
   assert.equal(mdToHtml('Para one\nstill one\n### Sub\nPara two'), '<p>Para one still one</p>\n<h3 id="sub">Sub</h3>\n<p>Para two</p>');
 });

@@ -51,8 +51,12 @@ export function buildGuides({ drafts, registry, images, previous = { guides: {} 
       const href = `/ecosystem/guides/img/${meta.slug}/${basename(src)}`;
       return `<figure><img src="${href}" alt="${esc(alt)}" width="${d.width}" height="${d.height}" loading="lazy"><figcaption>${esc(alt)}</figcaption></figure>`;
     };
-    const html = mdToHtml(body, { image });
-    const inOneMinute = mdToHtml(minute.text);
+    // The drafts (in the Strike repo) still link their sister guides at the old /ecosystem/guides/<slug>/ path; the world's pages
+    // live at /guides/<slug>/ on strikedrive.xyz (the old path 301s there), so the page links straight to the clean one.
+    // Images (/ecosystem/guides/img/) are assets and keep their path.
+    const cleanLinks = (h) => h.replace(/href="\/ecosystem\/guides\/(?!img\/)/g, 'href="/guides/');
+    const html = cleanLinks(mdToHtml(body, { image }));
+    const inOneMinute = cleanLinks(mdToHtml(minute.text));
     const h2s = sectionsOf(draft.body).filter((s) => s.level === 2).map((s) => ({ id: s.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), title: s.title }));
     const hash = sha(meta.title + meta.subtitle + inOneMinute + html + JSON.stringify(faq));
     const prev = previous.guides?.[meta.slug];

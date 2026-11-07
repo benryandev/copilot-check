@@ -8,8 +8,6 @@ import { WORLD_HOST, CHECK_HOST, WORLD_ORIGIN, CHECK_ORIGIN, PAGE_SECTIONS, TRAC
 const pick = (r) => (r.location === undefined ? { status: r.status, file: r.file } : { status: r.status, location: r.location });
 const old = (path, query = '') => resolve({ host: CHECK_HOST, path, query });
 const world = (path, query = '') => resolve({ host: WORLD_HOST, path, query });
-// The world's robots.txt, sitemap.xml and llms.txt are written by Task 4; until then the filesystem is told they exist
-const withWorldMeta = (p) => ['ecosystem/robots.txt', 'ecosystem/sitemap.xml', 'ecosystem/llms.txt'].includes(p) || repoExists(p);
 
 test('constants', () => {
   assert.equal(WORLD_HOST, 'strikedrive.xyz');
@@ -109,7 +107,7 @@ test('world host: /ecosystem/ assets and the shared root assets are 200', () => 
 
 test('world host: /robots.txt, /sitemap.xml, /llms.txt are served from ecosystem/', () => {
   for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
-    assert.deepEqual(pick(resolve({ host: WORLD_HOST, path: `/${f}`, query: '' }, { exists: withWorldMeta })), { status: 200, file: `ecosystem/${f}` }, f);
+    assert.deepEqual(pick(resolve({ host: WORLD_HOST, path: `/${f}`, query: '' }, { exists: repoExists })), { status: 200, file: `ecosystem/${f}` }, f);
   }
   // never Check's own copies
   for (const f of ['robots.txt', 'sitemap.xml', 'llms.txt']) assert.notEqual(world(`/${f}`).file, f);

@@ -17,7 +17,7 @@ A perpetuals exchange with its own execution layer and settlement on several cha
 
 Link: [Docs: Welcome](https://docs.strikefinance.org/getting-started/welcome) · [Open Strike](https://app.strikefinance.org/trade/BTC?referralCode=BenRyan) · live: Users, all time, Volume, all time, 24 h volume
 
-Guide: What is Strike? A plain-English guide to the exchange (/ecosystem/guides/what-is-strike/)
+Guide: What is Strike? A plain-English guide to the exchange (/guides/what-is-strike/)
 
 ### Getting started
 
@@ -30,7 +30,7 @@ A first visit, from sign-in to a funded account. Sign in with a wallet on Cardan
 
 Link: [Docs: Deposits & Withdrawals](https://docs.strikefinance.org/perpetuals/deposits-and-withdrawals) · [Open Strike](https://app.strikefinance.org/trade/BTC?referralCode=BenRyan)
 
-Guide: Your first trade on Strike: fund, buy, set a stop, close (/ecosystem/guides/your-first-trade/)
+Guide: Your first trade on Strike: fund, buy, set a stop, close (/guides/your-first-trade/)
 
 ## Perpetuals & Trading
 
@@ -45,9 +45,9 @@ Perpetual futures let you go long or short with leverage, with no expiry date to
 
 Link: [Docs: Margin tiers](https://docs.strikefinance.org/perpetuals/margin-tiers) · live: Markets trading, Max leverage, 24 h volume
 
-Guide: What is a perp? Perpetual futures explained in plain English (/ecosystem/guides/what-is-a-perp/)
+Guide: What is a perp? Perpetual futures explained in plain English (/guides/what-is-a-perp/)
 
-Guide: Long, short and leverage: what 2x, 10x and 20x really mean (/ecosystem/guides/long-short-leverage/)
+Guide: Long, short and leverage: what 2x, 10x and 20x really mean (/guides/long-short-leverage/)
 
 ### Strike Node
 
@@ -105,7 +105,7 @@ Staged, not all at once. An account that falls short of margin is first reduced 
 
 Link: [Docs: Liquidations](https://docs.strikefinance.org/perpetuals/liquidations) · live: Liquidated, all time
 
-Guide: Liquidation, and how to avoid it: a plain-English guide (/ecosystem/guides/liquidation/)
+Guide: Liquidation, and how to avoid it: a plain-English guide (/guides/liquidation/)
 
 ### Sub-accounts
 
@@ -357,7 +357,7 @@ Three tilted rings turn round a central sphere, each at a different tilt and a d
 - RealFi, SundaeSwap, Aave V3, Unifold, DEX Aggregators, Hizz and Lorenzo each have a stop on the plaza rim that tells their story.
 - The rings take different times to come round, so the shape you see from the road is never quite the same twice. With reduced motion on they hold still.
 
-Link: [Every partner stop](/ecosystem/stops/#district-partners)
+Link: [Every partner stop](/stops/#district-partners)
 
 ### RealFi
 
