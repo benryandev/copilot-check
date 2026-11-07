@@ -38,7 +38,8 @@
         }
       ],
       "headers": {
-        "Location": "https://strikedrive.xyz/?track=$1"
+        "Location": "https://strikedrive.xyz/?track=$1",
+        "Cache-Control": "public, max-age=3600"
       },
       "status": 301
     },
@@ -51,7 +52,8 @@
         }
       ],
       "headers": {
-        "Location": "https://strikedrive.xyz/"
+        "Location": "https://strikedrive.xyz/",
+        "Cache-Control": "public, max-age=3600"
       },
       "status": 301
     },
@@ -64,7 +66,8 @@
         }
       ],
       "headers": {
-        "Location": "https://strikedrive.xyz/$1$2/"
+        "Location": "https://strikedrive.xyz/$1$2/",
+        "Cache-Control": "public, max-age=3600"
       },
       "status": 301
     },
@@ -77,7 +80,8 @@
         }
       ],
       "headers": {
-        "Location": "https://strikedrive.xyz/$1$2"
+        "Location": "https://strikedrive.xyz/$1$2",
+        "Cache-Control": "public, max-age=3600"
       },
       "status": 301
     },

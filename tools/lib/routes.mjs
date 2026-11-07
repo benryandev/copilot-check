@@ -30,7 +30,10 @@ const onWorld = [{ type: 'host', value: WORLD_HOST }];
 const onCheck = [{ type: 'host', value: CHECK_HOST }];
 // Redirects in the shape Vercel compiles its own `redirects` into (getTransformedRoutes, @vercel/routing-utils 6.6.1):
 // the Location header and the status, no continue. That shape keeps the request's query in production today.
-const moved = (src, has, Location) => ({ src, has, headers: { Location }, status: 301 });
+const moved = (src, has, Location, headers = {}) => ({ src, has, headers: { Location, ...headers }, status: 301 });
+// Old-host 301s are cached by browsers indefinitely, so for the first week after the move they also say max-age=3600:
+// a mistake can then be rolled back within an hour. Added 2026-11-07; remove once the week is over.
+const FIRST_WEEK = { 'Cache-Control': 'public, max-age=3600' };
 
 const SECTIONS = `(${PAGE_SECTIONS.join('|')})`;
 const SEGMENTS = '((?:/[^/.]+)*)'; // the rest of a page path: segments without a dot
@@ -45,10 +48,10 @@ export function vercelRoutes() {
     { src: '^(?:/(test|tools|qa|scripts))(?:/(.*))$', headers: { 'X-Robots-Tag': 'noindex' }, continue: true },
     { src: '^/ecosystem/arcade(?:/(.*))$', headers: { 'Content-Security-Policy': ARCADE_CSP, ...SECURITY }, continue: true },
     // (2) Old host: the world's pages move to strikedrive.xyz; its assets stay here
-    moved(`^/ecosystem${TRACK}$`, onCheck, `${WORLD_ORIGIN}/?track=$1`),
-    moved('^/ecosystem(?:/|/index\\.html)?$', onCheck, `${WORLD_ORIGIN}/`),
-    moved(`^/ecosystem/${SECTIONS}${SEGMENTS}${ENDS_DIR}$`, onCheck, `${WORLD_ORIGIN}/$1$2/`),
-    moved(`^/ecosystem/${SECTIONS}${SEGMENTS}$`, onCheck, `${WORLD_ORIGIN}/$1$2`),
+    moved(`^/ecosystem${TRACK}$`, onCheck, `${WORLD_ORIGIN}/?track=$1`, FIRST_WEEK),
+    moved('^/ecosystem(?:/|/index\\.html)?$', onCheck, `${WORLD_ORIGIN}/`, FIRST_WEEK),
+    moved(`^/ecosystem/${SECTIONS}${SEGMENTS}${ENDS_DIR}$`, onCheck, `${WORLD_ORIGIN}/$1$2/`, FIRST_WEEK),
+    moved(`^/ecosystem/${SECTIONS}${SEGMENTS}$`, onCheck, `${WORLD_ORIGIN}/$1$2`, FIRST_WEEK),
     // (3) World host: one URL per page
     moved(`^(?:/ecosystem)?${TRACK}$`, onWorld, '/?track=$1'),
     moved('^(?:/ecosystem(?:/|/index\\.html)?|/index\\.html)$', onWorld, '/'),

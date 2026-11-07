@@ -71,5 +71,7 @@ test('ecosystem/404.html links Copilot Check by its own address, never by "/"', 
   for (const [, href, text] of check) assert.equal(href, 'https://strike.benryan.com.au/', text);
   assert.ok(!links.some((l) => /Copilot Check/.test(l[2]) && l[1] === '/'));
   assert.ok(!/<meta name="description" content="[^"]*Copilot Check/.test(html), 'the description is the world\'s');
+  assert.match(html, /<title>[^<]*Strike Ecosystem<\/title>/);
+  assert.ok(!/<title>[^<]*Copilot Check/.test(html), 'the title names the world, not Check');
   assert.ok(!/Copilot Check:/.test(html), 'no colon inside the sentence');
 });

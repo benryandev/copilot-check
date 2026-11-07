@@ -158,7 +158,7 @@ const todayHeaders = (path) => {
   for (const r of baseline.headers) if (new RegExp(`^${r.source}$`).test(path)) for (const h of r.headers) out[h.key] = h.value;
   return out;
 };
-const minusLocation = ({ Location, ...rest }) => rest;
+const minusLocation = ({ Location, 'Cache-Control': _c, ...rest }) => rest;
 
 test('header parity: Check paths get the headers they get today, a redirect too', () => {
   for (const p of ['/', '/paper/x', '/ecosystem/', '/ecosystem/arcade/flappy-coin/', '/test/x', '/ecosystem/tracks/lagoon/']) {
@@ -192,4 +192,17 @@ test('every route is a shape Vercel accepts: handle, or anchored src with header
 test('resolve refuses a path that climbs out of the repo', () => {
   assert.equal(old('/../package.json').status, 400);
   assert.equal(old('/ecosystem/%2e%2e/package.json').status, 400);
+});
+
+// First week after the move (added 2026-11-07, remove with FIRST_WEEK in routes.mjs): old-host 301s cache for an hour only
+test('old-host redirects carry Cache-Control max-age=3600; world-host redirects do not', () => {
+  const r = old('/ecosystem/', '?stop=getting-started');
+  assert.equal(r.status, 301);
+  assert.equal(r.headers['Cache-Control'], 'public, max-age=3600');
+  for (const p of ['/ecosystem/', '/ecosystem/stops/', '/ecosystem/tracks/lagoon/', '/ecosystem/guides/x']) assert.equal(old(p).headers['Cache-Control'], 'public, max-age=3600', p);
+  for (const p of ['/ecosystem/', '/ecosystem/stops/', '/index.html']) {
+    const w = world(p);
+    assert.equal(w.status, 301, p);
+    assert.equal(w.headers['Cache-Control'], undefined, p);
+  }
 });
