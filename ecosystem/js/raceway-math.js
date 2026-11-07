@@ -25,13 +25,13 @@ export function propSpots(track) {
 // its edge (qa/raceway-walls-unit.mjs and the 4b shots).
 export const BOARD = { s: 50, off: -18, minLift: 5, clear: 0.5 };
 export const GANTRY_TOP = 7.6;
-const GRID = 14, CAM_UP = 6.5;
+const GRID = 14, CAM_UP = 6.5, CAM_CLEAR = 2; // race.js toStart (trackLen - 14) and runner.js placeCamera (6.5 m up, never under 2 m off the ground); keep in step
 /** The board's foot in the world, its yaw and `lift`, the height of its panel's bottom edge above its foot. `height(x, z)` is the
  * ground (terrain.js terrainHeight); without it the ground is flat and the lift is BOARD.minLift's or more. */
 export function boardSpot(track, height = () => 0) {
   const p = track.at(BOARD.s), x = p.x + p.rx * BOARD.off, z = p.z + p.rz * BOARD.off;
   const g = track.at(track.len - GRID), back = chaseFrame({ aspect: 16 / 9, speed: 0, grid: true }).back;
-  const cx = g.x - g.fx * back, cz = g.z - g.fz * back, cy = height(g.x, g.z) + CAM_UP, gate = track.at(0);
+  const cx = g.x - g.fx * back, cz = g.z - g.fz * back, cy = Math.max(height(g.x, g.z) + CAM_UP, height(cx, cz) + CAM_CLEAR), gate = track.at(0);
   const toBeam = Math.hypot(gate.x - cx, gate.z - cz), toBoard = Math.hypot(x - cx, z - cz);
   const line = cy + ((height(gate.x, gate.z) + GANTRY_TOP - cy) * toBoard) / toBeam; // the sight line over the beam, at the board
   return { x, z, yaw: Math.atan2(cx - x, cz - z), lift: Math.max(BOARD.minLift, line + BOARD.clear - height(x, z)) };

@@ -64,8 +64,11 @@ let grid = new Map();
 // The nearest road is the one whose EDGE is nearest, not its centreline: the flattening around a road is a function of
 // (distance - half), so choosing by edge keeps the ground continuous where a wide road's blend meets a narrow one's.
 // (Choosing by centreline put a 0.36 m step in the grass beside the Raceway, which the car took for a wall.)
+// On a track (within its half width and onTarmac's 0.3 m), the track's own road wins over any other: a road that joins a track
+// (the Lagoon's from Collateral, Task 4b) would otherwise take the track's edge by its end cap, and the surface there with it.
+const TRACK_HOLD = 0.3;
 export function roadInfo(x, z, maxD = 26) {
-  let best = { d: Infinity, road: -1, t: 0, tx: 0, tz: 1, half: ROAD_HALF }, bestEdge = Infinity;
+  let best = { d: Infinity, road: -1, t: 0, tx: 0, tz: 1, half: ROAD_HALF }, bestEdge = Infinity, own = null;
   const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL), n = Math.ceil(maxD / CELL);
   for (let a = ci - n; a <= ci + n; a++) for (let b = cj - n; b <= cj + n; b++) {
     const list = grid.get(cellKey(a, b));
@@ -81,9 +84,13 @@ export function roadInfo(x, z, maxD = 26) {
         bestEdge = edge;
         best = { d, road: g.ri, t: (g.cum + l * u) / r.len, tx: vx / l, tz: vz / l, half: r.half };
       }
+      if (r.kind === "track" && edge <= TRACK_HOLD && d <= maxD && (!own || d < own.d)) {
+        const l = Math.sqrt(l2);
+        own = { d, road: g.ri, t: (g.cum + l * u) / r.len, tx: vx / l, tz: vz / l, half: r.half };
+      }
     }
   }
-  return best;
+  return own && roads[best.road]?.kind !== "track" ? own : best;
 }
 
 // ── Water ──────────────────────────────────────────────────────────────

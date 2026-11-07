@@ -101,28 +101,39 @@ test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights w
     T.configureTerrain(venue.terrain);
     want = pts.map(({ p }) => [T.groundHeight(...p), T.onTarmac(...p), T.onWater(...p)]);
   } finally { T.configureTerrain(hub); }
-  // Ruling (Task 4b): beside the two road mouths the ground is not the venue's, and is not meant to be. The venue's road home
-  // left the straight's outside at s 65 and the hub has no road there; the hub's road from Collateral joins the straight's
-  // outside at LAGOON_JOIN, where the venue has none. A road flattens the ground to half + 16 m from its centreline
-  // (terrain.js flatMask), so the points left out are those within 20 m of either road's first 40 m, not 12 m of its mouth
-  // (12 m left s 794 offset 15 out by 0.21 m: 8 m beside the hub's road).
+  // Ruling (Task 4b): beside the two road mouths the ground off the track is not the venue's, and is not meant to be. The
+  // venue's road home left the straight's outside at s 65 and the hub has no road there; the hub's road from Collateral joins
+  // the straight's outside at LAGOON_JOIN, where the venue has none. A road flattens the ground to half + 16 m from its
+  // centreline (terrain.js flatMask), so off the track (|offset| > half) heights within 20 m of either road's first 40 m are
+  // not compared (12 m of the mouth left s 794 offset 15 out by 0.21 m: 8 m beside the hub's road). On the track every
+  // height is compared, mouths included, and tarmac and water everywhere in the band.
   const venueRoad = venue.terrain.roads.find((r) => r.kind === 'venue').points;
   const g = venue.track.at(LAGOON_JOIN), n = [g.rx, g.rz], j0 = [g.x + n[0] * venue.track.half, g.z + n[1] * venue.track.half];
   const hubRoad = [j0, [j0[0] + n[0] * 40, j0[1] + n[1] * 40]]; // in the venue frame: the road runs square off the straight
   const nearMouth = ([x, z]) => segDist(venueRoad.slice(0, 3), x, z) < 20 || segDist(hubRoad, x, z) < 20;
-  let worst = 0, at = null, skipped = 0;
+  let worst = 0, at = null, worstOn = 0, atOn = null, skipped = 0;
   pts.forEach(({ s, v, p }, i) => {
-    if (nearMouth(p)) { skipped++; return; }
-    const q = moved(p), h = T.groundHeight(...q), e = Math.abs(h - want[i][0]);
-    if (e > worst) { worst = e; at = `s ${s} offset ${v}`; }
+    const q = moved(p);
     assert.equal(T.onTarmac(...q), want[i][1], `onTarmac at s ${s} offset ${v}`);
     assert.equal(T.onWater(...q), want[i][2], `onWater at s ${s} offset ${v}`);
+    const e = Math.abs(T.groundHeight(...q) - want[i][0]);
+    if (Math.abs(v) <= venue.track.half) { if (e > worstOn) { worstOn = e; atOn = `s ${s} offset ${v}`; } return; }
+    if (nearMouth(p)) { skipped++; return; }
+    if (e > worst) { worst = e; at = `s ${s} offset ${v}`; }
   });
-  assert.ok(worst < 0.01, `worst height difference ${worst.toFixed(4)} m at ${at}`);
+  assert.ok(worstOn < 0.01, `on the track, mouths included: worst height difference ${worstOn.toFixed(4)} m at ${atOn}`);
+  assert.ok(worst < 0.01, `beside the track: worst height difference ${worst.toFixed(4)} m at ${at}`);
   assert.ok(want.some((w) => w[1]) && want.some((w) => w[2]), 'the band crosses tarmac and water');
-  assert.ok(skipped > 0 && skipped < 1000, `${skipped} of ${pts.length} points left out by the mouths`);
-  // and on the track itself (offsets -6 to 6) nothing is left out but within 20 m of the join
-  assert.ok(pts.every(({ s, v, p }) => !nearMouth(p) || Math.abs(v) > 5 || Math.abs(s - LAGOON_JOIN) < 20 || Math.abs(s - 65) < 20));
+  assert.ok(skipped > 0 && skipped < 1000, `${skipped} of ${pts.length} points beside the track left out by the mouths`);
+});
+test('the track\'s surface at the road\'s join is the venue\'s: tarmac on a 0.25 m grid across the straight there', () => {
+  const t = venue.track, pts = [];
+  for (let s = LAGOON_JOIN - 10; s <= LAGOON_JOIN + 10; s += 0.25) { const p = t.at(s); for (let v = -t.half - 0.25; v <= t.half + 0.25; v += 0.25) pts.push({ s, v, p: [p.x + p.rx * v, p.z + p.rz * v] }); }
+  let want;
+  try { T.configureTerrain(venue.terrain); want = pts.map(({ p }) => [T.onTarmac(...p), T.besideTarmac(...p), T.onDirt(...p)]); } finally { T.configureTerrain(hub); }
+  const bad = pts.filter(({ p }, i) => { const q = moved(p); return T.onTarmac(...q) !== want[i][0] || T.besideTarmac(...q) !== want[i][1]; });
+  assert.deepEqual(bad.map(({ s, v }) => `s ${s.toFixed(2)} offset ${v}`).slice(0, 5), [], `${bad.length} of ${pts.length} points change surface`);
+  assert.ok(want.every((w) => w[0]), 'the straight is tarmac there on the venue');
 });
 test('the Lagoon\'s jump in the hub is the venue\'s, moved: lip, landing and stunt', () => {
   let vj;
