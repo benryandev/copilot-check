@@ -8,11 +8,12 @@
 // No tree on a road or its verge (and a short lane is kept open past a road's end), in or beside water, on a plaza or in the
 // Raceway. The phone and low tiers draw half the trees (setDensity; the half kept is every other cell of the grid, so it
 // thins evenly). Spots come from a seeded random, so the scene is the same on every load. Imports three.js, terrain.js and
-// two pure maths modules only, so node can build it (qa/trees-unit.mjs).
+// pure maths modules only, so node can build it (qa/trees-unit.mjs).
 
 import * as THREE from "../vendor/three.module.min.js";
-import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, inRaceway, jumps, stops, builderSlots, tracks, WORLD, RIDGE_ROAD, RIDGE_FADE } from "./terrain.js";
+import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, inRaceway, jumps, stops, builderSlots, tracks, WORLD, RIDGE_ROAD, RIDGE_FADE, WATER_LEVEL } from "./terrain.js";
 import { flightRange } from "./jump-math.js";
+import { stuntPose } from "./stunt-math.js";
 import { BOOST_CAP } from "./boost-math.js";
 
 export const TREES = {
@@ -33,6 +34,8 @@ export const TREES = {
   flightSide: 6, // m either side of a ramp's width along its flight
   stopClear: 10, // m round a stop's spot (the plazas hold most; this covers Builders' Row)
   objectClear: 5, // m from any collider already in the world (signposts, boards, stands, bollards), so none is hidden
+  viewPad: 4, // m either side of the stunt camera's view of a jump kept clear: a crown's widest radius (2.3 m at scale 1.4 is 3.2) and more
+  viewCam: 8, // m round the stunt camera's spot kept clear
 };
 
 /** The share of trees a tier draws: all on high and medium, half on the phone and low tiers. */
@@ -68,16 +71,41 @@ function underFlight(x, z) {
   }
   return false;
 }
+// Out of the stunt camera's view of a jump: in plan, the triangle from the camera's spot (stuntPose, as the runner places it,
+// so a moved track keeps it) to the flight, lip to the longest landing (the tarmac boost's), viewPad wider all round, and
+// viewCam round the camera. One per stunt ramp, kept per placed ramp (configureTerrain makes new ones)
+const views = new WeakMap();
+function stuntView(j) {
+  if (!views.has(j)) {
+    const c = stuntPose(j, jumps, waterInfo, WATER_LEVEL), lx = j.ox + j.fx * j.length, lz = j.oz + j.fz * j.length, r = flightRange(BOOST_CAP.tarmac, j);
+    views.set(j, { c, tri: [[c.x, c.z], [lx, lz], [lx + j.fx * r, lz + j.fz * r]] });
+  }
+  return views.get(j);
+}
+const triD = ([a, b, c], x, z) => {
+  const side = (p, q) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]), s1 = side(a, b), s2 = side(b, c), s3 = side(c, a);
+  if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) return 0;
+  return Math.min(...[[a, b], [b, c], [c, a]].map(([p, q]) => segD({ ax: p[0], az: p[1], bx: q[0], bz: q[1] }, x, z)));
+};
+function inStuntView(x, z) {
+  for (const j of jumps) {
+    if (!j.stunt) continue;
+    const v = stuntView(j);
+    if (Math.hypot(x - v.c.x, z - v.c.z) <= TREES.viewCam || triD(v.tri, x, z) <= TREES.viewPad) return true;
+  }
+  return false;
+}
 // Distance to a road's sampled centreline
 const lineD = (pts, x, z) => { let b = Infinity; for (let i = 0; i < pts.length - 1; i++) b = Math.min(b, segD({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1] }, x, z)); return b; };
 
 /** Whether a hub trunk may stand at (x, z): the venue rules, inside the world's edge, off Chart Ridge's road and its fade band
- * (that ground moves when a new series lands), off every ramp's flight, and clear of the stops. */
+ * (that ground moves when a new series lands), off every ramp's flight and out of the stunt camera's view of it, and clear of
+ * the stops. */
 export function worldClear(x, z) {
   if (Math.hypot(x - WORLD.cx, z - WORLD.cz) > WORLD.radius - TREES.edge) return false;
   if (!clear(x, z, [])) return false;
   if (RIDGE_ROAD >= 0 && lineD(roads[RIDGE_ROAD].pts, x, z) <= roads[RIDGE_ROAD].half + RIDGE_FADE + TREES.roadClear) return false;
-  if (underFlight(x, z)) return false;
+  if (underFlight(x, z) || inStuntView(x, z)) return false;
   for (const s of stops()) if (s.pos && Math.hypot(x - s.pos[0], z - s.pos[1]) <= TREES.stopClear) return false;
   for (const s of builderSlots) if (Math.hypot(x - s.x, z - s.z) <= TREES.stopClear) return false;
   return true;

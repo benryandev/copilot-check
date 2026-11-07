@@ -30,11 +30,13 @@ export const stuntCamera = (at, tan, waterLevel, o) =>
     : { x: at.x + tan.tx * STUNT_BACK, y: waterLevel + STUNT_UP, z: at.z + tan.tz * STUNT_BACK };
 /** The camera's pose for a take-off from stunt ramp `j` (of `all`). The hub's river pair: the point down the river from the
  * middle of the two lips. A lone ramp with a far bank (terrain.js sets `bank` and `standSide` for a ramp over a track inlet):
- * the stand-side pose, a quarter of its own flight past the lip (lip to far bank), so the ramp the car has just left sits
+ * the stand-side pose (in the hub too, beside the river pair), a quarter of its own flight past the lip (lip to far bank), so the ramp the car has just left sits
  * behind the camera's shoulder rather than filling the foreground (the blind read, 6 Nov 2026: level with the lip, a flat
  * tan ramp side covered the lower left of every jump frame). `waterAt` is terrain.js waterInfo. */
 export function stuntPose(j, all, waterAt, waterLevel) {
-  const other = all.find((o) => o.stunt && o !== j);
+  // A ramp with a far bank is a lone one wherever it is: in the hub the placed Lagoon's ramp sits beside the river pair, and
+  // pairing it with them put its camera midway between, 250 m off in the woods (Task 11b). Only bankless ramps pair.
+  const other = j.bank > 0 ? null : all.find((o) => o.stunt && o !== j && !(o.bank > 0));
   const lipA = { x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length };
   if (!other && j.bank > 0) {
     const h = j.bank / 2, mid = { x: lipA.x + j.fx * h, z: lipA.z + j.fz * h };
