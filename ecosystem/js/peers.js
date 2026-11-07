@@ -5,8 +5,8 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { groundHeight, racewayName, onWater, districts } from "./terrain.js";
 import { paint as carPaint } from "./build.js";
-import { designBody } from "./car.js";
-import { peerDesign } from "./car-design.js";
+import { designBody, preloadDesign } from "./car.js";
+import { peerDesign, bodyWithFallback } from "./car-design.js";
 import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
@@ -72,7 +72,9 @@ function add(p) {
   if (!me || p.id === me.id || peers.has(p.id)) return;
   const now = performance.now();
   const samples = Number.isFinite(p.x) ? [{ at: now, x: p.x, z: p.z, h: p.h || 0 }] : [];
-  peers.set(p.id, { id: p.id, name: p.name, colour: p.colour, zone: zoneOf(p.zone), design: peerDesign(p), samples, lastSeen: now, car: null, building: null, pinned: false, parkedAt: null });
+  const design = peerDesign(p);
+  preloadDesign(design); // fetched and parsed now, while the player is still far off, not in the frame it comes into view
+  peers.set(p.id, { id: p.id, name: p.name, colour: p.colour, zone: zoneOf(p.zone), design, samples, lastSeen: now, car: null, building: null, pinned: false, parkedAt: null });
 }
 function disposeCar(p) {
   if (p.car) {
@@ -200,8 +202,8 @@ export function setRacers(ids) {
 }
 
 let heartbeat = null;
-export function initPeers({ scene, car, tierName, enabled: on = true, wsUrl, socket, spray, zone: z = "hub" }) {
-  hooks = { scene, car, tierName: tierName || (() => "high"), socket, spray };
+export function initPeers({ scene, car, renderer, camera, tierName, enabled: on = true, wsUrl, socket, spray, zone: z = "hub" }) {
+  hooks = { scene, car, renderer, camera, tierName: tierName || (() => "high"), socket, spray };
   zone = zoneOf(z);
   enabled = on;
   if (!enabled) { status = "off"; emit({ type: "off" }); return; }
@@ -243,14 +245,19 @@ export function setPeerName(name) {
 
 // ── Their cars, in ─────────────────────────────────────────────────────
 const colourOf = (hex) => parseInt(String(hex).replace("#", ""), 16);
+const CAR_RETRY_MS = 5000; // after a failed model load, wait this long before the next try
 function buildCar(p) {
   if (p.building) return p.building;
+  if (p.retryAt && performance.now() < p.retryAt) return null;
   const job = (async () => {
     await hooks.car?.ready;
     if (peers.get(p.id) !== p || p.building !== job) return; // left, or put away, while the model loaded
-    const group = markLive(new THREE.Group(), true); // drives about: the whole car stays automatic (freeze.js)
-    const body = await designBody(p.design, colourOf(p.colour)); // the design it sent the room, else its id's (an old page)
+    let body;
+    // The design it sent the room, else its id's (an old page); the original car if that model won't load. If even the
+    // original fails, no car this time: the job is cleared so a later tick tries again (the loader drops the failure)
+    try { body = await bodyWithFallback((i) => designBody(i, colourOf(p.colour)), p.design); } catch (err) { console.warn("[eco] peer car", err); if (p.building === job) { p.building = null; p.retryAt = performance.now() + CAR_RETRY_MS; } return; }
     if (peers.get(p.id) !== p || p.building !== job) return;
+    const group = markLive(new THREE.Group(), true); // drives about: the whole car stays automatic (freeze.js)
     const mats = [];
     const paint = carPaint(colourOf(p.colour));
     const low = hooks.tierName() === "low";
@@ -266,6 +273,9 @@ function buildCar(p) {
     const tag = nameTag(() => p.name, { colour: colourOf(p.colour) });
     group.add(tag.sprite);
     group.visible = false;
+    // Compile its programs off the drawn frame (a no-op when they are cached), then add it
+    if (hooks.renderer?.compileAsync && hooks.camera && hooks.scene) { try { await hooks.renderer.compileAsync(group, hooks.camera, hooks.scene); } catch {} }
+    if (peers.get(p.id) !== p || p.building !== job) return;
     hooks.scene?.add(group);
     p.car = { group, tag, mats, opacity: 1 };
   })();

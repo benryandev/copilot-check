@@ -5,7 +5,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { M, paint, box, mesh, collidersNear } from "./build.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive } from "./freeze.js";
-import { CAR_COUNT } from "./car-design.js";
+import { CAR_FILES, designLoader, parseCar } from "./car-design.js";
 import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD } from "./terrain.js";
 
 import { glowIntensity } from "./post.js";
@@ -18,14 +18,11 @@ const MAX_R = 9, BRAKE = 34, ROLL = 5; // top speed, pull and steering come from
 
 // Car designs: every one shares the same wheel layout (size, spacing, height), so they all drive and sit alike.
 // Each device picks one and keeps it, and the room passes it on to everyone else (car-design.js).
-export const CAR_DESIGNS = ["car.glb", "car-a.glb", "car-b.glb", "car-c.glb"];
-if (CAR_DESIGNS.length !== CAR_COUNT) throw new Error("car.js: CAR_DESIGNS and car-design.js CAR_COUNT differ");
-const designs = new Map(); // file → the loading glTF, fetched once and only when a car needs it
-function loadDesign(i) {
-  const f = CAR_DESIGNS[i] ?? CAR_DESIGNS[0];
-  if (!designs.has(f)) designs.set(f, new GLTFLoader().loadAsync(`/ecosystem/models/${f}`));
-  return designs.get(f);
-}
+export const CAR_DESIGNS = CAR_FILES;
+// Each glTF is fetched once, only when a car needs it; a failed fetch is dropped so the next car asks again
+const loadDesign = designLoader((f) => new GLTFLoader().loadAsync(`/ecosystem/models/${f}`));
+/** Start fetching a design now (a player was just announced), so its car is ready by the time it is drawn. */
+export function preloadDesign(i) { loadDesign(i).catch(() => {}); }
 // A painted copy of a design, for other players' cars
 export async function designBody(i, colour) {
   const model = (await loadDesign(i)).scene.clone(true);
@@ -38,7 +35,7 @@ export async function designBody(i, colour) {
   return model;
 }
 
-export function createCar(colour, design = Math.floor(Math.random() * CAR_DESIGNS.length)) {
+export function createCar(colour, design = 0) {
   const car = markLive(new THREE.Group(), true); // the car and everything inside it moves: never frozen (freeze.js)
   const tilt = new THREE.Group(); // pitch, roll and squash live here
   car.add(tilt);
@@ -59,8 +56,8 @@ export function createCar(colour, design = Math.floor(Math.random() * CAR_DESIGN
   const s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, wall: false };
   const out = { group: car, tilt, body, wheels, s };
   out.colour = colour;
-  out.design = design;
-  out.ready = upgradeCar(out, colour, design);
+  out.design = parseCar(design) ?? 0; // what is really loaded (loadDesign maps junk to the original)
+  out.ready = upgradeCar(out, colour, out.design);
   return out;
 }
 

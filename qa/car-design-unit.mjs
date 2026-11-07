@@ -1,7 +1,7 @@
 // One car design per device, shared through the room (no three.js): node --test qa/car-design-unit.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAR_COUNT, CAR_KEY, parseCar, designFor, myCarDesign, peerDesign } from '../ecosystem/js/car-design.js';
+import { CAR_COUNT, CAR_KEY, parseCar, designFor, myCarDesign, peerDesign, designLoader, bodyWithFallback } from '../ecosystem/js/car-design.js';
 import { hiMessage } from '../ecosystem/js/peers-math.js';
 
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
@@ -66,8 +66,8 @@ test('a peer with car 2 is built with design 2; one without car falls back to de
     assert.equal(peerDesign({ id, car: 'x' }), designFor(id), 'junk car is an old client');
   }
   const src = readFileSync(new URL('../ecosystem/js/peers.js', import.meta.url), 'utf8');
-  assert.match(src, /design: peerDesign\(p\)/, 'peers.js keeps each peer\'s design from peerDesign');
-  assert.match(src, /designBody\(p\.design,/, 'and builds its car with it');
+  assert.match(src, /const design = peerDesign\(p\)[\s\S]{0,300}\bdesign, samples/, 'peers.js keeps each peer\'s design from peerDesign');
+  assert.match(src, /bodyWithFallback\(\(i\) => designBody\(i, [^)]*\)\), p\.design\)/, 'and builds its car with it');
   assert.match(src, /car: hooks\.car\?\.design/, 'peers.js sends the design we drive in the hi');
 });
 
@@ -84,4 +84,68 @@ test('our car is built with the saved design from the start, with no switch on o
   assert.doesNotMatch(runner, /setCarDesign|onMe/);
   const peers = readFileSync(new URL('../ecosystem/js/peers.js', import.meta.url), 'utf8');
   assert.doesNotMatch(peers, /onMe|designSet/);
+});
+
+// ---- review fixes: a failed model retries; designs load when a player arrives ----
+const src = (f) => readFileSync(new URL(`../ecosystem/js/${f}`, import.meta.url), 'utf8');
+const fnBody = (text, head) => { const i = text.indexOf(head); assert.ok(i >= 0, head); return text.slice(i, text.indexOf('\n}\n', i)); };
+
+test('designLoader: one fetch per design while it loads or after it loaded; a failed load is dropped so the next asks again', async () => {
+  const calls = []; let fail = true;
+  const load = designLoader((f) => { calls.push(f); return fail ? Promise.reject(new Error('offline')) : Promise.resolve({ f }); });
+  const a = load(3), b = load(3);
+  assert.equal(a, b, 'concurrent callers share one load'); assert.equal(calls.length, 1);
+  await assert.rejects(a);
+  await Promise.resolve();
+  fail = false;
+  assert.deepEqual(await load(3), { f: 'car-c.glb' }, 'the retry fetches again and succeeds');
+  assert.equal(calls.length, 2);
+  await load(3); assert.equal(calls.length, 2, 'a loaded design is not fetched again');
+  assert.equal((await load(9)).f, 'car.glb', 'junk index loads the original'); 
+});
+
+test('bodyWithFallback: a design that fails falls back to the original car; the original failing rejects (the caller retries later)', async () => {
+  const seen = [];
+  const build = (i) => { seen.push(i); return i === 2 ? Promise.reject(new Error('net')) : Promise.resolve('body' + i); };
+  assert.equal(await bodyWithFallback(build, 2), 'body0'); assert.deepEqual(seen, [2, 0]);
+  assert.equal(await bodyWithFallback(build, 1), 'body1');
+  await assert.rejects(bodyWithFallback(() => Promise.reject(new Error('net')), 0));
+  await assert.rejects(bodyWithFallback(() => Promise.reject(new Error('net')), 3), 'both fail: rejects');
+});
+
+test('car.js caches through designLoader; createCar defaults to design 0 and records what it really loads', () => {
+  const car = src('car.js');
+  assert.match(car, /designLoader\(/);
+  assert.match(car, /export function createCar\(colour, design = 0\)/);
+  assert.match(car, /out\.design = parseCar\(design\) \?\? 0/);
+});
+
+test('peers.js: a failed build falls back, never leaves a rejected job; designs start loading on add; each car compiles before it joins the scene', () => {
+  const peers = src('peers.js');
+  const build = fnBody(peers, 'function buildCar(p)');
+  assert.match(build, /bodyWithFallback\(/, 'falls back to the original car');
+  assert.match(build, /catch[\s\S]*p\.building = null/, 'a failure clears the job so a later tick retries');
+  const c = build.indexOf('compileAsync('), a = build.indexOf('hooks.scene?.add(group)');
+  assert.ok(c > 0 && a > c, 'compileAsync before the car is added');
+  assert.match(fnBody(peers, 'function add(p)'), /preloadDesign\(/, 'the design starts loading when the room names the player');
+  const runner = src('runner.js');
+  assert.match(runner, /initPeers\(\{[^\n]*renderer[^\n]*camera|initPeers\(\{[^\n]*camera[^\n]*renderer/, 'runner hands peers the renderer and camera');
+  assert.doesNotMatch(runner, /preloadDesign/, 'no preloading every design for every visitor');
+});
+
+test('the ghost retries after a failed load (building cleared; the loader drops the failure)', () => {
+  const ghost = fnBody(src('race.js'), 'function buildGhost()');
+  assert.match(ghost, /catch[^\n]*building = null/);
+});
+
+test('peers.js: after a failed build the next try waits a few seconds (no fetch every frame while offline)', () => {
+  const build = fnBody(src('peers.js'), 'function buildCar(p)');
+  assert.match(build, /p\.retryAt = performance\.now\(\) \+ CAR_RETRY_MS/);
+  assert.match(build, /performance\.now\(\) < p\.retryAt\) return/);
+});
+
+test('race.js: a ghost whose model failed is tried again from the tick, a few seconds apart', () => {
+  const race = src('race.js');
+  assert.match(fnBody(race, 'function buildGhost()'), /ghostRetryAt = performance\.now\(\) \+ GHOST_RETRY_MS/);
+  assert.match(fnBody(race, 'function ghostTick('), /if \(!ghost && ghostData && !building && performance\.now\(\) >= ghostRetryAt\) buildGhost\(\)/);
 });

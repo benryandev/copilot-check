@@ -1,7 +1,7 @@
 // Which car design each player drives (no three.js): one picked per device and saved, sent to the room in the hi,
 // and read back from the room for everyone else. A peer from an old page sends none: its design comes from its id.
 
-export const CAR_COUNT = 4; // car.js CAR_DESIGNS
+export const CAR_COUNT = 4; // CAR_FILES below
 export const CAR_KEY = "eco-car";
 /** A design index is an integer 0..3; anything else is none (null). */
 export const parseCar = (c) => (Number.isInteger(c) && c >= 0 && c < CAR_COUNT ? c : null);
@@ -28,3 +28,24 @@ export function myCarDesign({ getStore, pinned = null, random = Math.random } = 
 
 /** The design to draw a peer with: the one it sent, else its id's. */
 export const peerDesign = (p) => parseCar(p?.car) ?? designFor(p?.id);
+
+// The model files, by design index (all share one wheel layout, so they drive and sit alike)
+export const CAR_FILES = ["car.glb", "car-a.glb", "car-b.glb", "car-c.glb"];
+/** A cache of design loads: each file is fetched once and shared by every caller, but a failed fetch (a patchy phone
+ * connection) is dropped, so the next car that needs it fetches again instead of failing for the rest of the visit. */
+export function designLoader(fetchFile) {
+  const designs = new Map(); // file → the loading model
+  return (i) => {
+    const f = CAR_FILES[i] ?? CAR_FILES[0];
+    if (!designs.has(f)) {
+      const p = fetchFile(f);
+      designs.set(f, p);
+      p.catch(() => { if (designs.get(f) === p) designs.delete(f); });
+    }
+    return designs.get(f);
+  };
+}
+/** A body of design `i`, or of the original car when that one fails to load; rejects only when the original fails too. */
+export async function bodyWithFallback(build, i) {
+  try { return await build(i); } catch (err) { if (i === 0) throw err; return build(0); }
+}

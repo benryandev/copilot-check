@@ -473,12 +473,13 @@ function ghostPose(e) {
 }
 
 // A see-through original car (design 0, whatever we drive, so it never shows a stale design), with a name tag
-let building = null;
+let building = null, ghostRetryAt = 0;
+const GHOST_RETRY_MS = 5000; // after a failed model load (the loader drops it), the tick tries again this long after
 function buildGhost() {
   if (building) return building;
   building = (async () => {
     let body;
-    try { body = await designBody(0, GHOST_COLOUR); } catch (err) { console.warn("[eco] ghost model", err); building = null; return; }
+    try { body = await designBody(0, GHOST_COLOUR); } catch (err) { console.warn("[eco] ghost model", err); building = null; ghostRetryAt = performance.now() + GHOST_RETRY_MS; return; }
     const group = markLive(new THREE.Group(), true); // laps beside you: the whole ghost stays automatic (freeze.js)
     // Writes depth, so the car's inner parts don't show through each other as a stack of cars
     const mat = new THREE.MeshStandardMaterial({ color: GHOST_COLOUR, emissive: GHOST_COLOUR, emissiveIntensity: 0.35, transparent: true, opacity: 0.55, roughness: 0.5 });
@@ -496,6 +497,7 @@ function buildGhost() {
 
 let ghostFly = null;
 function ghostTick(dt = 0) {
+  if (!ghost && ghostData && !building && performance.now() >= ghostRetryAt) buildGhost().then(() => ghost?.draw());
   if (!ghost || !ghostData) return;
   const e = previewMs ?? (lap.running ? (clock - lap.start) * 1000 : null);
   const on = ghostVisible({ pref: ghostPref, liveHidden: ghostHidden, elapsed: e, ms: ghostData.ms });

@@ -944,7 +944,7 @@ export async function runWorld(entry) {
   }
 
   // ── Other visitors ────────────────────────────────────────────────────
-  initPeers({ scene, car, zone: entry.zone, tierName: () => tierName, enabled: entry.multiplayer && new URLSearchParams(location.search).get("mp") !== "0", spray: sprayAt });
+  initPeers({ scene, car, renderer, camera, zone: entry.zone, tierName: () => tierName, enabled: entry.multiplayer && new URLSearchParams(location.search).get("mp") !== "0", spray: sprayAt });
   const peerItem = (p) => {
     const li = document.createElement("li");
     li.className = "peers-item";
