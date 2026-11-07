@@ -142,6 +142,18 @@ test('the Lagoon\'s stand-side pose: on the stand\'s side, 15 m off the ramp lan
   } finally { T.configureTerrain(hubCfg); }
 });
 
+test('the Lagoon placed in the hub gets its own stand-side pose, never paired with the hub\'s river ramps (Task 11b: the camera sat 250 m off, in the woods)', () => {
+  const j = jumps.find((o) => o.stunt && o.bank > 0), l = lip(j);
+  assert.ok(j, 'the hub holds the Lagoon\'s water jump');
+  const c = stuntPose(j, jumps, riverInfo, T.WATER_LEVEL);
+  const lat = (c.x - l.x) * j.rx + (c.z - l.z) * j.rz, fwd = (c.x - l.x) * j.fx + (c.z - l.z) * j.fz;
+  assert.ok(Math.abs(lat - STAND_OFF * j.standSide) < 1e-9, `15 m off the ramp lane on the stand's side (${lat.toFixed(2)} m)`);
+  assert.ok(Math.abs(fwd - j.bank * STAND_ALONG) < 1e-9, `0.4 of the flight past the lip (${fwd.toFixed(2)} m)`);
+  assert.ok(Math.abs(c.y - T.WATER_LEVEL - STAND_UP) < 1e-9);
+  // and the river pair still pairs with each other only
+  for (const r of stunt()) { const p = stuntPose(r, jumps, riverInfo, T.WATER_LEVEL); assert.ok(Math.hypot(p.x - lip(r).x, p.z - lip(r).z) < 30, 'the river camera by the river'); }
+});
+
 test('stuntLook: the car for the hub\'s river ramps; on the Lagoon a wide frame leans toward the far side of the inlet, a portrait one keeps the car', () => {
   const car = { x: 3, y: 1, z: -4 };
   const [a] = stunt();

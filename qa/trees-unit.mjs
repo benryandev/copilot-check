@@ -234,3 +234,57 @@ test('a car driven at a world tree stops at its trunk', () => {
   assert.ok(hit.past < 0, `never passes it (${hit.past.toFixed(2)} m)`);
   car.colliders.length = 0;
 });
+
+// Task 11b: no tree in the stunt camera's view of a jump. For every stunt ramp, segments from the camera's spot (stuntPose, as
+// the runner places it) to points along the flight (lip to the longest landing, on the tarmac boost's arc, the car's middle
+// 0.8 m up, and down at the water) must meet no tree's trunk or crown box, at either density; and no trunk stands within
+// TREES.viewCam of the camera
+const { stuntPose } = await import('../ecosystem/js/stunt-math.js');
+const { takeoffVy } = await import('../ecosystem/js/jump-math.js');
+const { GRAVITY } = await import('../ecosystem/js/car-math.js');
+/** A tree's solid in 3D: the trunk's box and the crown's (the lower cone's radius at the tree's scale, base to tip). */
+function treeBoxes(t) {
+  const k = t.k, ky = t.k * (0.9 + (t.shade - 0.85)), g = T.groundHeight(t.x, t.z) - TREES.sink, r = 2.3 * k;
+  return [
+    { min: [t.x - 0.32 * k, g, t.z - 0.32 * k], max: [t.x + 0.32 * k, g + 2.4 * ky, t.z + 0.32 * k] },
+    { min: [t.x - r, g + 1.8 * ky, t.z - r], max: [t.x + r, g + 8.1 * ky, t.z + r] },
+  ];
+}
+/** Whether segment a → b meets an axis-aligned box (slabs). */
+function segHitsBox(a, b, box) {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    const d = b[i] - a[i];
+    if (Math.abs(d) < 1e-12) { if (a[i] < box.min[i] || a[i] > box.max[i]) return false; continue; }
+    let u = (box.min[i] - a[i]) / d, v = (box.max[i] - a[i]) / d; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+  }
+  return true;
+}
+/** Points along jump j's flight: the tarmac boost's arc from the lip to back at the lip's foot height, every metre. */
+function flightPoints(j) {
+  const lx = j.ox + j.fx * j.length, lz = j.oz + j.fz * j.length, y0 = T.groundHeight(j.ox, j.oz) + j.height;
+  const v = BOOST_CAP.tarmac, vy = takeoffVy(v, j), range = flightRange(v, j), pts = [];
+  for (let u = 0; u <= range; u += 1) { const t = u / v; pts.push([lx + j.fx * u, Math.max(T.WATER_LEVEL, y0 + vy * t - GRAVITY * t * t / 2) + 0.8, lz + j.fz * u]); pts.push([lx + j.fx * u, T.WATER_LEVEL + 0.8, lz + j.fz * u]); }
+  return pts;
+}
+// Which spots a density draws: the trees' own order, the first `count`
+const spotsOf = (mesh) => { const N = mesh.userData.total, at = trees(mesh, N); return at.map((p, i) => ({ ...p, i })); };
+test('no tree in the stunt camera\'s view of any jump: camera to flight, either density (Task 11b)', () => {
+  const stunts = T.jumps.filter((j) => j.stunt);
+  assert.ok(stunts.length === 3 && stunts.some((j) => j.bank > 0), 'the river pair and the Lagoon\'s water jump');
+  const mesh = world(), N = mesh.userData.total, m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  // each tree's scale from its matrix (k across, k·(0.9 + shade − 0.85) up), so the crown box is the drawn crown
+  const list = [];
+  for (let i = 0; i < N; i++) { mesh.getMatrixAt(i, m); m.decompose(p, q, s); list.push({ x: p.x, z: p.z, k: s.x, shade: s.y / s.x - 0.9 + 0.85 }); }
+  for (const density of [1, treeDensity('phone')]) {
+    mesh.userData.setDensity(density);
+    const drawn = list.slice(0, mesh.count);
+    for (const j of stunts) {
+      const c = stuntPose(j, T.jumps, T.riverInfo, T.WATER_LEVEL), cam = [c.x, c.y, c.z];
+      for (const t of drawn) assert.ok(Math.hypot(t.x - c.x, t.z - c.z) > TREES.viewCam, `a trunk ${Math.hypot(t.x - c.x, t.z - c.z).toFixed(1)} m from the stunt camera at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`);
+      const pts = flightPoints(j);
+      for (const t of drawn) for (const box of treeBoxes(t)) for (const f of pts) assert.ok(!segHitsBox(cam, f, box), `the tree at ${t.x.toFixed(1)}, ${t.z.toFixed(1)} stands between the stunt camera at ${c.x.toFixed(0)}, ${c.z.toFixed(0)} and the flight (density ${density})`);
+    }
+  }
+});

@@ -142,9 +142,44 @@ async function gantryFit(page) {
 // The jump frame (Lagoon v2 Task 4), judged through the live stunt camera: (i) the ramp deck's four corners projected and clipped
 // to the viewport (Sutherland-Hodgman) must cover under 6% of it, (ii) gate 3's banner (7.2 x 1.2 m at 5.6 m, centred on the gate)
 // must sit wholly inside with a 2% margin or wholly outside, and wholly inside from 1001 wide up, (iii) the car must be on screen.
+// The stunt camera's sightlines (Task 11b): a ray from the camera to the car's middle, and to the ramp's lip when the lip is in
+// the frame, against the whole scene less the car, effects and see-through surfaces. Returns what stands in the way, if anything.
+// window.__occlusion (installed by installOcclusion) so the per-frame tracker can call it too.
+async function installOcclusion(page) {
+  await page.evaluate(async () => {
+    const THREE = await import('/ecosystem/vendor/three.module.min.js'); // the runner's own copy (same URL)
+    const e = window.__eco, ray = new THREE.Raycaster(), from = new THREE.Vector3(), to = new THREE.Vector3(), dir = new THREE.Vector3();
+    const ignored = (o) => {
+      if (o.isPoints || o.isLine || o.isSprite) return true;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (m && (m.visible === false || (m.transparent && m.opacity < 0.6) || m.depthWrite === false)) return true;
+      for (let p = o; p; p = p.parent) { if (!p.visible || p === e.car.group) return true; }
+      return false;
+    };
+    const blocker = (x, y, z, pad) => {
+      from.copy(e.camera.position); to.set(x, y, z); dir.subVectors(to, from); const d = dir.length(); dir.normalize();
+      ray.set(from, dir); ray.camera = e.camera; ray.near = e.camera.near; ray.far = Math.max(0, d - pad); // ray.camera: a sprite's raycast needs it
+      const hit = ray.intersectObject(e.scene, true).find((h) => !ignored(h.object));
+      if (!hit) return null;
+      const o = hit.object; return `${o.name || o.parent?.name || o.type}${hit.instanceId != null ? '#' + hit.instanceId : ''} at ${hit.distance.toFixed(1)} of ${d.toFixed(1)} m`;
+    };
+    window.__occlusion = (j, lipToo = true) => {
+      e.camera.updateMatrixWorld(); e.scene.updateMatrixWorld();
+      const c = e.car.s, out = {};
+      const car = blocker(c.x, c.y + 0.8, c.z, 1.5); if (car) out.car = car; // 1.5 m short: the car's own half length
+      if (lipToo && j) {
+        const lx = j.ox + j.fx * j.length, lz = j.oz + j.fz * j.length, ly = e.groundHeight(lx - j.fx * 0.3, lz - j.fz * 0.3) + 0.1;
+        const v = new THREE.Vector3(lx, ly, lz).project(e.camera);
+        if (v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1) { const lip = blocker(lx, ly, lz, 0.5); if (lip) out.lip = lip; }
+      }
+      return out;
+    };
+  });
+}
+
 async function jumpFrame(page) {
   return page.evaluate(() => {
-    const e = window.__eco, W = innerWidth, H = innerHeight, j = e.jumps.find((o) => o.stunt) || e.jumps[0];
+    const e = window.__eco, W = innerWidth, H = innerHeight, c0 = e.car.s, near = (o) => Math.hypot(o.ox - c0.x, o.oz - c0.z), j = e.jumps.filter((o) => o.stunt).sort((a, b) => near(a) - near(b))[0] || e.jumps[0]; // the ramp the car is over (a track run is in the hub, beside the river pair)
     const g = e.raceGates.find((o) => o.i === 3), rx = -g.fz, rz = g.fx;
     const clip = (poly, inside, cut) => {
       const out = [];
@@ -194,7 +229,7 @@ async function jumpFrame(page) {
     const outside = visible(bv) < 1e-9;
     const margin = behind ? -9999 : Math.round(Math.min(...ban.map((p) => Math.min(p.x - mx, W - mx - p.x, p.y - my, H - my - p.y))));
     const c = e.car.s, cp = e.project(c.x, c.y + 0.8, c.z);
-    return { W, H, deck, inside, outside, margin, carOn: cp.x >= 0 && cp.x <= W && cp.y >= 0 && cp.y <= H, car: `${Math.round(cp.x)},${Math.round(cp.y)}` };
+    return { W, H, deck, inside, outside, margin, carOn: cp.x >= 0 && cp.x <= W && cp.y >= 0 && cp.y <= H, car: `${Math.round(cp.x)},${Math.round(cp.y)}`, hidden: window.__occlusion(j) };
   });
 }
 
@@ -270,6 +305,12 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         await shot('ford', 400);
         await page.evaluate(() => { window.__eco.blimp.setAngle(282); window.__eco.stunt(); }); // mid-flight over the river, the side-on camera up, the blimp in the top left
         await shot('stunt', 400);
+        if (pick.includes('stunt')) {
+          await installOcclusion(page);
+          const h = await page.evaluate(() => { const e = window.__eco, j = e.jumps.find((o) => o.stunt && o.fx < 0) || e.jumps.find((o) => o.stunt); return window.__occlusion(j); }); // the ramp __eco.stunt flies off
+          if (h.car) errors.push(`stunt: the car is hidden from the stunt camera by ${h.car}`);
+          if (h.lip) errors.push(`stunt: the ramp's lip is hidden from the stunt camera by ${h.lip}`);
+        }
         // Chart Ridge: a fixed day's closes so the still is stable, the car a few metres in, looking along the chart
         await page.evaluate(async () => {
           const T = await import('/ecosystem/js/terrain.js');
@@ -465,6 +506,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         // while passing gate 3): from the start, the page's own race module (race.js raceTick) is taken over the start line and
         // each checkpoint short of the run-up, its clock moved on as a car at 25 m/s would take, then the car is put down
         if (pick.includes('jump')) {
+          await installOcclusion(page);
           const cps = await page.evaluate(async () => {
             const T = await import('/ecosystem/js/terrain.js'), R = await import('/ecosystem/js/race.js');
             window.__onWater = T.onWater;
@@ -485,8 +527,9 @@ for (const w of WIDTHS) for (const theme of THEMES) {
             e.placeCar(x, z, h);
             e.car.s.speed = 27; e.keys.up = true;
             // The car's screen position on every frame the stunt camera is more than a third in, to the landing (read after the shot)
-            window.__jumpTrack = [];
-            const tick = () => { const c = e.car.s, k = e.stuntState().k; if (k > 0.33 && c.air) { const p = e.project(c.x, c.y + 0.8, c.z); window.__jumpTrack.push([p.x, p.y]); } if (!window.__jumpDone) requestAnimationFrame(tick); };
+            // and whether anything stands between the camera and the car on those frames (every third, the raycast is not free)
+            window.__jumpTrack = []; window.__jumpHidden = []; let n = 0;
+            const tick = () => { const c = e.car.s, k = e.stuntState().k; if (k > 0.33 && c.air) { const p = e.project(c.x, c.y + 0.8, c.z); window.__jumpTrack.push([p.x, p.y]); if (n++ % 3 === 0) { const h = window.__occlusion(j, false); if (h.car) window.__jumpHidden.push(h.car); } } if (!window.__jumpDone) requestAnimationFrame(tick); };
             window.__jumpDone = false; requestAnimationFrame(tick);
             return T.raceGates.filter((g) => g.i > 0 && g.s < sAt).length;
           });
@@ -497,6 +540,8 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           if (f.deck >= 0.06) errors.push(`jump: the ramp deck fills ${(f.deck * 100).toFixed(1)}% of the frame (limit 6%)`);
           if (!f.inside && !(f.outside && f.W < 1001)) errors.push(`jump: gate 3's sign is ${f.outside ? 'out of the frame (it must be whole from 1001 up)' : 'clipped'} at ${f.W} wide (worst margin ${f.margin}px)`);
           if (!f.carOn) errors.push(`jump: the car is off screen at ${f.car}`);
+          if (f.hidden.car) errors.push(`jump: the car is hidden from the stunt camera by ${f.hidden.car}`);
+          if (f.hidden.lip) errors.push(`jump: the ramp's lip is hidden from the stunt camera by ${f.hidden.lip}`);
           const air = await page.evaluate(() => ({ air: window.__eco.car.s.air, stunt: window.__eco.stuntState().on, k: +window.__eco.stuntState().k.toFixed(2) }));
           await page.evaluate(() => { window.__eco.keys.up = false; });
           if (!flew || !air.air) errors.push(`jump: the car was not in the air over the inlet when shot (${JSON.stringify(air)})`);
@@ -504,7 +549,8 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           if (cps < 1 || /Checkpoint 0 of|CP 0\//.test(sub)) errors.push(`jump: the HUD has taken no checkpoint (${cps} short of the run-up, "${sub}")`);
           const found = await page.evaluate(audit); problems += found.length; for (const i of found) console.log(`     jump-${tag}: ${i}`);
           await page.waitForFunction(() => !window.__eco.car.s.air, null, { timeout: 30000 }).catch(() => {});
-          { const t = await page.evaluate(() => { window.__jumpDone = true; return { pts: window.__jumpTrack, W: innerWidth, H: innerHeight }; });
+          { const t = await page.evaluate(() => { window.__jumpDone = true; return { pts: window.__jumpTrack, hidden: window.__jumpHidden, W: innerWidth, H: innerHeight }; });
+            if (t.hidden.length) errors.push(`jump: the car is hidden from the stunt camera on ${t.hidden.length} sampled airborne frames (first by ${t.hidden[0]})`);
             const out = t.pts.filter(([x, y]) => x < 0 || x > t.W || y < 0 || y > t.H);
             console.log(`jump ${tag}: the car stays in the frame on ${t.pts.length - out.length} of ${t.pts.length} airborne frames`);
             if (!t.pts.length || out.length) errors.push(`jump: the car is off screen on ${out.length} of ${t.pts.length} airborne frames of the stunt camera (first at ${out[0] ? Math.round(out[0][0]) + ',' + Math.round(out[0][1]) : 'none'})`); }
