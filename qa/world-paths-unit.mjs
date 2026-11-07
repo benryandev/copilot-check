@@ -61,3 +61,15 @@ test('ecosystem/js/site.js is the browser copy of the routing module\'s origins'
   assert.equal(site.WORLD_ORIGIN, routes.WORLD_ORIGIN);
   assert.equal(site.CHECK_ORIGIN, routes.CHECK_ORIGIN);
 });
+
+// The world's 404 is served on strikedrive.xyz, where "/" is the world: every link to Copilot Check must be its absolute origin.
+test('ecosystem/404.html links Copilot Check by its own address, never by "/"', () => {
+  const html = readFileSync(new URL('../ecosystem/404.html', import.meta.url), 'utf8');
+  const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)];
+  const check = links.filter((l) => /Copilot Check/.test(l[2]));
+  assert.ok(check.length >= 2, 'the topbar and the list both name Copilot Check');
+  for (const [, href, text] of check) assert.equal(href, 'https://strike.benryan.com.au/', text);
+  assert.ok(!links.some((l) => /Copilot Check/.test(l[2]) && l[1] === '/'));
+  assert.ok(!/<meta name="description" content="[^"]*Copilot Check/.test(html), 'the description is the world\'s');
+  assert.ok(!/Copilot Check:/.test(html), 'no colon inside the sentence');
+});
