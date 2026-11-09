@@ -8,7 +8,7 @@ const out = process.argv[3] || 'qa/shots/cars';
 await (await import('node:fs/promises')).mkdir(out, { recursive: true });
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 480 } });
 const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-for (const f of ['car.glb', 'car-a.glb', 'car-b.glb', 'car-c.glb']) {
+for (const f of ['car.glb', 'car-a.glb', 'car-b.glb', 'car-c.glb', 'car-d.glb']) {
   await p.goto(`${base}/qa/car-view.html?f=${f}`); await p.waitForFunction(() => window.ready, null, { timeout: 30000 });
   for (const el of [12, 45]) for (let az = 0; az < 360; az += 45) {
     await p.evaluate(([a, e]) => window.shoot(a, e), [az, el]);

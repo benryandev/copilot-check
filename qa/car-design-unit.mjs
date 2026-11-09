@@ -7,20 +7,20 @@ import { hiMessage } from '../ecosystem/js/peers-math.js';
 const memStore = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
 
 test('the key and the count', () => {
-  assert.equal(CAR_KEY, 'eco-car'); assert.equal(CAR_COUNT, 4);
+  assert.equal(CAR_KEY, 'eco-car'); assert.equal(CAR_COUNT, 5);
 });
 
-test('parseCar: integers 0..3 only', () => {
-  for (const c of [0, 1, 2, 3]) assert.equal(parseCar(c), c);
-  for (const c of [4, -1, 1.5, '2', null, undefined, NaN, true, {}, []]) assert.equal(parseCar(c), null, JSON.stringify(c));
+test('parseCar: integers 0..4 only', () => {
+  for (const c of [0, 1, 2, 3, 4]) assert.equal(parseCar(c), c);
+  for (const c of [5, -1, 1.5, '2', null, undefined, NaN, true, {}, []]) assert.equal(parseCar(c), null, JSON.stringify(c));
 });
 
 test('the saved pick survives a reload: the same value is read back and not rewritten', () => {
   const store = memStore();
   const first = myCarDesign({ getStore: () => store, random: () => 0.6 });
-  assert.equal(first, 2); assert.equal(store.m.get(CAR_KEY), '2');
+  assert.equal(first, 3); assert.equal(store.m.get(CAR_KEY), '3');
   let writes = 0; const spy = { getItem: k => store.getItem(k), setItem: () => writes++ };
-  for (const r of [0, 0.3, 0.99]) assert.equal(myCarDesign({ getStore: () => spy, random: () => r }), 2, 'a reload reads the same design');
+  for (const r of [0, 0.3, 0.99]) assert.equal(myCarDesign({ getStore: () => spy, random: () => r }), 3, 'a reload reads the same design');
   assert.equal(writes, 0);
 });
 
@@ -34,7 +34,7 @@ test('a junk or absent saved value gives a valid new pick, and it is saved', () 
 
 test('blocked storage does not throw: a design for this session', () => {
   const blocked = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
-  assert.equal(myCarDesign({ getStore: blocked, random: () => 0.9 }), 3);
+  assert.equal(myCarDesign({ getStore: blocked, random: () => 0.9 }), 4);
   const readOnly = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
   assert.equal(myCarDesign({ getStore: () => readOnly, random: () => 0 }), 0);
   const badRead = { getItem: () => { throw new Error('no'); }, setItem: () => {} };
@@ -51,10 +51,10 @@ test('?car=N pins the design without overwriting the saved pick', () => {
   assert.equal(myCarDesign({ getStore: () => store, pinned: '9', random: () => 0 }), 1, 'a junk pin is ignored');
 });
 
-test('hiMessage carries car 0..3, and nothing for none or junk', () => {
+test('hiMessage carries car 0..4, and nothing for none or junk', () => {
   assert.deepEqual(hiMessage({ name: 'Nova', zone: 'hub', car: 2 }), { t: 'hi', v: 1, name: 'Nova', zone: 'hub', car: 2, raceTracks: true });
   assert.equal(hiMessage({ name: 'Nova', zone: 'hub', car: 0 }).car, 0);
-  for (const car of [undefined, null, 4, '1']) assert.equal('car' in hiMessage({ name: 'Nova', zone: 'hub', car }), false, String(car));
+  for (const car of [undefined, null, 5, '1']) assert.equal('car' in hiMessage({ name: 'Nova', zone: 'hub', car }), false, String(car));
   assert.ok(JSON.stringify(hiMessage({ name: 'Nova', zone: 'hub', car: 3 })).length < 80, 'still tiny');
 });
 
@@ -159,4 +159,28 @@ test('?car=N with the owner link saves the pin', () => {
   assert.equal(store.m.get(CAR_KEY), '2');
   const blocked = () => { throw new Error('blocked'); };
   assert.equal(myCarDesign({ getStore: blocked, pinned: '3', save: true, random: () => 0 }), 3, 'blocked storage still drives the pin');
+});
+
+// Every design drives and races the ghost alike, so the wheels sit in one place on all of them (Ben, 9 Nov 2026).
+// Nothing in the code reads the layout: it lives only in the files, so this test holds it.
+test('every car file has the shared wheel layout: centres at x ±1.12, y 0.48, z ±1.30 (1 cm), 0.935 m tyres (1 cm)', async () => {
+  const { CAR_FILES } = await import('../ecosystem/js/car-design.js');
+  const WANT = { wheel_FL: [-1.12, 0.48, -1.3], wheel_FR: [1.12, 0.48, -1.3], wheel_RL: [-1.12, 0.48, 1.3], wheel_RR: [1.12, 0.48, 1.3] };
+  for (const f of CAR_FILES) {
+    const b = readFileSync(new URL(`../ecosystem/models/${f}`, import.meta.url));
+    const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+    const seen = new Set();
+    for (const n of j.nodes) {
+      if (!WANT[n.name]) continue; seen.add(n.name);
+      n.translation.forEach((v, i) => assert.ok(Math.abs(v - WANT[n.name][i]) < 0.01, `${f} ${n.name} centre ${n.translation}`));
+      const s = n.scale?.[0] ?? 1; let lo = Infinity, hi = -Infinity;
+      for (const p of j.meshes[n.mesh].primitives) {
+        const a = j.accessors[p.attributes.POSITION];
+        const k = a.normalized ? ({ 5122: 32767, 5120: 127 })[a.componentType] : 1;
+        lo = Math.min(lo, a.min[1] / k); hi = Math.max(hi, a.max[1] / k);
+      }
+      assert.ok(Math.abs((hi - lo) * s - 0.935) < 0.01, `${f} ${n.name} diameter ${((hi - lo) * s).toFixed(3)}`);
+    }
+    assert.equal(seen.size, 4, `${f} has all four wheels`);
+  }
 });

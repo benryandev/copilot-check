@@ -75,7 +75,7 @@ for (const [label, tier, patch] of runs) {
   page.on('pageerror', e => errors.push(String(e).split('\n')[0]));
   if (cpu > 1 && browserName !== 'webkit') { const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu }); }
   try {
-    await page.goto(`${base}/?fps=1&mp=0&arrive=0&sound=0`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/?fps=1&mp=0&arrive=0&sound=0${process.env.CAR ? "&car=" + process.env.CAR : ""}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 90000 });
     await page.evaluate(async () => { const b = await import('/ecosystem/js/build.js'); await b.modelsReady(); }); // the models in, and with them the matrix freeze and the geometry merge (main.js), before anything is read
     if (patch || scale !== 1) await page.evaluate(([t, p, s]) => { const tr = window.__eco.tiers[t]; Object.assign(tr, p || {}); tr.ratio *= s; window.__eco.quality(t); }, [tier, patch, scale]);
