@@ -25,6 +25,7 @@ const lakeMin = (lakes, x, z) => lakes.reduce((m, L) => Math.min(m, lakeDistance
 function sweep(halfW, across, at, lake = null, covered = null) {
   const verts = [], uvs = [], idx = [];
   if (lake) for (const W of waters) if (W.kind === "lake") lake(W, verts, uvs, idx);
+  const lakeVerts = verts.length / 3; // lakes come first
   for (const W of waters) {
     if (W.kind === "lake") continue;
     const n = W.pts.length, base = verts.length / 3, hw = halfW(W), under = [];
@@ -52,7 +53,7 @@ function sweep(halfW, across, at, lake = null, covered = null) {
   geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  return { geo };
+  return { geo, lakeVerts };
 }
 
 // A lake's bed: a grid over its box, the quads within LAKE_BED_PAD m of the shore
@@ -152,7 +153,10 @@ export function buildWater(palette, { tier = "high", reduceMotion = false } = {}
   const lakes = waters.filter((W) => W.kind === "lake");
   const level = lakes.length ? (x, z) => (lakeMin(lakes, x, z) < WATER_PAD ? WATER_LEVEL - UNDER_LAKE : WATER_LEVEL) : () => WATER_LEVEL;
   const covered = lakes.length ? (x, z) => lakeMin(lakes, x, z) < 0 : null;
-  const { geo } = sweep((W) => W.half + WATER_PAD, 2, level, lakeSurfaceMesh, covered);
+  const { geo, lakeVerts } = sweep((W) => W.half + WATER_PAD, 2, level, lakeSurfaceMesh, covered);
+  const still = new Float32Array(geo.attributes.position.count);
+  still.fill(1, 0, lakeVerts); // 1 on a lake: no flow streaks on still water
+  geo.setAttribute("aStill", new THREE.BufferAttribute(still, 1));
   const simple = tier === "low";
   let mat, uniforms = null;
   if (simple) {
@@ -161,6 +165,7 @@ export function buildWater(palette, { tier = "high", reduceMotion = false } = {}
     uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uFlow: { value: waters[0]?.flow ?? 0.7 }, uNoise: { value: null },
       uWater: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
+      uSky: { value: new THREE.Color() }, uGlint: { value: 0.3 }, uSunDir: { value: new THREE.Vector3(30, 55, 20).normalize() }, // the sun's offset in runner.js
     }]);
     uniforms.uNoise.value = noiseTexture();
     mat = new THREE.ShaderMaterial({
@@ -168,28 +173,53 @@ export function buildWater(palette, { tier = "high", reduceMotion = false } = {}
       vertexShader: `
         #include <common>
         #include <fog_pars_vertex>
-        varying vec2 vUv;
+        attribute float aStill;
+        varying vec2 vUv; varying vec3 vWorld; varying float vStill;
         void main() {
-          vUv = uv;
+          vUv = uv; vStill = aStill;
+          vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
+      // Ripples from two noise layers flowing downstream; a normal from the ripples' slope gives the sky's reflection at
+      // low angles (Fresnel) and small sun glints, kept under the bloom threshold. Lighter shallows by the banks, a soft
+      // moving foam line at the bank and thin streaks drifting down the middle.
       fragmentShader: `
         #include <common>
         #include <fog_pars_fragment>
-        uniform float uTime, uFlow; uniform sampler2D uNoise; uniform vec3 uWater, uDeep, uFoam;
-        varying vec2 vUv;
+        uniform float uTime, uFlow, uGlint; uniform sampler2D uNoise; uniform vec3 uWater, uDeep, uFoam, uSky, uSunDir;
+        varying vec2 vUv; varying vec3 vWorld; varying float vStill;
+        float rip(vec2 p) {
+          float v = p.y, t = uTime * uFlow;
+          float a = texture2D(uNoise, vec2(p.x * 0.6 + sin(v * 3.0) * 0.05, v * 0.35 - t * 0.09)).r;
+          float b = texture2D(uNoise, vec2(p.x * 1.3 + 0.37, v * 0.7 - t * 0.05)).r;
+          return mix(a, b, 0.5);
+        }
         void main() {
-          float v = vUv.y; // metres / 4 along the river
-          float n1 = texture2D(uNoise, vec2(vUv.x * 0.6 + sin(v * 3.0) * 0.05, v * 0.35 - uTime * uFlow * 0.09)).r;
-          float n2 = texture2D(uNoise, vec2(vUv.x * 1.3 + 0.37, v * 0.7 - uTime * uFlow * 0.05)).r;
-          float ripple = mix(n1, n2, 0.5);
-          vec3 col = mix(uDeep, uWater, ripple);
-          float bank = smoothstep(0.38, 0.5, abs(vUv.x - 0.5));
-          float foam = bank * smoothstep(0.5, 0.62, n1);
-          col = mix(col, uFoam, foam * 0.85);
-          gl_FragColor = vec4(col, 0.82 + 0.12 * foam);
+          float v = vUv.y, t = uTime * uFlow; // v: metres / 4 along a river, / 8 on a lake
+          float r = rip(vUv);
+          float rx = rip(vUv + vec2(0.02, 0.0)) - r, rz = rip(vUv + vec2(0.0, 0.02)) - r;
+          vec3 N = normalize(vec3(-rx * 4.0, 1.0, -rz * 4.0)), Nf = normalize(vec3(-rx * 1.2, 1.0, -rz * 1.2)); // N for glints, the calmer Nf for the sky
+          vec3 V = normalize(cameraPosition - vWorld);
+          float across = abs(vUv.x - 0.5); // 0 mid-channel, 0.5 at the bank
+          float shallow = smoothstep(0.18, 0.46, across);
+          vec3 col = mix(uDeep, uWater, r);
+          col = mix(col, mix(uWater, uFoam, 0.25), shallow * 0.45);
+          float fres = pow(1.0 - max(dot(Nf, V), 0.0), 5.0);
+          col = mix(col, uSky, clamp(fres * 0.8, 0.0, 0.5));
+          float spec = pow(max(dot(reflect(-uSunDir, N), V), 0.0), 60.0);
+          col += uFoam * smoothstep(0.55, 0.9, spec) * uGlint * (1.0 - 0.85 * vStill); // a lake's UVs run round its rings, so glints there stretch into lines
+          float n1 = texture2D(uNoise, vec2(vUv.x * 2.1, v * 0.9 - t * 0.14)).r;
+          float edge = smoothstep(0.41, 0.49, across);
+          float foam = edge * smoothstep(0.42, 0.6, n1 + 0.15 * sin(v * 6.0 - t * 1.4));
+          float lakeFoam = smoothstep(0.38, 0.5, across) * smoothstep(0.5, 0.62, texture2D(uNoise, vec2(vUv.x * 0.6 + sin(v * 3.0) * 0.05, v * 0.35 - t * 0.09)).r); // the original bank foam
+          foam = mix(foam, lakeFoam, vStill);
+          float s = texture2D(uNoise, vec2(vUv.x * 1.4 + 0.11, v * 0.05 - t * 0.11)).r;
+          float runs = smoothstep(0.5, 0.7, texture2D(uNoise, vec2(vUv.x * 0.8 + 0.53, v * 0.25 - t * 0.11)).r); // breaks a streak into short runs
+          float streak = (smoothstep(0.58, 0.61, s) - smoothstep(0.64, 0.67, s)) * runs * (1.0 - shallow) * (1.0 - vStill);
+          col = mix(col, uFoam, max(foam * 0.8, streak * 0.3));
+          gl_FragColor = vec4(min(col, vec3(0.97)), 0.84 + 0.1 * foam);
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
@@ -198,7 +228,11 @@ export function buildWater(palette, { tier = "high", reduceMotion = false } = {}
   const mesh = new THREE.Mesh(geo, mat);
   mesh.userData.recolour = (p) => {
     if (simple) mat.color.set(p.water);
-    else { uniforms.uWater.value.set(p.water); uniforms.uDeep.value.set(p.waterDeep); uniforms.uFoam.value.set(p.foam); }
+    else {
+      uniforms.uWater.value.set(p.water); uniforms.uDeep.value.set(p.waterDeep); uniforms.uFoam.value.set(p.foam); uniforms.uSky.value.set(p.sky);
+      const s = uniforms.uSky.value;
+      uniforms.uGlint.value = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < 0.1 ? 0.12 : 0.3; // a faint moon glint by night
+    }
   };
   mesh.userData.recolour(palette);
   mesh.userData.tick = (t) => { if (uniforms && !reduceMotion) uniforms.uTime.value = t; };
