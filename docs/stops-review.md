@@ -1,4 +1,4 @@
-# Ecosystem world: every sheet for review (generated 2026-11-07)
+# Ecosystem world: every sheet for review (generated 2026-11-10)
 
 Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 79 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
@@ -220,6 +220,7 @@ Keep a supported asset as collateral and borrow USD that goes straight into the 
 
 - Draws accrue no borrowing interest, but the USD cannot be withdrawn as cash. It only buys SLP shares.
 - Accepted collateral includes ADA, sUSDrf, Aave aUSDC and a SundaeSwap LP token. The app shows the current list.
+- Auto-borrow is optional. Once it is on, it borrows more every hour as your collateral rises, up to a loan-to-value target you set. It never repays or sells.
 
 Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
 
