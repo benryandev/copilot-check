@@ -33,7 +33,7 @@ import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./
 import { myCarDesign } from "./car-design.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
-import { celebrationNote, raceTrackHere } from "./race-live-math.js";
+import { celebrationNote, raceTrackHere, placeName } from "./race-live-math.js";
 import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
@@ -1071,7 +1071,7 @@ export async function runWorld(entry) {
     const h = Object.assign(document.createElement("div"), { className: "map-group-row" });
     h.append(Object.assign(document.createElement("p"), { className: "map-group", textContent: t.name }));
     const start = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Go to start" });
-    start.setAttribute("aria-label", `Go to the ${t.name} start line`);
+    start.setAttribute("aria-label", `Go to ${placeName(t.name)} start line`);
     start.addEventListener("click", () => goToTrackStart(t.id));
     h.append(start);
     g.append(h);
@@ -1160,7 +1160,7 @@ export async function runWorld(entry) {
       const body = Object.assign(document.createElement("div"), { className: "map-district-body" });
       if (key !== "hub") {
         const go = Object.assign(document.createElement("button"), { type: "button", className: "map-read map-drive-in", textContent: "Drive in" });
-        go.setAttribute("aria-label", `Go to the ${d.name} entrance`);
+        go.setAttribute("aria-label", `Go to ${placeName(d.name)} entrance`);
         go.addEventListener("click", () => teleportDistrict(key));
         body.append(go);
       }
