@@ -38,7 +38,7 @@ import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
 import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
-import { trackMapGroup } from "./map-math.js";
+import { trackMapGroup, trackCountLine, placeCount, nextTab } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects } from "./peers.js";
@@ -221,8 +221,12 @@ export async function runWorld(entry) {
     sound.setNight(dark);
     root.classList.toggle("dark", dark);
     root.classList.toggle("light", !dark);
-    $("theme").textContent = dark ? "Light" : "Dark";
-    $("theme").setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} theme`);
+    // The sun turns into a moon (the toggle from the Check page): the rays fade in CSS, the disc's path swaps here
+    const themeLabel = `Switch to ${dark ? "light" : "dark"} theme`;
+    $("theme").setAttribute("aria-label", themeLabel);
+    $("theme").title = themeLabel;
+    $("theme").querySelector(".theme-toggle-path").setAttribute("d", dark ? "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" : "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z");
+    document.querySelectorAll("[data-dark]").forEach((b) => b.setAttribute("aria-checked", String(dark)));
     scene.background = new THREE.Color(p.sky);
     scene.fog = new THREE.Fog(p.sky, 90, 240);
     hemi.intensity = dark ? 0.55 : 1.1;
@@ -238,11 +242,12 @@ export async function runWorld(entry) {
     if (post.on) pads.forEach((pd) => toGlow(pd.ring.material.color));
     [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));
   }
-  $("theme").addEventListener("click", () => {
+  // The top bar's toggle and the Dark theme switch in Map view's Settings are one control
+  [$("theme"), ...document.querySelectorAll("[data-dark]")].forEach((b) => b.addEventListener("click", () => {
     dark = !dark;
     try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch {}
     applyTheme();
-  });
+  }));
 
   // ── Input ─────────────────────────────────────────────────────────────
   const keys = { up: false, down: false, left: false, right: false };
@@ -1093,67 +1098,123 @@ export async function runWorld(entry) {
     row.append(Object.assign(document.createElement("p"), { className: "muted", textContent: m.offer.text }), post);
     g.append(row);
   }
-  function openMap() {
+  // Map view's three tabs (Places, Tracks, Settings): one panel shown, arrow keys move between tabs (map-math.js nextTab)
+  const mapTabs = [...document.querySelectorAll("#map-tabs .tab")];
+  function showMapTab(key, focus = false) {
+    for (const t of mapTabs) {
+      const on = t.dataset.tab === key;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute("aria-controls")).hidden = !on;
+      if (on && focus) t.focus();
+    }
+    $("map-title").textContent = { places: "Where to?", tracks: "Pick a track", settings: "Settings" }[key];
+    $("map").scrollTop = 0;
+  }
+  mapTabs.forEach((t) => {
+    t.addEventListener("click", () => showMapTab(t.dataset.tab));
+    t.addEventListener("keydown", (e) => {
+      const to = nextTab(mapTabs.map((x) => x.dataset.tab), t.dataset.tab, e.key);
+      if (to) { e.preventDefault(); e.stopPropagation(); showMapTab(to, true); }
+    });
+  });
+  const stopCard = (s) => {
+    const li = document.createElement("li");
+    li.className = "map-item";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "map-go";
+    go.setAttribute("aria-label", `Go to ${s.name}`);
+    go.append(Object.assign(document.createElement("strong"), { textContent: s.name }), Object.assign(document.createElement("span"), { textContent: s.summary }));
+    // The raceway's card goes to the start line, as "Go to start" and "Race again" do; Read still opens its sheet
+    go.addEventListener("click", () => (s.key === "raceway" ? raceStart() : teleport(s)));
+    const read = document.createElement("button");
+    read.type = "button";
+    read.className = "map-read";
+    read.textContent = "Read";
+    read.setAttribute("aria-label", `Read about ${s.name}`);
+    read.addEventListener("click", () => openStop(s));
+    li.append(go, read);
+    return li;
+  };
+  const districtStops = (key) => {
+    const ul = Object.assign(document.createElement("ul"), { className: "map-list" });
+    ul.append(...stops().filter((s) => s.district === key).map(stopCard));
+    return ul;
+  };
+  function openMap(tab = "places") {
     raceCancel("Lap cancelled: Map view");
+    hideTracksTip();
     for (const t of tracks()) if (Date.now() - raceBoard(t.id).at > 60_000) fetchTop(t.id); // every track's board, not only the active one's
     fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
-    // The track districts sit together, in the order they are listed, where the first of them stands (the Lagoon's district is
-    // built last, so left alone its group would come after Fill Yard)
-    const ds = Object.entries(districts()), at = ds.findIndex(([k]) => trackAtDistrict(k));
-    const ordered = at < 0 ? ds : [...ds.slice(0, at).filter(([k]) => !trackAtDistrict(k)), ...ds.filter(([k]) => trackAtDistrict(k)), ...ds.slice(at).filter(([k]) => !trackAtDistrict(k))];
-    const groups = ordered.flatMap(([key, d]) => {
-      const t = trackAtDistrict(key);
-      if (!t && !stops().some((s) => s.district === key)) return [];
-      const h = document.createElement("div");
-      h.className = "map-group-row";
-      const label = Object.assign(document.createElement("p"), { className: "map-group", textContent: d.name });
-      h.append(label);
-      if (key !== "hub" && !t) {
-        const go = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Drive in" });
+    // Places: one row per district (its colour, its name, how many stops), opened to show its stops. Every row starts
+    // closed, so the whole world fits on one screen (the flat list ran to 22 on a phone); the car's district says "You are here"
+    const places = Object.entries(districts()).filter(([key]) => !trackAtDistrict(key) && stops().some((s) => s.district === key)).map(([key, d]) => {
+      const det = Object.assign(document.createElement("details"), { className: "map-district" });
+      det.style.setProperty("--district", `#${d.colour.toString(16).padStart(6, "0")}`);
+      const n = stops().filter((s) => s.district === key).length;
+      const sum = document.createElement("summary");
+      sum.append(Object.assign(document.createElement("span"), { className: "map-district-dot" }), Object.assign(document.createElement("span"), { className: "map-district-name", textContent: d.name }));
+      if (d.name === whereText) sum.append(Object.assign(document.createElement("span"), { className: "map-district-here", textContent: "You are here" }));
+      sum.append(Object.assign(document.createElement("span"), { className: "map-district-count", textContent: placeCount(n) }));
+      const body = Object.assign(document.createElement("div"), { className: "map-district-body" });
+      if (key !== "hub") {
+        const go = Object.assign(document.createElement("button"), { type: "button", className: "map-read map-drive-in", textContent: "Drive in" });
         go.setAttribute("aria-label", `Go to the ${d.name} entrance`);
         go.addEventListener("click", () => teleportDistrict(key));
-        h.append(go);
+        body.append(go);
       }
-      const ul = document.createElement("ul");
-      ul.className = "map-list";
-      ul.append(
-        ...stops().filter((s) => s.district === key).map((s) => {
-          const li = document.createElement("li");
-          li.className = "map-item";
-          const go = document.createElement("button");
-          go.type = "button";
-          go.className = "map-go";
-          go.setAttribute("aria-label", `Go to ${s.name}`);
-          go.append(Object.assign(document.createElement("strong"), { textContent: s.name }), Object.assign(document.createElement("span"), { textContent: s.summary }));
-          // The raceway's card goes to the start line, as "Go to start" and "Race again" do; Read still opens its sheet
-          go.addEventListener("click", () => (s.key === "raceway" ? raceStart() : teleport(s)));
-          const read = document.createElement("button");
-          read.type = "button";
-          read.className = "map-read";
-          read.textContent = "Read";
-          read.setAttribute("aria-label", `Read about ${s.name}`);
-          read.addEventListener("click", () => openStop(s));
-          li.append(go, read);
-          return li;
-        }),
-      );
-      // A track's group leads (name, Go to start, top 3, Post my best); the district's own cards (race control) follow it
-      if (t) return ul.children.length ? [trackGroup(t), ul] : [trackGroup(t)];
-      return [h, ul];
+      body.append(districtStops(key));
+      det.append(sum, body);
+      return det;
     });
-    $("map-groups").replaceChildren(...groups);
+    $("map-groups").replaceChildren(...places);
+    // Tracks: each track's name with Go to start, its top 3 and Post my best, then its district's own cards (race control)
+    $("map-tracks").replaceChildren(...Object.keys(districts()).flatMap((key) => {
+      const t = trackAtDistrict(key);
+      if (!t) return [];
+      const ul = districtStops(key);
+      return ul.children.length ? [trackGroup(t), ul] : [trackGroup(t)];
+    }));
+    $("map-tab-tracks").hidden = !tracks().length;
+    showMapTab(tab === "tracks" && !tracks().length ? "places" : tab);
     show($("map"));
     fillMapPeers(peersState());
   }
-  $("open-map").addEventListener("click", openMap);
+  // The racetrack card: once per browser, a few seconds after Start driving, for a visitor still at HQ who has not been told
+  // a track exists (10 Nov 2026: most opens never reached one). Show me opens Map view on Tracks; either button, or 20 s, ends it for good.
+  let tracksTipTimer = 0, tracksTipWatch = 0;
+  function hideTracksTip() {
+    clearTimeout(tracksTipTimer);
+    clearInterval(tracksTipWatch);
+    $("tracks-tip").hidden = true;
+  }
+  function offerTracksTip() {
+    const line = trackCountLine(tracks().length);
+    let seen = true;
+    try { seen = localStorage.getItem("eco-tracks-tip") === "1"; } catch {}
+    if (seen || !line) return;
+    tracksTipTimer = setTimeout(() => {
+      const busy = () => anyOpen() || !$("race-hud").hidden || !$("prompt").hidden || !$("race-invite").hidden || !$("board-prompt").hidden;
+      if (busy()) return; // they are already somewhere: no card, and it may show on a later visit
+      try { localStorage.setItem("eco-tracks-tip", "1"); } catch {}
+      $("tracks-tip-text").textContent = line;
+      $("tracks-tip").hidden = false;
+      const until = Date.now() + 20_000;
+      tracksTipWatch = setInterval(() => { if (busy() || Date.now() > until) hideTracksTip(); }, 400); // a pad's card, a sheet or a lap takes its place
+    }, 6000);
+  }
+  $("tracks-tip-no").addEventListener("click", hideTracksTip);
+  $("tracks-tip-go").addEventListener("click", () => openMap("tracks"));
+  $("open-map").addEventListener("click", () => openMap());
   // The Fill Yard's figures tick every second while its sheet is open
   onYardStats(() => { if ($("stop").open && (openKey === "fillyard" || openKey === "monument-developers")) fillStats($("stop-live"), stops().find((x) => x.key === openKey).live); });
   onMonumentStats(() => { const ks = $("stop").open && openKey?.startsWith("monument-") ? stops().find((x) => x.key === openKey)?.live : null; if (ks) fillStats($("stop-live"), ks); }); // the Orrery has no live keys: nothing to refresh
   onBoard(() => { // a board reply (or a posted best) redraws that track's group while the Map is open
-    for (const g of document.querySelectorAll("#map-groups .map-track")) fillTrackGroup(g, tracks().find((t) => t.id === g.dataset.track));
+    for (const g of document.querySelectorAll("#map-tracks .map-track")) fillTrackGroup(g, tracks().find((t) => t.id === g.dataset.track));
   });
-  $("intro-map").addEventListener("click", openMap);
-  $("start").addEventListener("click", () => $("intro").close());
+  $("intro-map").addEventListener("click", () => openMap());
+  $("start").addEventListener("click", () => { $("intro").close(); offerTracksTip(); });
   $("intro-race").addEventListener("click", () => { $("intro").close(); raceStart(); });
   // Browsers allow sound only after a gesture: the first click or key on the page starts the context
   for (const id of ["start", "intro-race", "intro-map", "sound-chip"]) $(id).addEventListener("click", () => sound.unlock());
@@ -1169,19 +1230,19 @@ export async function runWorld(entry) {
     const st = sound.state();
     setAttr(soundChip, "aria-pressed", String(st.on));
     setAttr(soundChip, "aria-label", st.on ? "Mute sound" : "Unmute sound");
-    setText(soundChip.querySelector(".chip-long"), st.on ? "Sound" : "Muted");
-    document.querySelectorAll("[data-sound]").forEach((b) => setAttr(b, "aria-pressed", String((b.dataset.sound === "on") === st.on)));
-    document.querySelectorAll("[data-music]").forEach((b) => setAttr(b, "aria-pressed", String((b.dataset.music === "on") === st.music)));
+    setAttr(soundChip, "title", st.on ? "Mute sound" : "Unmute sound");
+    document.querySelectorAll("[data-sound]").forEach((b) => setAttr(b, "aria-checked", String(st.on)));
+    document.querySelectorAll("[data-music]").forEach((b) => setAttr(b, "aria-checked", String(st.music)));
   }
   sound.onChange(drawSound);
   drawSound();
   if (new URLSearchParams(location.search).get("mix") === "1") import("./mix.js").then((m) => m.mountMixer(sound)); // tuning panel, by request only
   soundChip.addEventListener("click", () => sound.setOn(!sound.state().on));
-  document.querySelectorAll("[data-sound]").forEach((b) => b.addEventListener("click", () => { sound.unlock(); sound.setOn(b.dataset.sound === "on"); }));
-  document.querySelectorAll("[data-music]").forEach((b) => b.addEventListener("click", () => { sound.unlock(); sound.setMusic(b.dataset.music === "on"); }));
+  document.querySelectorAll("[data-sound]").forEach((b) => b.addEventListener("click", () => { sound.unlock(); sound.setOn(!sound.state().on); }));
+  document.querySelectorAll("[data-music]").forEach((b) => b.addEventListener("click", () => { sound.unlock(); sound.setMusic(!sound.state().music); }));
   // The Ghost row: shows or hides the #1 lap's ghost car, saved in this browser
-  const drawGhostPref = () => document.querySelectorAll("[data-ghost]").forEach((b) => setAttr(b, "aria-pressed", String((b.dataset.ghost === "on") === ghostShown())));
-  document.querySelectorAll("[data-ghost]").forEach((b) => b.addEventListener("click", () => { setGhostPref(b.dataset.ghost === "on"); drawGhostPref(); }));
+  const drawGhostPref = () => document.querySelectorAll("[data-ghost]").forEach((b) => setAttr(b, "aria-checked", String(ghostShown())));
+  document.querySelectorAll("[data-ghost]").forEach((b) => b.addEventListener("click", () => { setGhostPref(!ghostShown()); drawGhostPref(); }));
   drawGhostPref();
   document.querySelectorAll("[data-quality]").forEach((b) =>
     b.addEventListener("click", () => {

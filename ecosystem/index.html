@@ -57,10 +57,20 @@
       <p class="hud-district" id="where" aria-live="polite">Strike HQ</p>
     </div>
     <div class="hud-actions">
-      <button type="button" class="chip" id="open-map" aria-label="Map view"><span class="chip-long">Map view</span><span class="chip-short">Map</span></button>
+      <button type="button" class="chip chip-map" id="open-map" aria-label="Map view" title="Map view"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Z"/><path d="M9 4v13.5"/><path d="M15 6.5V20"/></svg><span class="chip-long">Map</span></button>
       <button type="button" class="chip chip-peers" id="peers-chip" hidden aria-label="Who's driving now"><span class="chip-long">Just you</span><span class="chip-short">1</span></button>
-      <button type="button" class="chip chip-sound" id="sound-chip" aria-label="Mute sound" aria-pressed="true" hidden><span class="chip-long">Sound</span><span class="chip-short">♪</span></button>
-      <button type="button" class="chip" id="theme" aria-label="Switch to dark theme">Dark</button>
+      <button type="button" class="chip chip-icon chip-sound" id="sound-chip" aria-label="Mute sound" title="Mute sound" aria-pressed="true" hidden><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><g class="sound-on"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g><g class="sound-off"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button>
+      <button type="button" class="chip chip-icon chip-theme" id="theme" aria-label="Switch to dark theme" title="Switch to dark theme">
+        <svg class="icon theme-toggle-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <g class="theme-toggle-rays">
+            <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+            <line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" />
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+          </g>
+          <path class="theme-toggle-path" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+        </svg>
+      </button>
     </div>
     <p class="hud-hint peers-note" id="peers-note" role="status" aria-live="polite" hidden></p>
   </header>
@@ -84,6 +94,13 @@
     <div class="prompt-card race-invite-card">
       <span class="prompt-text"><span class="prompt-eyebrow" id="race-invite-track">RealFi Raceway</span><span class="prompt-name" id="race-invite-text"></span></span>
       <span class="race-invite-actions"><button type="button" class="chip chip--fill" id="race-invite-join">Join</button><button type="button" class="chip" id="race-invite-no">Not now</button></span>
+    </div>
+  </div>
+
+  <div class="hud hud-prompt race-invite" id="tracks-tip" role="status" hidden>
+    <div class="prompt-card race-invite-card">
+      <span class="prompt-text"><span class="prompt-eyebrow">Racetracks</span><span class="prompt-name" id="tracks-tip-text">There are racetracks out here</span></span>
+      <span class="race-invite-actions"><button type="button" class="chip chip--fill" id="tracks-tip-go">Show me</button><button type="button" class="chip" id="tracks-tip-no">Not now</button></span>
     </div>
   </div>
 
@@ -176,35 +193,51 @@
     <div class="arcade-frame" id="arcade-frame" tabindex="-1" autofocus></div>
     <div class="arcade-board" id="arcade-board"></div>
   </dialog>
-  <dialog id="map" class="sheet" aria-labelledby="map-title">
+  <dialog id="map" class="sheet sheet-map" aria-labelledby="map-title">
     <p class="br-label">Map view</p>
     <h2 id="map-title">Where to?</h2>
-    <p class="muted">Pick a feature to drive straight to it, or read about it here.</p>
-    <dl class="stats" id="map-live"></dl>
-    <div id="map-groups"></div>
-    <fieldset class="quality">
-      <legend>Graphics</legend>
-      <button type="button" class="chip" data-quality="auto">Auto</button>
-      <button type="button" class="chip" data-quality="high">High</button>
-      <button type="button" class="chip" data-quality="medium">Medium</button>
-      <button type="button" class="chip" data-quality="phone">Phone</button>
-      <button type="button" class="chip" data-quality="low">Low</button>
-    </fieldset>
-    <fieldset class="quality">
-      <legend>Sound</legend>
-      <button type="button" class="chip" data-sound="on">On</button>
-      <button type="button" class="chip" data-sound="off">Off</button>
-    </fieldset>
-    <fieldset class="quality">
-      <legend>Music</legend>
-      <button type="button" class="chip" data-music="on">On</button>
-      <button type="button" class="chip" data-music="off">Off</button>
-    </fieldset>
-    <fieldset class="quality map-ghost">
-      <legend>Ghost</legend>
-      <button type="button" class="chip" data-ghost="on">On</button>
-      <button type="button" class="chip" data-ghost="off">Off</button>
-    </fieldset>
+    <div class="tabs" id="map-tabs" role="tablist" aria-label="Map view sections">
+      <button type="button" class="tab" role="tab" id="map-tab-places" data-tab="places" aria-controls="map-panel-places" aria-selected="true"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Places</span></button>
+      <button type="button" class="tab" role="tab" id="map-tab-tracks" data-tab="tracks" aria-controls="map-panel-tracks" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/></svg><span>Tracks</span></button>
+      <button type="button" class="tab" role="tab" id="map-tab-settings" data-tab="settings" aria-controls="map-panel-settings" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2"/><path d="M4 18h10"/><path d="M18 18h2"/><circle cx="16" cy="18" r="2"/></svg><span>Settings</span></button>
+    </div>
+    <div class="map-panel" role="tabpanel" id="map-panel-places" aria-labelledby="map-tab-places" tabindex="-1">
+      <p class="muted">Open a district to see its stops, then drive straight to one.</p>
+      <div id="map-groups"></div>
+      <dl class="stats" id="map-live"></dl>
+    </div>
+    <div class="map-panel" role="tabpanel" id="map-panel-tracks" aria-labelledby="map-tab-tracks" tabindex="-1" hidden>
+      <p class="muted">Every track keeps a live leaderboard. Cross the start line to set a time.</p>
+      <div id="map-tracks"></div>
+    </div>
+    <div class="map-panel" role="tabpanel" id="map-panel-settings" aria-labelledby="map-tab-settings" tabindex="-1" hidden>
+      <div class="setting setting--stack">
+        <div class="setting-text"><p class="setting-label" id="set-quality">Graphics</p><p class="setting-hint">Auto picks a level for this device. Lower levels run smoother.</p></div>
+        <div class="segmented" role="group" aria-labelledby="set-quality">
+          <button type="button" class="seg" data-quality="auto">Auto</button>
+          <button type="button" class="seg" data-quality="high">High</button>
+          <button type="button" class="seg" data-quality="medium">Medium</button>
+          <button type="button" class="seg" data-quality="phone">Phone</button>
+          <button type="button" class="seg" data-quality="low">Low</button>
+        </div>
+      </div>
+      <div class="setting">
+        <div class="setting-text"><p class="setting-label" id="set-sound">Sound</p><p class="setting-hint">Engine, tyres and the world around you.</p></div>
+        <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="set-sound" data-sound><span class="switch-knob" aria-hidden="true"></span></button>
+      </div>
+      <div class="setting">
+        <div class="setting-text"><p class="setting-label" id="set-music">Music</p><p class="setting-hint">The soundtrack while you drive.</p></div>
+        <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="set-music" data-music><span class="switch-knob" aria-hidden="true"></span></button>
+      </div>
+      <div class="setting map-ghost">
+        <div class="setting-text"><p class="setting-label" id="set-ghost">Ghost car</p><p class="setting-hint">The fastest lap drives beside you on a track.</p></div>
+        <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="set-ghost" data-ghost><span class="switch-knob" aria-hidden="true"></span></button>
+      </div>
+      <div class="setting">
+        <div class="setting-text"><p class="setting-label" id="set-dark">Dark theme</p><p class="setting-hint">Night in the world and on every sheet.</p></div>
+        <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="set-dark" data-dark><span class="switch-knob" aria-hidden="true"></span></button>
+      </div>
+    </div>
     <div class="sheet-actions">
       <button type="button" class="br-button br-button--secondary" data-close><span class="br-button-label">Keep driving</span></button>
     </div>

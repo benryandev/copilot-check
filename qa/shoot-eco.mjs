@@ -38,7 +38,7 @@ const HEIGHT = { 360: 780, 375: 812, 390: 844, 430: 932, 768: 1024, 844: 390, 10
 const PHONE = new Set([360, 375, 390, 430, 844]);
 const WIDTHS = (opt('widths') || ['360', '375', '390', '430', '844', '768', '1001', '1024', '1279', '1280', '1440', '1920']).map(Number);
 const THEMES = opt('themes') || ['light', 'dark'];
-const ALL = ['loading', 'arrive', 'intro', 'drive', 'boost', 'bridge', 'ford', 'stunt', 'ridge', 'windsocks', 'stop', 'plaza', 'yard', 'yardSheet', 'cabinet', 'arcade', 'peers', 'emote', 'peersSheet', 'map', 'mapEnd', 'raceway', 'walls', 'ghost', 'fireworks', 'raceGrid', 'racePos', 'raceInvite', 'race', 'deeplink', 'guide'];
+const ALL = ['loading', 'arrive', 'intro', 'drive', 'boost', 'bridge', 'ford', 'stunt', 'ridge', 'windsocks', 'stop', 'plaza', 'yard', 'yardSheet', 'cabinet', 'arcade', 'peers', 'emote', 'peersSheet', 'tip', 'map', 'mapEnd', 'mapTracks', 'mapSettings', 'raceway', 'walls', 'ghost', 'fireworks', 'raceGrid', 'racePos', 'raceInvite', 'race', 'deeplink', 'guide'];
 const SLUG = args.find(a => a.startsWith('--track='))?.slice(8) || null;
 // The jump frame's ramp-deck limit. A track run is held to the old venue page's own baseline plus a margin: the same stunt
 // camera pose measured 4.7% at 375 there (Task 11b), and in the hub the deck reads 3.2 to 3.5% on phones and 6.6% at 768
@@ -292,7 +292,14 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });
         await page.evaluate(() => document.fonts.ready);
         await shot('intro', 2500);
+        // The racetrack card shows once per browser, 6 s after Start driving: only when it is the state being shot
+        if (!pick.includes('tip')) await page.evaluate(() => { try { localStorage.setItem('eco-tracks-tip', '1'); } catch {} });
         await page.click('#start');
+        if (pick.includes('tip')) {
+          await page.waitForFunction(() => !document.getElementById('tracks-tip').hidden, null, { timeout: 15000 });
+          await shot('tip');
+          await page.click('#tracks-tip-no');
+        }
         await page.evaluate(() => window.__eco.teleport('liquidations'));
         await shot('drive');
         await page.evaluate(() => window.__eco.boost(1.4)); // a jump just landed: afterburner lamps, wider camera, more dust
@@ -385,6 +392,10 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         await shot('map');
         await page.evaluate(() => { const d = document.getElementById('map'); d.scrollTop = d.scrollHeight; });
         await shot('mapEnd');
+        await page.click('#map-tab-tracks');
+        await shot('mapTracks');
+        await page.click('#map-tab-settings');
+        await shot('mapSettings');
         await page.evaluate(() => document.querySelector('#map [data-close]').click());
         await page.evaluate(() => window.__eco.toStart());
         await shot('raceway', 3000); // the race HUD updates every 16 frames

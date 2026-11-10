@@ -19,7 +19,7 @@ test('a slow roll keeps the footer and reverse counts as driving', () => {
 });
 
 // The Map sheet: one group per track, top 3 each (tracks-in-world Task 9)
-import { trackMapGroup } from '../ecosystem/js/map-math.js';
+import { trackMapGroup, trackCountLine, placeCount, nextTab } from '../ecosystem/js/map-math.js';
 import { readFileSync } from 'node:fs';
 const fmt = (ms) => { const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return `${m}:${s.toFixed(3).padStart(6, '0')}`; }; // raceway.js formatTime
 const ten = Array.from({ length: 10 }, (_, i) => ({ name: `P${i + 1}`, ms: 29000 + i * 100 }));
@@ -48,4 +48,34 @@ test('the runner: every track gets a group with Go to start on its own grid, Pos
   assert.match(src, /\$\("map"\)\.close\(\); openBest\(t\.id\);/);
   assert.doesNotMatch(src, /venueMapRows|map-race-top|map-venue-record|boardAsked|topList/);
   assert.match(src, /b\.status !== "ok" && Date\.now\(\) - b\.at > 60_000\) fetchTop\(id\)/, 'a failed first fetch is asked again');
+});
+
+test('Map view: the racetrack card counts the tracks in words; district rows count their stops; arrow keys move between tabs', () => {
+  assert.equal(trackCountLine(0), null);
+  assert.equal(trackCountLine(1), 'There is a racetrack out here');
+  assert.equal(trackCountLine(2), 'There are two racetracks out here');
+  assert.equal(trackCountLine(3), 'There are three racetracks out here');
+  assert.equal(trackCountLine(12), 'There are 12 racetracks out here');
+  assert.equal(placeCount(1), '1 stop');
+  assert.equal(placeCount(6), '6 stops');
+  const tabs = ['places', 'tracks', 'settings'];
+  assert.equal(nextTab(tabs, 'places', 'ArrowRight'), 'tracks');
+  assert.equal(nextTab(tabs, 'settings', 'ArrowRight'), 'places');
+  assert.equal(nextTab(tabs, 'places', 'ArrowLeft'), 'settings');
+  assert.equal(nextTab(tabs, 'tracks', 'Home'), 'places');
+  assert.equal(nextTab(tabs, 'tracks', 'End'), 'settings');
+  assert.equal(nextTab(tabs, 'tracks', 'Enter'), null);
+  assert.equal(nextTab(tabs, 'nope', 'ArrowRight'), null);
+});
+test('Map view: three tabs with a panel each, tracks on their own tab, settings as switches, the racetrack card once per browser', () => {
+  const html = readFileSync('ecosystem/index.html', 'utf8'), src = readFileSync('ecosystem/js/runner.js', 'utf8');
+  for (const k of ['places', 'tracks', 'settings']) {
+    assert.match(html, new RegExp(`role="tab" id="map-tab-${k}" data-tab="${k}" aria-controls="map-panel-${k}"`));
+    assert.match(html, new RegExp(`role="tabpanel" id="map-panel-${k}" aria-labelledby="map-tab-${k}"`));
+  }
+  for (const a of ['data-sound', 'data-music', 'data-ghost', 'data-dark']) assert.match(html, new RegExp(`role="switch" aria-checked="false" aria-labelledby="set-[a-z]+" ${a}>`));
+  assert.equal((html.match(/class="seg" data-quality=/g) || []).length, 5);
+  assert.match(src, /\$\("map-tracks"\)\.replaceChildren/);
+  assert.match(src, /localStorage\.setItem\("eco-tracks-tip", "1"\)/);
+  assert.match(src, /\$\("tracks-tip-go"\)\.addEventListener\("click", \(\) => openMap\("tracks"\)\)/);
 });

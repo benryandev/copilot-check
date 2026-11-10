@@ -28,11 +28,12 @@ test('the ghost shows only with the setting on, outside a live race, during the 
   assert.equal(ghostVisible({ ...base, elapsed: 32001 }), false);
 });
 
-test('the Ghost row sits in the Map sheet with On and Off, after Music', () => {
+test('the Ghost car switch sits in the Settings tab of Map view, after Music', () => {
   for (const f of ['ecosystem/index.html']) { // the one world page (the venue page went in tracks-in-world Task 8)
     const html = readFileSync(f, 'utf8');
-    assert.match(html, /<legend>Ghost<\/legend>\s*<button type="button" class="chip" data-ghost="on">On<\/button>\s*<button type="button" class="chip" data-ghost="off">Off<\/button>/, f);
-    assert.ok(html.indexOf('<legend>Ghost</legend>') > html.indexOf('<legend>Music</legend>'), f);
+    assert.match(html, /<p class="setting-label" id="set-ghost">Ghost car<\/p>[^]*?<button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="set-ghost" data-ghost>/, f);
+    assert.ok(html.indexOf('id="set-ghost"') > html.indexOf('id="set-music"'), f);
+    assert.ok(html.indexOf('id="set-ghost"') > html.indexOf('id="map-panel-settings"'), f);
   }
 });
 

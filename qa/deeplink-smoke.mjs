@@ -221,7 +221,8 @@ for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/trac
   const { ctx, page, errs } = await open(world('track=lagoon&arrive=0'));
   await page.click('#open-map');
   await page.waitForTimeout(300);
-  await page.click('#map-groups .map-go[aria-label="Go to RealFi Raceway"]');
+  await page.click('#map-tab-tracks'); // the tracks have their own tab in Map view (10 Nov 2026)
+  await page.click('#map-tracks .map-go[aria-label="Go to RealFi Raceway"]');
   await page.waitForTimeout(300);
   const g = await onTrackGrid(page);
   check(g.active === 'realfi-v1' && g.grid < 1 && g.speed === 0, `Map Race control card from the Lagoon: on RealFi's grid with it active (active ${g.active}, ${g.grid.toFixed(2)} m)`);

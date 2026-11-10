@@ -15,3 +15,25 @@ export function trackMapGroup({ name, board, best, fmt }) {
 export function unpostedBest(best, fmt) {
   return best && Array.isArray(best.splits) && !best.posted ? { best, text: "Not on the board yet." } : null; // the card above already shows the time
 }
+
+/** The racetrack card's line for a visitor at HQ: how many tracks the world holds, in words. Null when there is none. */
+export function trackCountLine(n) {
+  if (!(n >= 1)) return null;
+  if (n === 1) return "There is a racetrack out here";
+  const words = ["two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  return `There are ${words[n - 2] ?? n} racetracks out here`;
+}
+
+/** A district row's count on the Places tab: "1 stop", "6 stops". */
+export const placeCount = (n) => `${n} ${n === 1 ? "stop" : "stops"}`;
+
+/** Which tab an arrow, Home or End key moves to from `current` in `tabs` (wrapping), or null for any other key. */
+export function nextTab(tabs, current, key) {
+  const i = tabs.indexOf(current);
+  if (i < 0) return null;
+  if (key === "ArrowRight") return tabs[(i + 1) % tabs.length];
+  if (key === "ArrowLeft") return tabs[(i - 1 + tabs.length) % tabs.length];
+  if (key === "Home") return tabs[0];
+  if (key === "End") return tabs[tabs.length - 1];
+  return null;
+}
