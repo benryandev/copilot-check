@@ -222,8 +222,8 @@ function buildShooter() {
 // behind everything, riding with the camera.
 const SUN_DIR = new THREE.Vector3(30, 55, 20).normalize(); // the sunlight's own bearing (runner.js)
 const MOON_DIR = new THREE.Vector3(30, 13, 20).normalize(); // the same bearing, low enough for the driving camera
-const DAY = { zenith: 0x6ea6da, body: 0xfff6dc, haze: 0xffe6b8, glow: 0.22, size: 0.9993, halo: 0.3 };
-const NIGHT = { zenith: 0x04070f, body: 0xe9eef6, haze: 0x8fa6c8, glow: 0.05, size: 0.9991, halo: 0.16 };
+const DAY = { horizon: 0xcfe0ec, zenith: 0x6ea6da, body: 0xfff6dc, haze: 0xffe6b8, glow: 0.22, size: 0.9993, halo: 0.3 };
+const NIGHT = { horizon: 0x0b1016, zenith: 0x04070f, body: 0xe9eef6, haze: 0x8fa6c8, glow: 0.05, size: 0.9991, halo: 0.16 };
 function buildDome() {
   const uniforms = {
     uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uBody: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() },
@@ -255,6 +255,7 @@ function buildDome() {
   let night = false;
   const apply = () => {
     const k = night ? NIGHT : DAY;
+    uniforms.uHorizon.value.set(k.horizon); // the palettes' sky, until setHorizon says otherwise: a page that loaded this file beside an older runner.js still gets the right horizon
     uniforms.uZenith.value.set(k.zenith); uniforms.uBody.value.set(k.body); uniforms.uHaze.value.set(k.haze);
     uniforms.uDir.value.copy(night ? MOON_DIR : SUN_DIR);
     uniforms.uGlow.value = k.glow; uniforms.uSize.value = k.size; uniforms.uHalo.value = k.halo;
