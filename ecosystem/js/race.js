@@ -32,7 +32,10 @@ function countStage(kind) {
   const track = trackId();
   if (sent.has(`${track}|${kind}`)) return;
   sent.add(`${track}|${kind}`);
-  const body = JSON.stringify({ track, kind });
+  // An open also says which site linked here (the host alone, nothing when typed in or from this site), for the worker's log
+  let ref;
+  if (kind === "open") try { const h = new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h; } catch {}
+  const body = JSON.stringify({ track, kind, ref });
   try {
     if (!navigator.sendBeacon?.(`${API}/race/event`, body)) fetch(`${API}/race/event`, { method: "POST", body, keepalive: true }).catch(() => {});
   } catch {}
