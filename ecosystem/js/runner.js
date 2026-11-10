@@ -227,8 +227,13 @@ export async function runWorld(entry) {
     scene.fog = new THREE.Fog(p.sky, 90, 240);
     hemi.intensity = dark ? 0.55 : 1.1;
     sun.intensity = dark ? 0.9 : 1.6;
+    // Warm sunlight against a cool sky's fill by day, so the shaded sides read blue-grey, not grey; cool moonlight by night
+    sun.color.set(dark ? 0xc9d8ff : 0xfff0d2);
+    hemi.color.set(dark ? 0xa9bbdc : 0xdfeaff);
+    hemi.groundColor.set(dark ? 0x6f7a8c : 0x97a08c);
     recolourMaterials(p, dark, post.on);
     sky.userData.setNight(dark);
+    sky.userData.setHorizon(p.sky);
     // With bloom on, every pad ring is pushed to the same glow luminance whatever its district colour; without it they stay as tinted
     if (post.on) pads.forEach((pd) => toGlow(pd.ring.material.color));
     [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));

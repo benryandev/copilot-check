@@ -584,7 +584,14 @@ export function surfaceStretches(id = track?.id) {
 
 // ── Meshes ─────────────────────────────────────────────────────────────
 // The grass's 0..1 colour variation at a point (the ground mesh and the riverbed patch share it)
-export const groundShade = (x, z) => 0.5 + 0.5 * Math.sin(x * 0.21 + Math.cos(z * 0.17) * 2) * Math.cos(z * 0.13);
+// Three scales: the original mottle a few metres across, broad meadow patches tens of metres wide, and long drifts across
+// the whole world, so no hillside is one green
+export const groundShade = (x, z) => {
+  const mottle = Math.sin(x * 0.21 + Math.cos(z * 0.17) * 2) * Math.cos(z * 0.13);
+  const patch = Math.sin(x * 0.043 + Math.sin(z * 0.031) * 1.7) * Math.cos(z * 0.052 - Math.cos(x * 0.027) * 1.3);
+  const drift = Math.sin(x * 0.011 + z * 0.007 + 1.3) * Math.cos(z * 0.013 - x * 0.004);
+  return Math.max(0, Math.min(1, 0.5 + 0.22 * mottle + 0.3 * patch + 0.22 * drift));
+};
 /** What the coarse ground mesh writes at a vertex. Along the river it sits 15 cm under the analytic surface (the fine
  * riverbed patch draws the channel; this keeps the mesh from poking through between vertices). Under the ridge it is
  * built without the lift and 30 cm low: the fine ridge patch (ridge.js) draws the surface there and is rebuilt when a
@@ -656,26 +663,33 @@ export function buildGround(segments, palette) {
   return mesh;
 }
 
-// Dirt texture: speckles, two wheel ruts, soft worn edges
+// Dirt texture: speckles and pebbles, two wheel ruts, and a ragged edge. The edge wanders in and out along the road (a
+// wobble that tiles with the texture) and is a few texels sharp, with a darker damp band just inside it, so the road
+// reads as worn into the grass, not sprayed on.
 function dirtTexture() {
   const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const ctx = c.getContext("2d");
   const img = ctx.createImageData(c.width, c.height);
+  const TAU = Math.PI * 2, ph = [0, 1, 2, 3, 4, 5].map(() => Math.random() * TAU);
+  // 0..1 along the road → how far the edge sits in from the ribbon's side, as a share of its width (whole waves: it tiles)
+  const wobble = (v, o) => 0.075 + 0.022 * Math.sin(v * TAU * 2 + ph[o]) + 0.016 * Math.sin(v * TAU * 5 + ph[o + 1]) + 0.01 * Math.sin(v * TAU * 11 + ph[o + 2]);
   for (let y = 0; y < c.height; y++) {
+    const v = y / c.height, wl = wobble(v, 0), wr = wobble(v, 3);
     for (let x = 0; x < c.width; x++) {
       const u = x / (c.width - 1);
-      const edge = Math.min(1, Math.min(u, 1 - u) * 7);
-      const rut = Math.exp(-((u - 0.3) ** 2) / 0.002) + Math.exp(-((u - 0.7) ** 2) / 0.002);
       const n = Math.random();
-      const v = 200 + n * 40 - rut * 30;
+      const inFrom = Math.min(u - wl, 1 - u - wr) + (n - 0.5) * 0.006; // past the wandering edge, with a grain of noise
+      const rut = Math.exp(-((u - 0.3) ** 2) / 0.002) + Math.exp(-((u - 0.7) ** 2) / 0.002);
+      const damp = Math.exp(-Math.max(0, inFrom) / 0.035) * 26; // darker just inside the edge
+      const pebble = n > 0.992 ? 22 : n < 0.006 ? -28 : 0;
+      const tone = 200 + n * 40 - rut * 30 - damp + pebble;
       const i = (y * c.width + x) * 4;
-      img.data[i] = v;
-      img.data[i + 1] = v * 0.86;
-      img.data[i + 2] = v * 0.68;
-      // ragged edge
-      img.data[i + 3] = 255 * Math.min(1, edge * (0.75 + n * 0.5));
+      img.data[i] = tone;
+      img.data[i + 1] = tone * 0.86;
+      img.data[i + 2] = tone * 0.68;
+      img.data[i + 3] = 255 * Math.max(0, Math.min(1, inFrom / 0.034));
     }
   }
   ctx.putImageData(img, 0, 0);

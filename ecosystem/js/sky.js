@@ -216,6 +216,53 @@ function buildShooter() {
   return { points, uniforms, tick };
 }
 
+// ── The dome ───────────────────────────────────────────────────────────
+// The sky's colour: the fog's own tone at the horizon (so the far hills still melt into it) deepening overhead, a warm
+// haze low on the sun's side by day, and the sun itself high up; by night a low moon with a soft halo. Drawn first,
+// behind everything, riding with the camera.
+const SUN_DIR = new THREE.Vector3(30, 55, 20).normalize(); // the sunlight's own bearing (runner.js)
+const MOON_DIR = new THREE.Vector3(30, 13, 20).normalize(); // the same bearing, low enough for the driving camera
+const DAY = { zenith: 0x6ea6da, body: 0xfff6dc, haze: 0xffe6b8, glow: 0.22, size: 0.9993, halo: 0.3 };
+const NIGHT = { zenith: 0x04070f, body: 0xe9eef6, haze: 0x8fa6c8, glow: 0.05, size: 0.9991, halo: 0.16 };
+function buildDome() {
+  const uniforms = {
+    uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uBody: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() },
+    uDir: { value: new THREE.Vector3() }, uGlow: { value: 0 }, uSize: { value: 1 }, uHalo: { value: 0 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uHorizon, uZenith, uBody, uHaze, uDir; uniform float uGlow, uSize, uHalo;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float y = max(d.y, 0.0), up = 1.0 - (1.0 - y) * (1.0 - y) * (1.0 - y);
+        vec3 col = mix(uHorizon, uZenith, up);
+        float side = max(dot(normalize(d.xz + 1e-5), normalize(uDir.xz)), 0.0);
+        col += uHaze * pow(side, 5.0) * exp(-y * 6.0) * smoothstep(0.0, 0.05, d.y) * uGlow;
+        float s = dot(d, uDir);
+        col = mix(col, uBody, smoothstep(uSize - 0.00025, uSize + 0.00005, s)) + uBody * pow(max(s, 0.0), 260.0) * uHalo;
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(DOME_R - 5, 32, 16), mat);
+  mesh.renderOrder = -3;
+  mesh.frustumCulled = false;
+  let night = false;
+  const apply = () => {
+    const k = night ? NIGHT : DAY;
+    uniforms.uZenith.value.set(k.zenith); uniforms.uBody.value.set(k.body); uniforms.uHaze.value.set(k.haze);
+    uniforms.uDir.value.copy(night ? MOON_DIR : SUN_DIR);
+    uniforms.uGlow.value = k.glow; uniforms.uSize.value = k.size; uniforms.uHalo.value = k.halo;
+  };
+  apply();
+  return { mesh, setNight(v) { night = v; apply(); }, setHorizon(hex) { uniforms.uHorizon.value.set(hex); } };
+}
+
 // ── The sky ────────────────────────────────────────────────────────────
 export function createSky({ reduceMotion = false } = {}) {
   const group = new THREE.Group();
@@ -225,7 +272,9 @@ export function createSky({ reduceMotion = false } = {}) {
   const dome = markLive(new THREE.Group()); // stars and shooting stars ride with the camera: its matrix stays automatic (freeze.js)
   dome.add(stars.points);
   if (shooter) dome.add(shooter.points);
-  group.add(clouds.mesh, dome);
+  const vault = markLive(new THREE.Group()), domeSky = buildDome(); // the coloured dome, day and night, also riding with the camera
+  vault.add(domeSky.mesh);
+  group.add(vault, clouds.mesh, dome);
   let night = false;
   const apply = () => {
     clouds.mesh.visible = !night;
@@ -233,12 +282,14 @@ export function createSky({ reduceMotion = false } = {}) {
   };
   apply();
   group.userData = {
-    setNight(v) { night = v; apply(); },
+    setNight(v) { night = v; domeSky.setNight(v); apply(); },
+    setHorizon: domeSky.setHorizon, // the fog's colour (the palette's sky)
     clearClouds: clouds.clear,
     // Point sizes are in pixels: scale them with the device pixel ratio so stars match on a phone
     setScale(ratio) { stars.uniforms.uScale.value = ratio; if (shooter) shooter.uniforms.uScale.value = ratio; },
     tick(t, dt, cam) {
       dome.position.copy(cam);
+      vault.position.copy(cam);
       if (night) {
         stars.uniforms.uTime.value = t;
         shooter?.tick(dt);
