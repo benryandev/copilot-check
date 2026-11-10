@@ -590,7 +590,8 @@ export const groundShade = (x, z) => {
   const mottle = Math.sin(x * 0.21 + Math.cos(z * 0.17) * 2) * Math.cos(z * 0.13);
   const patch = Math.sin(x * 0.043 + Math.sin(z * 0.031) * 1.7) * Math.cos(z * 0.052 - Math.cos(x * 0.027) * 1.3);
   const drift = Math.sin(x * 0.011 + z * 0.007 + 1.3) * Math.cos(z * 0.013 - x * 0.004);
-  return Math.max(0, Math.min(1, 0.5 + 0.22 * mottle + 0.3 * patch + 0.22 * drift));
+  // Past 0 and 1 on purpose: the two grass tones are close, so the far ends of a patch run a little beyond each
+  return Math.max(-0.45, Math.min(1.45, 0.5 + 0.3 * mottle + 0.55 * patch + 0.4 * drift));
 };
 /** What the coarse ground mesh writes at a vertex. Along the river it sits 15 cm under the analytic surface (the fine
  * riverbed patch draws the channel; this keeps the mesh from poking through between vertices). Under the ridge it is
