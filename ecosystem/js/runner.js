@@ -10,7 +10,7 @@ import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine } from "./camera-math.js";
 import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, trackName } from "./terrain.js";
 import { activeFor } from "./track-switch-math.js";
-import { buildWater, buildRiverBed, buildBridges } from "./water.js";
+import { buildWater, buildRiverBed, buildBridges, waterRing } from "./water.js";
 import { stuntPose, stuntLook, stuntStep, stuntTakeoff, stuntEase } from "./stunt-math.js";
 import { initStick } from "./stick.js";
 import { FOCUS, focusPose, focusBlend, nearBoard, atMarker } from "./focus-math.js";
@@ -472,17 +472,22 @@ export async function runWorld(entry) {
       sprayPuff(wx, y + 0.1, wz, -fx * k * 3 + (Math.random() - 0.5) + rx * side * (0.8 + Math.random()), 1.5 + Math.random() * 1.5 * k, -fz * k * 3 + (Math.random() - 0.5) + rz * side * (0.8 + Math.random()), 1.4 + Math.random() * 1.2, 0.5 + Math.random() * 0.4);
     }
   }
+  const RING_GAP = 0.2;
+  let ringCarry = 0;
   function emitSpray(dt, info) {
     const s = car.s;
-    if (info.event?.splash) sprayBurst(s.x, Math.max(s.y, WATER_LEVEL), s.z, Math.min(50, Math.round(info.event.splash * 4)));
+    if (info.event?.splash) { sprayBurst(s.x, Math.max(s.y, WATER_LEVEL), s.z, Math.min(50, Math.round(info.event.splash * 4))); waterRing(s.x, s.z, 1); }
     if (!info.wet || s.air) return;
     const v = Math.abs(s.speed);
+    // The wake: a ring on the water every RING_GAP seconds while the car moves through it (water.js spreads and fades them)
+    ringCarry += dt;
+    if (v > 0.6 && ringCarry >= RING_GAP) { ringCarry = 0; waterRing(s.x - Math.sin(s.heading) * 0.9, s.z - Math.cos(s.heading) * 0.9, 0.35 + v / 12); }
     if (v < 2) return;
     sprayCarry += dt * v * 3;
     while (sprayCarry >= 1) { sprayCarry -= 1; sprayWheels(s.x, Math.max(s.y, WATER_LEVEL), s.z, s.heading, Math.min(1, v / 12)); } // from the surface, not the bed
   }
   // Another visitor's car in the river (peers.js decides when)
-  function sprayAt(x, z, heading, k) { sprayWheels(x, WATER_LEVEL, z, heading, k); }
+  function sprayAt(x, z, heading, k) { sprayWheels(x, WATER_LEVEL, z, heading, k); waterRing(x, z, k); }
 
   // ── Camera ────────────────────────────────────────────────────────────
   // How far along the sightline from (x, y, z) to `to` (0–1) the first building taller than the line

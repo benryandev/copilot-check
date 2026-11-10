@@ -101,26 +101,45 @@ export function buildRiverBed(palette) {
 
 const waterReachFor = (pad) => waters.reduce((m, w) => Math.max(m, w.half + pad), 0);
 
-// A tileable value-noise texture painted once
-function noiseTexture(size = 256, cells = 12) {
-  const g = [];
-  for (let j = 0; j < cells; j++) { g.push([]); for (let i = 0; i < cells; i++) g[j].push(Math.random()); }
+// The ripple texture, painted once: three octaves of tileable value noise as a height field. R and G hold its slope
+// along x and y (0.5 is flat), B the height, so one fetch gives a ripple's normal and its crest.
+function rippleTexture(size = 256) {
+  const ease = (t) => t * t * (3 - 2 * t), h = new Float32Array(size * size);
+  for (const [cells, amp] of [[8, 0.55], [16, 0.3], [32, 0.15]]) {
+    const g = Array.from({ length: cells * cells }, () => Math.random());
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const fx = (x / size) * cells, fy = (y / size) * cells, i0 = Math.floor(fx), j0 = Math.floor(fy), i1 = (i0 + 1) % cells, j1 = (j0 + 1) % cells;
+      const sx = ease(fx - i0), sy = ease(fy - j0);
+      h[y * size + x] += amp * ((g[j0 * cells + i0] * (1 - sx) + g[j0 * cells + i1] * sx) * (1 - sy) + (g[j1 * cells + i0] * (1 - sx) + g[j1 * cells + i1] * sx) * sy);
+    }
+  }
   const c = document.createElement("canvas");
   c.width = c.height = size;
-  const ctx = c.getContext("2d"), img = ctx.createImageData(size, size);
-  const ease = (t) => t * t * (3 - 2 * t);
+  const ctx = c.getContext("2d"), img = ctx.createImageData(size, size), at = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+  const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const fx = (x / size) * cells, fy = (y / size) * cells;
-    const i0 = Math.floor(fx), j0 = Math.floor(fy), i1 = (i0 + 1) % cells, j1 = (j0 + 1) % cells;
-    const sx = ease(fx - i0), sy = ease(fy - j0);
-    const v = (g[j0][i0] * (1 - sx) + g[j0][i1] * sx) * (1 - sy) + (g[j1][i0] * (1 - sx) + g[j1][i1] * sx) * sy;
-    const o = (y * size + x) * 4, b = Math.round(v * 255);
-    img.data[o] = img.data[o + 1] = img.data[o + 2] = b; img.data[o + 3] = 255;
+    const o = (y * size + x) * 4;
+    img.data[o] = byte(0.5 + (at(x + 1, y) - at(x - 1, y)) * RIPPLE_SLOPE);
+    img.data[o + 1] = byte(0.5 + (at(x, y + 1) - at(x, y - 1)) * RIPPLE_SLOPE);
+    img.data[o + 2] = byte(at(x, y));
+    img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
+}
+const RIPPLE_SLOPE = 6; // the slope's gain into the texture's 0..1
+
+// Wake rings: a car in the water drops one every so often (runner.js); each spreads and fades in the shader. One list for
+// every water mesh the tiers build, so a rebuild keeps the rings already out. (x, z, born at, strength)
+const RINGS = 16, RING_LIFE = 2.4;
+const rings = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -1e4, 0));
+let ringNext = 0, waterTime = 0;
+/** Drop a wake ring on the water at (x, z); k 0..1 is how hard the car is pushing through. */
+export function waterRing(x, z, k = 1) {
+  rings[ringNext].set(x, z, waterTime, Math.max(0.2, Math.min(1, k)));
+  ringNext = (ringNext + 1) % RINGS;
 }
 
 // A lake's surface: rings from its shore (padded under the bank) to its centre. u runs from 1 at the rim to 0.5 10 m in, so
@@ -146,80 +165,115 @@ function lakeSurfaceMesh(L, verts, uvs, idx) {
 }
 
 /**
- * The water surface. Medium and High: an unlit shader with two noise layers scrolling downstream and foam at the
- * banks, under the bloom threshold in both themes. Low: a flat tinted plane. Still under reduced motion.
+ * The water surface. Every tier but Low: an unlit shader in world space. Two ripple layers ride the body's own flow (a
+ * channel's tangent; none on a lake, where they drift on the wind), and their normal gives the sky's reflection (horizon to
+ * zenith, with clouds by day) by Fresnel and a glitter of sun or moon. The colour and the clearness come from the real
+ * depth at each vertex: clear shallows over the bed and a ford's road, a deep tone mid-channel, foam where the water
+ * meets the bank, and light netting the shallows by day. A car in the water leaves spreading rings (waterRing). Nothing
+ * goes over the bloom threshold. Low: a flat tinted plane. Still under reduced motion.
  */
 export function buildWater(palette, { tier = "high", reduceMotion = false } = {}) {
   const lakes = waters.filter((W) => W.kind === "lake");
   const level = lakes.length ? (x, z) => (lakeMin(lakes, x, z) < WATER_PAD ? WATER_LEVEL - UNDER_LAKE : WATER_LEVEL) : () => WATER_LEVEL;
   const covered = lakes.length ? (x, z) => lakeMin(lakes, x, z) < 0 : null;
-  const { geo, lakeVerts } = sweep((W) => W.half + WATER_PAD, 2, level, lakeSurfaceMesh, covered);
-  const still = new Float32Array(geo.attributes.position.count);
-  still.fill(1, 0, lakeVerts); // 1 on a lake: no flow streaks on still water
-  geo.setAttribute("aStill", new THREE.BufferAttribute(still, 1));
   const simple = tier === "low";
+  const { geo, lakeVerts } = sweep((W) => W.half + WATER_PAD, simple ? 2 : SURFACE_ACROSS, level, lakeSurfaceMesh, covered);
   let mat, uniforms = null;
   if (simple) {
     mat = new THREE.MeshLambertMaterial({ color: palette.water, transparent: true, opacity: 0.8, depthWrite: true, side: THREE.DoubleSide });
   } else {
+    // Per vertex: the water's depth over the bed, and the flow there (the channel's tangent at its speed; none on a lake)
+    const pos = geo.attributes.position, depth = new Float32Array(pos.count), flow = new Float32Array(pos.count * 2), reach = waterReachFor(WATER_PAD + 2);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      depth[i] = Math.max(0, pos.getY(i) - terrainHeight(x, z));
+      if (i < lakeVerts) continue;
+      const w = waterInfo(x, z, reach);
+      if (w.body < 0 || w.kind === "lake") continue;
+      const f = waters[w.body].flow ?? 0.7;
+      flow[i * 2] = w.tx * f; flow[i * 2 + 1] = w.tz * f;
+    }
+    geo.setAttribute("aDepth", new THREE.BufferAttribute(depth, 1));
+    geo.setAttribute("aFlow", new THREE.BufferAttribute(flow, 2));
     uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 }, uFlow: { value: waters[0]?.flow ?? 0.7 }, uNoise: { value: null },
-      uWater: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
-      uSky: { value: new THREE.Color() }, uGlint: { value: 0.3 }, uSunDir: { value: new THREE.Vector3(30, 55, 20).normalize() }, // the sun's offset in runner.js
+      uTime: { value: 0 }, uNoise: { value: null }, uRings: { value: null },
+      uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
+      uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() },
+      uCloudAmt: { value: 0 }, uCaustic: { value: 0 }, uGlint: { value: 0 }, uGlintDir: { value: GLINT_DIR },
     }]);
-    uniforms.uNoise.value = noiseTexture();
+    uniforms.uNoise.value = rippleTexture();
+    uniforms.uRings.value = rings; // the shared list, by reference
     mat = new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: true, fog: true, side: THREE.DoubleSide, // writes depth: the road through a ford is under the surface and must not paint over it
+      defines: { RINGS, RING_LIFE: RING_LIFE.toFixed(1), CYCLE: "3.0" },
       vertexShader: `
         #include <common>
         #include <fog_pars_vertex>
-        attribute float aStill;
-        varying vec2 vUv; varying vec3 vWorld; varying float vStill;
+        attribute float aDepth; attribute vec2 aFlow;
+        varying vec3 vWorld; varying float vDepth; varying vec2 vFlow;
         void main() {
-          vUv = uv; vStill = aStill;
+          vDepth = aDepth; vFlow = aFlow;
           vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
-      // Ripples from two noise layers flowing downstream; a normal from the ripples' slope gives the sky's reflection at
-      // low angles (Fresnel) and small sun glints, kept under the bloom threshold. Lighter shallows by the banks, a soft
-      // moving foam line at the bank and thin streaks drifting down the middle.
       fragmentShader: `
         #include <common>
         #include <fog_pars_fragment>
-        uniform float uTime, uFlow, uGlint; uniform sampler2D uNoise; uniform vec3 uWater, uDeep, uFoam, uSky, uSunDir;
-        varying vec2 vUv; varying vec3 vWorld; varying float vStill;
-        float rip(vec2 p) {
-          float v = p.y, t = uTime * uFlow;
-          float a = texture2D(uNoise, vec2(p.x * 0.6 + sin(v * 3.0) * 0.05, v * 0.35 - t * 0.09)).r;
-          float b = texture2D(uNoise, vec2(p.x * 1.3 + 0.37, v * 0.7 - t * 0.05)).r;
-          return mix(a, b, 0.5);
+        uniform float uTime, uCloudAmt, uCaustic, uGlint; uniform sampler2D uNoise;
+        uniform vec3 uShallow, uDeep, uFoam, uHorizon, uZenith, uCloud, uGlintDir; uniform vec4 uRings[RINGS];
+        varying vec3 vWorld; varying float vDepth; varying vec2 vFlow;
+        // One ripple layer in world space, drifting on the wind and carried by the flow. The flow's offset restarts every
+        // CYCLE seconds in two halves that cross-fade, so the pattern never smears where the flow turns.
+        vec3 ripples(vec2 p, float scale, vec2 wind, float phase) {
+          vec2 base = p * scale + wind * uTime, carry = vFlow * scale * CYCLE;
+          float a = fract(phase), b = fract(phase + 0.5);
+          return mix(texture2D(uNoise, base - carry * a).rgb, texture2D(uNoise, base + 0.37 - carry * b).rgb, abs(1.0 - 2.0 * a));
         }
         void main() {
-          float v = vUv.y, t = uTime * uFlow; // v: metres / 4 along a river, / 8 on a lake
-          float r = rip(vUv);
-          float rx = rip(vUv + vec2(0.02, 0.0)) - r, rz = rip(vUv + vec2(0.0, 0.02)) - r;
-          vec3 N = normalize(vec3(-rx * 4.0, 1.0, -rz * 4.0)), Nf = normalize(vec3(-rx * 1.2, 1.0, -rz * 1.2)); // N for glints, the calmer Nf for the sky
+          vec2 p = vWorld.xz;
+          float d = max(vDepth, 0.0);
+          vec3 A = ripples(p, 0.13, vec2(0.013, 0.007), uTime / CYCLE);
+          vec3 B = ripples(p, 0.31, vec2(-0.017, 0.012), uTime / CYCLE + 0.25);
+          vec2 slope = (A.rg - 0.5) + (B.rg - 0.5) * 0.6;
+          float h = A.b * 0.6 + B.b * 0.4;
+          float ring = 0.0;
+          for (int i = 0; i < RINGS; i++) {
+            vec4 r = uRings[i];
+            float age = uTime - r.z;
+            if (age > 0.0 && age < RING_LIFE) {
+              vec2 dl = p - r.xy;
+              float dist = length(dl), k = 1.0 - age / RING_LIFE, wide = 0.1 + age * 0.12;
+              float band = exp(-pow((dist - 0.5 - age * 1.7) / wide, 2.0)) * k * k * r.w;
+              ring += band;
+              slope += dl / max(dist, 0.01) * band * 0.6;
+            }
+          }
+          vec3 N = normalize(vec3(-slope.x * 0.4, 1.0, -slope.y * 0.4));
           vec3 V = normalize(cameraPosition - vWorld);
-          float across = abs(vUv.x - 0.5); // 0 mid-channel, 0.5 at the bank
-          float shallow = smoothstep(0.18, 0.46, across);
-          vec3 col = mix(uDeep, uWater, r);
-          col = mix(col, mix(uWater, uFoam, 0.25), shallow * 0.45);
-          float fres = pow(1.0 - max(dot(Nf, V), 0.0), 5.0);
-          col = mix(col, uSky, clamp(fres * 0.8, 0.0, 0.5));
-          float spec = pow(max(dot(reflect(-uSunDir, N), V), 0.0), 60.0);
-          col += uFoam * smoothstep(0.55, 0.9, spec) * uGlint * (1.0 - 0.85 * vStill); // a lake's UVs run round its rings, so glints there stretch into lines
-          float n1 = texture2D(uNoise, vec2(vUv.x * 2.1, v * 0.9 - t * 0.14)).r;
-          float edge = smoothstep(0.41, 0.49, across);
-          float foam = edge * smoothstep(0.42, 0.6, n1 + 0.15 * sin(v * 6.0 - t * 1.4));
-          float lakeFoam = smoothstep(0.38, 0.5, across) * smoothstep(0.5, 0.62, texture2D(uNoise, vec2(vUv.x * 0.6 + sin(v * 3.0) * 0.05, v * 0.35 - t * 0.09)).r); // the original bank foam
-          foam = mix(foam, lakeFoam, vStill);
-          float s = texture2D(uNoise, vec2(vUv.x * 1.4 + 0.11, v * 0.05 - t * 0.11)).r;
-          float runs = smoothstep(0.5, 0.7, texture2D(uNoise, vec2(vUv.x * 0.8 + 0.53, v * 0.25 - t * 0.11)).r); // breaks a streak into short runs
-          float streak = (smoothstep(0.58, 0.61, s) - smoothstep(0.64, 0.67, s)) * runs * (1.0 - shallow) * (1.0 - vStill);
-          col = mix(col, uFoam, max(foam * 0.8, streak * 0.3));
-          gl_FragColor = vec4(min(col, vec3(0.97)), 0.84 + 0.1 * foam);
+          float fres = min(0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0), 0.58);
+          // The water itself: clear and pale over a shallow bed, the deep tone by about 0.4 m, light netting the shallows
+          float deep = 1.0 - exp(-d * 5.5);
+          vec3 col = mix(uShallow, uDeep, deep);
+          col += uFoam * smoothstep(0.05, 0.0, abs(A.b - B.b)) * (1.0 - deep) * (1.0 - deep) * uCaustic;
+          // The sky in it: horizon to zenith along the reflected ray, and by day the clouds that ray would meet
+          vec3 R = reflect(-V, N);
+          R.y = abs(R.y) + 0.02;
+          vec3 sky = mix(uHorizon, uZenith, smoothstep(0.0, 0.7, R.y));
+          float cloud = texture2D(uNoise, (p + R.xz / max(R.y, 0.12) * 14.0) * 0.006 + vec2(uTime * 0.004, 0.0)).b;
+          sky = mix(sky, uCloud, smoothstep(0.42, 0.78, cloud) * uCloudAmt);
+          col = mix(col, sky, fres);
+          // Glitter: the low sun (or the moon) off the ripples' faces
+          vec3 G = normalize(vec3(-slope.x * 3.0, 1.0, -slope.y * 3.0));
+          col += uFoam * pow(max(dot(G, normalize(uGlintDir + V)), 0.0), 220.0) * uGlint;
+          // Foam where the water meets the bank, a thin line lapping in behind it, and a wake's rings
+          float edge = (1.0 - smoothstep(0.02, 0.13, d + (h - 0.5) * 0.1)) * smoothstep(0.3, 0.55, h + 0.15);
+          float lap = smoothstep(0.34, 0.16, d) * smoothstep(0.84, 0.97, sin(d * 26.0 - uTime * 1.4 + h * 6.0)) * 0.32;
+          float foam = clamp(max(edge, lap) + ring * 0.7, 0.0, 1.0);
+          col = mix(col, uFoam, foam * 0.85);
+          float alpha = max(mix(0.5 + 0.42 * deep, 1.0, fres), foam * 0.9) * smoothstep(0.0, 0.035, d); // fades out at the waterline: no hard edge on the bank
+          gl_FragColor = vec4(min(col, vec3(1.0)), alpha);
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
@@ -227,17 +281,24 @@ export function buildWater(palette, { tier = "high", reduceMotion = false } = {}
   }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.userData.recolour = (p) => {
-    if (simple) mat.color.set(p.water);
-    else {
-      uniforms.uWater.value.set(p.water); uniforms.uDeep.value.set(p.waterDeep); uniforms.uFoam.value.set(p.foam); uniforms.uSky.value.set(p.sky);
-      const s = uniforms.uSky.value;
-      uniforms.uGlint.value = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < 0.1 ? 0.12 : 0.3; // a faint moon glint by night
-    }
+    if (simple) { mat.color.set(p.water); return; }
+    const u = uniforms, sky = new THREE.Color(p.sky), night = 0.2126 * sky.r + 0.7152 * sky.g + 0.0722 * sky.b < 0.1;
+    u.uDeep.value.set(p.waterDeep); u.uFoam.value.set(p.foam);
+    u.uShallow.value.set(p.water).lerp(u.uFoam.value, night ? 0.08 : 0.22);
+    // By day the reflection runs from the pale horizon to a bluer zenith; by night the sky is near black, so the water
+    // keeps its own tone toward the horizon and only darkens overhead
+    if (night) { u.uHorizon.value.set(p.water).lerp(u.uFoam.value, 0.18); u.uZenith.value.copy(sky).lerp(u.uDeep.value, 0.5); }
+    else { u.uHorizon.value.copy(sky).lerp(WHITE, 0.3); u.uZenith.value.set(DAY_ZENITH); }
+    u.uCloud.value.copy(WHITE);
+    u.uCloudAmt.value = night ? 0 : 0.55; u.uCaustic.value = night ? 0.04 : 0.14; u.uGlint.value = night ? 0.35 : 0.9;
   };
   mesh.userData.recolour(palette);
-  mesh.userData.tick = (t) => { if (uniforms && !reduceMotion) uniforms.uTime.value = t; };
+  mesh.userData.tick = (t) => { if (uniforms && !reduceMotion) uniforms.uTime.value = waterTime = t; };
   return mesh;
 }
+const SURFACE_ACROSS = 9; // samples across a channel's surface: enough for the bed's parabola to read as depth
+const WHITE = new THREE.Color(0xffffff), DAY_ZENITH = 0x6ea6da;
+const GLINT_DIR = new THREE.Vector3(30, 20, 20).normalize(); // the sun's bearing (runner.js: 30, 55, 20) brought low, where the driving camera catches its glitter
 
 // ── Bridges ────────────────────────────────────────────────────────────
 // A plank deck over each bridged crossing, rails you cannot drive through, piles into the water and a short ramp at
