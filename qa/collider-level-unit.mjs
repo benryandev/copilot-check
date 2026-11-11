@@ -363,6 +363,10 @@ test('the lap simulator builds its colliders from trackBoxes: the deck boxes wit
   assert.ok(T.setActiveTrack(track.id));
   const sim = await makeSim({ track: T.trackDef() }), want = trackBoxes(track);
   assert.deepEqual(sim.colliders.slice(0, want.length).map((k) => [k.cx, k.cz, k.hx, k.hz, k.level]), want.map((b) => [b.cx, b.cz, b.hx, b.hz, b.level]));
-  assert.equal(sim.colliders.length, want.length + 2, 'and the two gantry posts, on no level');
-  assert.ok(sim.colliders.slice(-2).every((k) => !('level' in k)));
+  assert.equal(sim.colliders.length, want.length + 2 + sim.world.length, 'and the two gantry posts, then the world\'s other solids (sim.mjs worldSolids)');
+  assert.ok(sim.colliders.slice(want.length, want.length + 2).every((k) => !('level' in k)), 'the gantry posts on no level');
+  assert.deepEqual(sim.colliders.slice(want.length + 2), sim.world, 'the world\'s solids last');
+  assert.ok(sim.world.every((k) => !('level' in k)), 'on no level');
+  const bare = await makeSim({ track: T.trackDef(), solids: 'track' });
+  assert.equal(bare.colliders.length, want.length + 2, 'solids "track": the walls and the gantry posts alone');
 });
