@@ -300,9 +300,13 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
 
   // Pitch and roll to the ground's slope; nose dips slowly in the air
   if (!s.air) {
-    const ahead = groundHeight(s.x + fx * 1.6, s.z + fz * 1.6, level) - groundHeight(s.x - fx * 1.6, s.z - fz * 1.6, level);
+    // The samples are read on the surface the car is on: off a footprint its level is 0, but on an embankment's upper half a
+    // sample that falls on the footprint is the deck's (bankLevel, as the colliders read it), not the ground beneath it, which
+    // stood a car leaving the deck on its tail for its first 1.6 m (Task 11b fault 5)
+    const tl = layered && !deckAt(s.x, s.z) ? bankLevel(s.x, s.z) : level;
+    const ahead = groundHeight(s.x + fx * 1.6, s.z + fz * 1.6, tl) - groundHeight(s.x - fx * 1.6, s.z - fz * 1.6, tl);
     const rx = -fz, rz = fx;
-    const side = groundHeight(s.x + rx, s.z + rz, level) - groundHeight(s.x - rx, s.z - rz, level);
+    const side = groundHeight(s.x + rx, s.z + rz, tl) - groundHeight(s.x - rx, s.z - rz, tl);
     s.pitch += (Math.atan2(ahead, 3.2) - s.pitch) * Math.min(1, dt * 12);
     s.roll += (Math.atan2(side, 2) - s.roll) * Math.min(1, dt * 12);
   } else {

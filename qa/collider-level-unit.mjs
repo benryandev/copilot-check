@@ -311,6 +311,32 @@ test('on level 0 beside the under arm, a car driven at either abutment at 20 m/s
   }
 });
 
+// Fault 5 (Task 11b): a car crawling off the deck stood on its tail for its first 1.6 m on the embankment. Off the footprint it
+// is on level 0, and its pitch read the ground 1.6 m behind it at that level: on the footprint, the ground under the deck.
+test('crawling off the deck down either embankment, and up either onto it, the car pitches only as the ramp does', async () => {
+  restoreHub(); // Circuito Enzo: its over arm runs straight along the deck's line for the whole run (the fixture's curves off it)
+  {
+    const deck = T.decks[0], track = T.tracks().find((t) => t.id === deck.track);
+    solid(track);
+    for (const su of [-1, 1]) for (const up of [false, true]) {
+      // down: from the deck's centre out past the end; up: from the embankment's foot toward the deck
+      const [x, z] = world(deck, up ? su * (deck.halfLen + deck.run - 2) : su * 2, 0);
+      const car = carAt(x, z, su > 0 === up ? deck.yaw + Math.PI : deck.yaw, 2, up ? 0 : 1);
+      if (!up) car.s.level = 1;
+      let worst = 0, frames = 0;
+      for (let i = 0; i < 60 * 40; i++) {
+        car.s.speed = 2; // a crawl, held: the test is the pitch at every spot, not the car's pace
+        stepCar(car, {}, DT);
+        const along = Math.abs(local(deck, car).u) - deck.halfLen;
+        if (along > -3 && along < deck.run) { worst = Math.max(worst, Math.abs(car.s.pitch)); frames++; }
+        if (up ? along < -3 : along > deck.run) break;
+      }
+      assert.ok(frames > 100, `${deck.track} end ${su} ${up ? 'up' : 'down'}: ${frames} frames`);
+      assert.ok(worst < 0.2, `${deck.track} end ${su} ${up ? 'up' : 'down'}: pitched ${worst.toFixed(2)} rad (the ramp is under 0.16)`);
+    }
+  }
+});
+
 test('a car launched up under the deck from level 0 stays on level 0 and lands on the ground', async () => {
   const { track, deck } = await walledWorld(); solid(track);
   const p = track.at(deck.sUnder - 8), car = carAt(p.x, p.z, Math.atan2(p.fx, p.fz), 20);
