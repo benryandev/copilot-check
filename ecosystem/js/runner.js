@@ -18,7 +18,7 @@ import { stuntPose, stuntLook, stuntStep, stuntTakeoff, stuntEase } from "./stun
 import { initStick } from "./stick.js";
 import { FOCUS, focusPose, focusBlend, nearBoard, atMarker } from "./focus-math.js";
 import { boardImage, shareBoard, shareCaption } from "./board-share.js";
-import { brandFor, footDisclosure } from "./sponsor-math.js"; // the saved image's band in the track sponsor's colours, as the board's header
+import { brandFor } from "./sponsor-math.js"; // the saved image's band in the track sponsor's colours, as the board's header
 import { footStep } from "./hud-math.js";
 import { buildBlimp } from "./blimp.js";
 import { buildRidge } from "./ridge.js";
@@ -694,7 +694,6 @@ export async function runWorld(entry) {
 
   // ── Where am I ────────────────────────────────────────────────────────
   let whereText = "";
-  let footText = footDisclosure(null).long; // as the page ships
   function updateWhere() {
     const s = car.s;
     let text = null;
@@ -718,15 +717,6 @@ export async function runWorld(entry) {
       } else text = "Off the road";
     }
     if (text !== whereText) { whereText = text; $("where").textContent = text; }
-    // The footer's disclosure names who else the track's colours belong to (sponsor-math.js footDisclosure), only where the track is shown
-    const here = racewayOf(s.x, s.z);
-    const foot = footDisclosure(here === null || shownTrackName(here, tracks(), flags) === null ? null : tracks().find((t) => t.id === here));
-    if (foot.long !== footText) {
-      footText = foot.long;
-      const long = document.querySelector(".hud-foot .foot-long"), short = document.querySelector(".hud-foot .foot-short");
-      if (long) long.textContent = foot.long;
-      if (short) short.textContent = foot.short;
-    }
   }
 
   // ── Pads and sheets ───────────────────────────────────────────────────

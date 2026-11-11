@@ -16,13 +16,6 @@ export const boardHeader = (track) => {
   return track?.id?.startsWith("realfi") || track?.logo === "realfi" ? "RACEWAY TOP 10" : "TOP 10";
 };
 
-/** The footer's "not affiliated" line while the car is on `track`'s raceway (null off any): { long, short } for the two widths
- * the page has. A track that wears Lorenzo's wordmark names Lorenzo as well as Strike, since nobody sponsors a track here (Ben, 12 Nov 2026). */
-export function footDisclosure(track) {
-  const who = track?.sponsor?.logo === "lorenzo" ? "Strike or Lorenzo" : "Strike";
-  return { long: `Independent, not affiliated with ${who}`, short: `Not affiliated with ${who}` };
-}
-
 /** The banner colours and whether to draw the logo. `colour` is the accent when there is no RealFi sponsor. */
 export function brandFor(sponsor, colour = sponsor?.colour ?? 0x9aa4ad) {
   if (sponsor?.logo === "realfi") return { ...REALFI, logo: true };
