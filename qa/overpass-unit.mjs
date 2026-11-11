@@ -39,3 +39,9 @@ test('a track crossing itself twice throws', () => {
 test('a bridge.over other than first or second throws, naming the value', () => {
   assert.throws(() => findCrossing(resolveTrack({ ...fig8, bridge: { ...fig8.bridge, over: 'third' } })), /"third"/);
 });
+test('beside the deck, where the under arm runs, there is no embankment; past the abutment the side slope runs 5 m', () => {
+  const d = deckOf(T), fx = Math.sin(d.yaw), fz = Math.cos(d.yaw);
+  const at = (u, v) => embankment(d, d.x + fx * u + fz * v, d.z + fz * u - fx * v);
+  for (const u of [0, 3, d.halfLen - 0.01]) for (const v of [d.halfW + 0.5, d.halfW + 2, d.halfW + 8]) { assert.equal(at(u, v), 0); assert.equal(at(-u, -v), 0); }
+  assert.ok(Math.abs(at(d.halfLen + 0.01, d.halfW + 2.5) - 2.3) < 0.05); assert.equal(at(d.halfLen + 0.01, d.halfW + 5), 0);
+});

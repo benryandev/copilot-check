@@ -63,11 +63,12 @@ export function onFootprint(deck, x, z) {
 }
 
 // Metres of embankment rise at (x, z), outside the footprint: a smoothstep over `run` along the over arm from full height
-// at the abutment, and a 5 m smoothstep side slope past halfW. 0 inside the footprint and beyond the run.
+// at the abutment, and a 5 m smoothstep side slope past halfW. 0 inside the footprint and beyond the run, and 0 beside the
+// deck (|u| within halfLen), where the under arm runs out from beneath it.
 export function embankment(deck, x, z) {
-  if (onFootprint(deck, x, z)) return 0;
   const { u, v } = deckLocal(deck, x, z);
-  const along = Math.max(0, Math.abs(u) - deck.halfLen), side = Math.max(0, Math.abs(v) - deck.halfW);
+  if (Math.abs(u) <= deck.halfLen) return 0;
+  const along = Math.abs(u) - deck.halfLen, side = Math.max(0, Math.abs(v) - deck.halfW);
   return deck.deckY * (1 - smooth(along / deck.run)) * (1 - smooth(side / 5));
 }
 
