@@ -81,7 +81,7 @@ const ECO_KEYS = ["monuments","car","teleport","keys","stick","focusBoard","focu
 
 test('main.js is the hub entry and runner.js holds the body: every __eco key survives the move', () => {
   const main = readFileSync('ecosystem/js/main.js', 'utf8').replace(/^\/\/[^\n]*\n/gm, '').trim();
-  assert.equal(main, 'import { runWorld } from "./runner.js";\nimport { hubEntry, fixtureWanted, fixtureEntry } from "./entries.js";\nconst fixture = fixtureWanted(location.hostname, location.search);\nrunWorld(fixture ? await fixtureEntry(fixture) : hubEntry());');
+  assert.equal(main, 'import { runWorld } from "./runner.js";\nimport { hubEntry, fixtureWanted, fixtureEntry } from "./entries.js";\nconst fixture = fixtureWanted(location.hostname, location.search);\nif (fixture) fixtureEntry(fixture).then(runWorld);\nelse runWorld(hubEntry());');
   const runner = readFileSync('ecosystem/js/runner.js', 'utf8');
   assert.match(runner, /export async function runWorld\(entry\)/);
   assert.doesNotMatch(runner, /from "\.\/content\.js"/, 'the runner reads the world through the entry and the terrain accessors');
