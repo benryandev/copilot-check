@@ -826,8 +826,10 @@ function dirtTexture() {
 }
 
 /** One road's ribbon geometry, sat on the ground. `colourAt(s)` (metres along the road → [r, g, b]) adds a vertex
- * colour per sample pair, for a road whose dirt is tinted along its length (the ridge). */
-export function roadRibbon(r, colourAt = null) {
+ * colour per sample pair, for a road whose dirt is tinted along its length (the ridge). `shape` (ribbonShape) is for a track
+ * road with a bridge deck: its heights come from shape.heightAt and it bends at ±shape.cross m from the centreline. */
+export function roadRibbon(r, colourAt = null, shape = null) {
+  if (shape) return shapedRibbon(r, shape);
   {
     const n = r.pts.length;
     const cols = colourAt ? new Float32Array(n * 2 * 3) : null;
@@ -859,6 +861,65 @@ export function roadRibbon(r, colourAt = null) {
     return geo;
   }
 }
+// A track road at a bridge deck (Task 11b). Two things a plain ribbon gets wrong there. Across the footprint its height came
+// from terrainHeight, the ground beneath the deck, so the over arm's tarmac ran under the deck and dropped down each abutment.
+// And an embankment's flat top is only the deck's width (halfW, the road's half): its side slopes start inside the ribbon's
+// half + 0.6, so a ribbon drawn edge to edge as one straight line sagged in the middle (0.18 m at full height, more than its
+// 0.14 m lift) and the grass came through it in patches up both ramps. The shape gives each vertex its height by the arm it is
+// on (heightAt, from the road metres), and each row SHAPE_COLS vertices across: its two edges and, between them, a vertex
+// wherever the row crosses one of the embankment's side slopes' lines (shape.creases: where they start, every metre down
+// them, where they end; a straight arm crosses only the first), the rest spread evenly, so the ribbon bends as the ground does. Same uvs across (0 to 1) as a plain ribbon: the dirt is unchanged.
+const SHAPE_COLS = 9;
+function shapedRibbon(r, shape) {
+  const n = r.pts.length, w = r.half + 0.6, m = SHAPE_COLS;
+  const verts = new Float32Array(n * m * 3), uvs = new Float32Array(n * m * 2), idx = [];
+  for (let i = 0; i < n; i++) {
+    const [x, z] = r.pts[i];
+    const [ax, az] = r.pts[i > 0 ? i - 1 : r.closed ? n - 2 : 0];
+    const [bx, bz] = r.pts[i < n - 1 ? i + 1 : r.closed ? 1 : n - 1];
+    const tx = bx - ax, tz = bz - az, l = Math.hypot(tx, tz), nx = -tz / l, nz = tx / l;
+    // Offsets along (nx, nz), from +w (the plain ribbon's first edge) down to -w
+    const cuts = shape.creases(x, z, nx, nz).filter((o) => Math.abs(o) < w - 0.05).slice(0, m - 2);
+    const fill = m - 2 - cuts.length, offs = [w, ...cuts];
+    for (let k = 1; k <= fill; k++) offs.push(w - (2 * w * k) / (fill + 1));
+    offs.push(-w);
+    offs.sort((p, q) => q - p);
+    for (let j = 0; j < m; j++) {
+      const o = offs[j], px = x + nx * o, pz = z + nz * o;
+      verts.set([px, shape.heightAt(px, pz, r.cum[i]) + 0.14, pz], (i * m + j) * 3);
+      uvs.set([(w - o) / (2 * w), r.cum[i] / 8], (i * m + j) * 2);
+    }
+    if (i < n - 1) for (let j = 0; j < m - 1; j++) { const a = i * m + j, b = a + 1, c = a + m, d = c + 1; idx.push(a, b, c, b, d, c); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+/** The ribbon shape (roadRibbon) of road `i` when it is a track road with a bridge deck, else null. Its heightAt(x, z, roadS)
+ * is the deck's top where the over arm (by lap distance) is within the deck's length, else terrainHeight: the embankments, and
+ * the ground beneath the deck for the under arm. creases(x, z, nx, nz) gives the offsets along (nx, nz) from (x, z) where that
+ * line crosses the embankments' side slope lines (|v| = halfW + 0, 1 .. 5 in the deck's frame; on the footprint too, so the
+ * rows either side of an abutment have their vertices in the same places), within the deck's reach; none elsewhere. */
+export function ribbonShape(i) {
+  const rec = roadTrack[i], dk = rec ? decks.find((d) => d.track === rec.track.id) : null;
+  if (!dk) return null;
+  const len = rec.track.len, fx = Math.sin(dk.yaw), fz = Math.cos(dk.yaw);
+  const SLOPE_LINES = [0, 1, 2, 3, 4, 5].flatMap((k) => [-dk.halfW - k, dk.halfW + k]); // the side slopes' creases and a line each metre down them
+  return {
+    creases: (x, z, nx, nz) => {
+      if (!inReach(dk, x, z)) return [];
+      const v0 = -(x - dk.x) * fz + (z - dk.z) * fx, dv = -nx * fz + nz * fx;
+      return Math.abs(dv) < 1e-6 ? [] : SLOPE_LINES.map((c) => (c - v0) / dv);
+    },
+    heightAt: (x, z, roadMetres) => {
+      if (armLevel(dk, trackS(rec, roadMetres), len) === 1 && Math.abs((x - dk.x) * fx + (z - dk.z) * fz) <= dk.halfLen) return dk.deckY;
+      return terrainHeight(x, z);
+    },
+  };
+}
 export function dirtMaterial(extra = {}) {
   return new THREE.MeshLambertMaterial({ map: dirtTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, ...extra });
 }
@@ -866,9 +927,10 @@ export function dirtMaterial(extra = {}) {
 export function buildRoads(palette) {
   const mat = dirtMaterial();
   const group = new THREE.Group();
-  for (const r of roads) {
+  for (let i = 0; i < roads.length; i++) {
+    const r = roads[i];
     if (r.kind === "ridge") continue; // the ridge draws its own ribbon, tinted per candle (ridge.js)
-    const geo = roadRibbon(r);
+    const geo = roadRibbon(r, null, ribbonShape(i));
     const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;
     m.renderOrder = 1;
@@ -880,7 +942,7 @@ export function buildRoads(palette) {
   for (const rec of recs) {
     const stretches = surfaceStretches(rec.track.id);
     if (!stretches.length || rec.road < 0) continue;
-    const road = roads[rec.road];
+    const road = roads[rec.road], shape = ribbonShape(rec.road);
     if (!ribbonMat) {
       const mk = (factor, order) => {
         const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: factor });
@@ -894,7 +956,7 @@ export function buildRoads(palette) {
       if (sub.pts.length < 2) continue;
       const parts = [[sub, ribbonMat, 2], [offsetRoad(sub, road.half + 0.15), lineMat, 3], [offsetRoad(sub, -(road.half + 0.15)), lineMat, 3]];
       for (const [r, m, order] of parts) {
-        const mesh = new THREE.Mesh(roadRibbon(r), m);
+        const mesh = new THREE.Mesh(roadRibbon(r, null, shape), m);
         mesh.receiveShadow = true;
         mesh.renderOrder = order;
         group.add(mesh);
