@@ -1,4 +1,5 @@
 // The ghost's label and the Ghost setting in Map view. Pure: race.js and runner.js use it, qa/ghost-flags-unit.mjs tests it.
+import { armLevel } from "./overpass-math.js";
 
 export const GHOST_KEY = "eco-ghost"; // "off" hides the ghost; anything else (or nothing saved) shows it
 
@@ -60,3 +61,8 @@ export function tracePose(tr, lapS, e) {
   dh = Math.atan2(Math.sin(dh), Math.cos(dh)); // the short way round
   return { x: a[1] + (b[1] - a[1]) * u, z: a[2] + (b[2] - a[2]) * u, h: a[3] + dh * u, s: lapS ? lapS[lo] + (lapS[hi] - lapS[lo]) * u : undefined };
 }
+
+/** The level the ghost `g` (race.js ghostData: deck, len) is drawn on with lap distance `s`: the arm it is on where its own
+ * track has a deck, else 0. Never the top surface: in a world with decks a ghost of a track without one is on the ground,
+ * even where it passes over another track's footprint. */
+export const ghostLevel = (g, s) => (g.deck ? armLevel(g.deck, s, g.len) : 0);

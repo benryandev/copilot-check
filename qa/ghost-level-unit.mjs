@@ -4,8 +4,8 @@
 // where both arms are under the car. Drawn as race.js ghostTick draws it, on the figure 8 fixture (qa/fixtures/figure8-world.mjs).
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as T from '../ecosystem/js/terrain.js';
-import { armLevel, onFootprint } from '../ecosystem/js/overpass-math.js';
-import { traceLapDistances, tracePose } from '../ecosystem/js/ghost-math.js';
+import { onFootprint } from '../ecosystem/js/overpass-math.js';
+import { traceLapDistances, tracePose, ghostLevel } from '../ecosystem/js/ghost-math.js';
 import { flyY } from '../ecosystem/js/peers-math.js';
 import { figure8World, restoreHub } from './fixtures/figure8-world.mjs';
 
@@ -28,7 +28,7 @@ function drive(track, deck, trace) {
   let st = null;
   for (let e = 0; e <= ms; e += 1000 / 60) {
     const p = tracePose(trace, lapS, e);
-    const level = armLevel(deck, p.s, track.len);
+    const level = ghostLevel({ deck, len: track.len }, p.s);
     const g = T.groundHeight(p.x, p.z, level);
     st ||= { y: g, vy: 0, air: false };
     frames.push({ e, x: p.x, z: p.z, s: p.s, level, g, y: flyY(st, g, dt) });
@@ -110,4 +110,17 @@ test('tracePose: positions and heading as before, the lap distance blended betwe
   // with no lap distances (a world with no deck) the pose is the same and s is undefined
   const n = tracePose(tr, null, 150);
   assert.equal(n.x, 10); assert.equal(n.z, 5); assert.ok(Math.abs(n.h + 1.55) < 1e-9); assert.equal(n.s, undefined);
+});
+
+test('a ghost of a track with no deck, passing over the fixture\'s footprint, draws at the ground there (level 0), not on the deck', async () => {
+  const { deck } = await figure8World();
+  const other = { deck: null, len: 900 }; // another track's ghost: readGhost finds no deck for its track
+  for (const [u, v] of [[0, 0], [deck.halfLen * 0.6, 0], [0, deck.halfW * 0.6]]) {
+    const fx = Math.sin(deck.yaw), fz = Math.cos(deck.yaw), x = deck.x + fx * u - fz * v, z = deck.z + fz * u + fx * v;
+    assert.ok(onFootprint(deck, x, z));
+    const level = ghostLevel(other, 123);
+    assert.equal(level, 0);
+    const y = T.groundHeight(x, z, level);
+    assert.ok(Math.abs(y - T.groundHeight(x, z, 0)) < 1e-9 && y < deck.deckY - 3, `at (${u}, ${v}) in the deck's frame: y ${y.toFixed(2)}`);
+  }
 });

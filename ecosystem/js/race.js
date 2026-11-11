@@ -4,11 +4,10 @@
 // each track's own frame (track-math.js traceSample). The game works the same when the worker can't be reached; the
 // board just says so and there's no ghost.
 
-import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose } from "./ghost-math.js";
+import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose, ghostLevel } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
-import { armLevel } from "./overpass-math.js";
 import { traceSample, ghostTrace } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
 import { nameTag } from "./tags.js";
@@ -505,7 +504,7 @@ function ghostTick(dt = 0) {
   ghost.group.visible = on;
   if (!on) return;
   const p = ghostPose(Math.min(e, ghostData.ms));
-  const g = groundHeight(p.x, p.z, ghostData.deck ? armLevel(ghostData.deck, p.s, ghostData.len) : undefined); // at a deck, the arm it is on
+  const g = groundHeight(p.x, p.z, ghostLevel(ghostData, p.s)); // at its track's deck the arm it is on, anywhere else the ground
   ghostFly ||= { y: g, vy: 0, air: false };
   ghost.group.position.set(p.x, flyY(ghostFly, g, dt), p.z); // the ghost takes the jumps in the air, as its driver did
   ghost.group.rotation.y = p.h;
