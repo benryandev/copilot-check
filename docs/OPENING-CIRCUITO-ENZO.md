@@ -67,7 +67,7 @@ Repos: site `copilot-check` (this one), worker `copilot-watch`. Branches merged 
 - [ ] The Map's Tracks tab lists three rows: RealFi Raceway, The Lagoon, Circuito Enzo, each with its board.
 - [ ] `https://strikedrive.xyz/stops/` lists Circuito Enzo in its own district after the Raceway; `?track=enzo` lands on its grid.
 - [ ] A lap that takes the ramp flat out (the boost carries onto the tarmac at about 36 m/s) posts and makes the board. The
-      worker allows 36.4 m/s; a refusal reads "Time rejected: the lap's path didn't add up" (`bad_trace`).
+      worker allows 36.3 m/s; a refusal reads "Time rejected: the lap's path didn't add up" (`bad_trace`).
 - [ ] Its ghost replays on the right level over the bridge: over the deck on the over pass, under it on the under pass.
 - [ ] The board by the grid shows the row; a second device sees it.
 - [ ] A live race opens on Enzo from the Who's here sheet, the grid is Enzo's, and the race's laps post.
