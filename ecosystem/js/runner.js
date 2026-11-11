@@ -12,6 +12,7 @@ import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInf
 import { deckBoxes } from "./overpass-math.js";
 import { activeFor } from "./track-switch-math.js";
 import { buildWater, buildRiverBed, buildBridges, waterRing } from "./water.js";
+import { buildOverpass } from "./overpass.js";
 import { stuntPose, stuntLook, stuntStep, stuntTakeoff, stuntEase } from "./stunt-math.js";
 import { initStick } from "./stick.js";
 import { FOCUS, focusPose, focusBlend, nearBoard, atMarker } from "./focus-math.js";
@@ -126,8 +127,9 @@ export async function runWorld(entry) {
   const ridgeMesh = entry.builders.ridge ? buildRidge(scene, pal()) : null; // Chart Ridge: flat until the first candles land (ridge.js); adds itself to the scene
   const windsocks = entry.builders.windsocks ? buildWindsocks(scene, pal(), { reduceMotion }) : null; // funding windsocks on the Perps spoke: grey and limp until the first comparison lands (windsocks.js)
   const bedMesh = buildRiverBed(pal()); // the river channel at a fine spacing; the water itself is built per tier below
+  const overpassMesh = buildOverpass(pal()); // a bridge deck's embankments, abutments, slab, parapets and piers (overpass.js); null with no deck
   let waterMesh = null;
-  scene.add(...[ground, roadMesh, jumpMesh, plazaMesh, bedMesh].filter(Boolean));
+  scene.add(...[ground, roadMesh, jumpMesh, plazaMesh, bedMesh, overpassMesh].filter(Boolean));
   const sky = createSky({ reduceMotion });
   scene.add(sky);
   await load.step(STEPS[1]);
@@ -245,7 +247,7 @@ export async function runWorld(entry) {
     sky.userData.setHorizon(p.sky);
     // With bloom on, every pad ring is pushed to the same glow luminance whatever its district colour; without it they stay as tinted
     if (post.on) pads.forEach((pd) => toGlow(pd.ring.material.color));
-    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));
+    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, overpassMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));
   }
   // The top bar's toggle and the Dark theme switch in Map view's Settings are one control
   [$("theme"), ...document.querySelectorAll("[data-dark]")].forEach((b) => b.addEventListener("click", () => {

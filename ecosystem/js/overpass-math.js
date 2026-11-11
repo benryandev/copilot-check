@@ -127,3 +127,43 @@ export function armLevel(deck, s, len) {
   const d = Math.abs(wrap(s - deck.sOver + len / 2, len) - len / 2);
   return d <= deck.halfLen + deck.run ? 1 : 0;
 }
+
+// ── Drawing the bridge (Task 11b; overpass.js draws what these lay out) ──────────────────────────────
+// The coarse ground mesh's vertices are metres apart: a cell straddling an abutment sloped from the deck's top to the ground
+// beneath it, in front of the end. So under an embankment (embankmentShare > 0) the coarse mesh draws the land beneath, COARSE_SINK m
+// low (terrain.js groundVertexHeight), and a fine patch draws the embankment: rows `along` m from the abutment, out PATCH_MARGIN m
+// past the run (a low tier's coarse cell is 7.5 m corner to corner, so every cell the sink touches is under it), and lines
+// `across` the over arm, every 0.5 m down the side slopes (whose smoothstep falls 4.6 m in 5) and on their creases.
+export const COARSE_SINK = 0.15, PATCH_MARGIN = 8;
+export function patchLines(deck) {
+  const along = [];
+  const end = deck.run + PATCH_MARGIN, rows = Math.ceil(end / 2);
+  for (let i = 0; i <= rows; i++) along.push((end * i) / rows);
+  const side = [];
+  for (let k = 0; k <= 10; k++) side.push(deck.halfW + k * 0.5); // the slope: halfW to halfW + 5
+  for (let v = deck.halfW + 6; v < deck.halfW + 5 + PATCH_MARGIN; v += 1.5) side.push(v);
+  side.push(deck.halfW + 5 + PATCH_MARGIN);
+  const top = [0];
+  for (let v = 1.5; v < deck.halfW - 0.5; v += 1.5) top.push(v);
+  const half = [...top, ...side];
+  return { along, across: [...half.slice(1).map((v) => -v).reverse(), ...half] };
+}
+
+// The deck's solid parts, each a box in the deck's frame { kind, u, v, hu, hv, y0, y1 } (centre, half extents along and across
+// the over arm, bottom and top heights; y0 "ground" stands on the level-0 ground). The slab: the footprint's length and the
+// ribbon's width (half + 0.6), its top the deck's, SLAB m thick (the chase camera stays 0.9 m under the top, under it). The
+// parapets: each collider's length and inner face, out over the ribbon's edge and its edge line, from the slab's underside to
+// PARAPET m over the deck (beyond the footprint they stand on the embankment's top, whose side slope has fallen less than 0.6 m
+// 6 m out). The piers: on their colliders, from the ground to the slab. The abutment faces are drawn with the patch.
+export const SLAB = 0.6, PARAPET = 0.9;
+export function bridgeParts(deck) {
+  const boxes = deckBoxes(deck), y0 = deck.deckY - SLAB, out = deck.halfW + 0.6;
+  const local = (b) => deckLocal(deck, b.cx, b.cz);
+  const parts = [{ kind: "slab", u: 0, v: 0, hu: deck.halfLen, hv: out, y0, y1: deck.deckY }];
+  for (const b of boxes.slice(0, 2)) {
+    const { u, v } = local(b), inner = Math.abs(v) - b.hz;
+    parts.push({ kind: "parapet", u, v: Math.sign(v) * (inner + out) / 2, hu: b.hx, hv: (out - inner) / 2, y0, y1: deck.deckY + PARAPET });
+  }
+  for (const b of boxes.slice(2, 6)) { const { u, v } = local(b); parts.push({ kind: "pier", u, v, hu: b.hx, hv: b.hz, y0: "ground", y1: y0 }); }
+  return parts;
+}

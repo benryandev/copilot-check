@@ -9,7 +9,7 @@ import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
 import { surfaceAt } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
-import { deckOf, onFootprint, embankmentShare, armLevel } from "./overpass-math.js";
+import { deckOf, onFootprint, embankmentShare, armLevel, COARSE_SINK } from "./overpass-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
@@ -634,7 +634,8 @@ export function kerbLift(x, z, info = roadInfo(x, z)) {
   return 0;
 }
 
-export function terrainHeight(x, z, info = roadInfo(x, z), lift = true, dk = decks.length ? deckAt(x, z) : null) {
+// `banks` false leaves the embankments out: the land beneath them, which the coarse ground mesh draws (groundVertexHeight)
+export function terrainHeight(x, z, info = roadInfo(x, z), lift = true, dk = decks.length ? deckAt(x, z) : null, banks = true) {
   const w = channelInfo(x, z, waterReach), rd = w.d;
   let flat = riverFlat(rd, w.half), open = rimOpen(rd, w.half), cut = riverChannel(rd, w.half, w.depth);
   // Where a channel meets a lake the deeper cut wins and the flattening is the stronger, so the ground stays continuous
@@ -647,7 +648,7 @@ export function terrainHeight(x, z, info = roadInfo(x, z), lift = true, dk = dec
   // With decks: under a footprint (dk) no lift from the over arm, and each embankment blends the ground up to its deck's top
   // (share 0 on and beside its footprint, 1 at the abutment), so an abutment always meets its deck whatever the ground
   let h = Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + (dk ? deckLift(dk, info) : trackLift(info)) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
-  for (let i = 0; i < decks.length; i++) {
+  for (let i = 0; banks && i < decks.length; i++) {
     const d = decks[i];
     if (d === dk || !inReach(d, x, z)) continue;
     const k = embankmentShare(d, x, z);
@@ -718,9 +719,14 @@ export const groundShade = (x, z) => {
 /** What the coarse ground mesh writes at a vertex. Along the river it sits 15 cm under the analytic surface (the fine
  * riverbed patch draws the channel; this keeps the mesh from poking through between vertices). Under the ridge it is
  * built without the lift and 30 cm low: the fine ridge patch (ridge.js) draws the surface there and is rebuilt when a
- * new series lands, which this mesh never is. */
+ * new series lands, which this mesh never is. Under a bridge's embankment it is the land beneath, COARSE_SINK low: the fine
+ * embankment patch (overpass.js) draws the embankment and its vertical end, and no coarse cell slopes up in front of it. */
 export function groundVertexHeight(x, z) {
   const info = roadInfo(x, z);
+  for (let i = 0; i < decks.length; i++) {
+    const d = decks[i];
+    if (inReach(d, x, z) && embankmentShare(d, x, z) > 0) return terrainHeight(x, z, info, true, undefined, false) - kerbLift(x, z, info) - COARSE_SINK;
+  }
   if (info.road === RIDGE_ROAD && info.d < info.half + RIDGE_FADE && info.t > 0 && info.t < 1) return terrainHeight(x, z, info, false) - 0.3; // along the road only: past its ends roadInfo clamps t and the patch stops
   const w = waterInfo(x, z, waterReach), nearRiver = w.d < w.half + 3;
   return terrainHeight(x, z, info) - kerbLift(x, z, info) - (nearRiver ? 0.15 : 0); // no kerb in the coarse mesh: its cells are metres wide and would alias the lip
