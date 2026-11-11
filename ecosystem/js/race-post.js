@@ -69,7 +69,7 @@ export const layoutLen = (track) => (track && Number.isFinite(track.len) ? Math.
 // Records from before the signature have no `len`. Only the Raceway had bests then and it has never been relaid (642 m), so
 // its unsigned records stay good and no hub player loses a best; on any other track an unsigned record is from an old layout.
 export const LEGACY_BEST_IDS = ["realfi-v1"];
-// A lap driven while its track's board is closed (a hidden track, Circuito Enzo until it opens) is the driver's time and the
+// A lap driven while its track's board is closed (a hidden track: track-math.js boardOpen) is the driver's time and the
 // HUD's best, never one to post (final review I3, 12 Nov 2026): a record carries `open`, its board's state when it was set.
 // Records from before that mark have none. The Raceway's and the Lagoon's boards were open before it, so theirs stay good; on
 // any other track an unmarked record may have been set while closed, so an open board drops it.
