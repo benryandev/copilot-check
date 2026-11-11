@@ -10,8 +10,9 @@ score at least as hard as the Lagoon on each. Every figure here comes from `node
   seconds, or `invalid` when the centreline lap misses a gate. A centreline lap with a wall hit still counts as valid here.
   Target: `invalid` or 3 s or more.
 - **liftPlaces**: the line's lifts (runs of throttle-off control points, merged when under 30 m apart). A place counts when
-  full throttle there instead loses time, hits a wall or misses a gate (the same line, that place's throttle set to on).
-  Target: 3 or more.
+  full throttle there loses time, hits a wall or misses a gate even after the line is allowed to adapt: a 400-iteration
+  climb from the line with that place held on scores more than 50 ms worse than the same climb from the line itself (the
+  repair check below; 50 ms is the noise between two such climbs). Target: 3 or more.
 - **usesRampAndLift**: the line flies off the ramp, and one of the counted places is one the centreline at full throttle
   copes with (on the road, no wall contact, from 10 m before the lift to 60 m past it): a lift the obvious line does not need.
 - **Not tedious** (decision 3): the line's minimum speed (12 m/s or more) and its longest unbroken lift (about 2.5 s at most).
