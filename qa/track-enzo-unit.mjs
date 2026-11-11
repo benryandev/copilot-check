@@ -41,10 +41,10 @@ const segDist = (pts, x, z) => {
   return best;
 };
 
-test('the module: enzo-v1, hidden, no sponsor yet, the bridge as the design gives it, the floor the lap optimiser found', () => {
+test('the module: enzo-v1, hidden, wearing enzoBTC, the bridge as the design gives it, the floor the lap optimiser found', () => {
   assert.equal(enzo.id, 'enzo-v1'); assert.equal(enzo.name, 'Circuito Enzo');
   assert.equal(enzo.hidden, true);
-  assert.equal(enzo.sponsor, null, 'a later task gives it enzoBTC (sponsor-math.js must learn a second sponsor first)');
+  assert.deepEqual(enzo.sponsor, { name: 'enzoBTC', logo: 'lorenzo', colour: 0x0095ab }, 'enzoBTC (qa/enzo-dressing-unit.mjs)');
   assert.equal(enzo.half, 6);
   assert.deepEqual(Object.keys(enzo.bridge).sort(), ['height', 'over', 'run']);
   assert.equal(enzo.bridge.height, 4.6); assert.equal(enzo.bridge.run, 46); assert.ok(['first', 'second'].includes(enzo.bridge.over));

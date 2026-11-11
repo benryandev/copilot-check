@@ -19,15 +19,42 @@ import {
 
 export { boardHeader } from "./sponsor-math.js";
 
+// Lorenzo's mark (img/lorenzo-logo.svg, white, from its brand kit) for Circuito Enzo's banner and board, loaded like RealFi's;
+// a failed load leaves the track's name in its place
+// Fetched only once a track that wears it is built (a world without one never asks for the file), and each track's banner and
+// board redraw on their own logo's promise, so the Raceway's never wait on Lorenzo's
+const lorenzoImg = new Image();
+let lorenzoLogo = null;
+function lorenzoReady() {
+  if (!lorenzoLogo) {
+    lorenzoLogo = new Promise((res) => {
+      lorenzoImg.onload = () => res(lorenzoImg);
+      lorenzoImg.onerror = () => { console.warn("[eco] Lorenzo logo didn't load"); res(null); };
+    });
+    lorenzoImg.src = "/ecosystem/img/lorenzo-logo.svg";
+  }
+  return lorenzoLogo;
+}
+/** The promise a track's banner and board redraw on: its own sponsor's logo. */
+const logoReady = (track) => (track?.sponsor?.logo === "lorenzo" ? lorenzoReady() : realfiLogo);
+function drawLorenzo(ctx, x, y, w, h) {
+  if (!lorenzoImg.complete || !lorenzoImg.naturalWidth) return false;
+  const k = Math.min(w / 194, h / 52); // the lockup keeps its own proportions, centred in the box
+  ctx.drawImage(lorenzoImg, x, y + (h - 52 * k) / 2, 194 * k, 52 * k);
+  return true;
+}
+
 // A track's look: its district's colour on the hub (the group's key: "raceway" for RealFi, "lagoon"), else its sponsor's;
 // RealFi's band, accent and logo only when the sponsor is RealFi (sponsor-math.js), plain colours and the track's name otherwise
 function lookOf(parent, track) {
-  const colour = districts()[parent.userData.key]?.colour ?? track.sponsor?.colour ?? 0x9aa4ad;
+  const colour = (track.sponsor?.logo === "lorenzo" ? track.sponsor.colour : districts()[parent.userData.key]?.colour) ?? track.sponsor?.colour ?? 0x9aa4ad;
   return { track, colour, brand: brandFor(track.sponsor, colour), gates: 0, beam: null };
 }
 // The logo in the box (x, y, w, h), or the track's name where there is none, left-aligned and at most textW wide
 function mark(L, ctx, x, y, w, h, px, textW = w) {
-  if (L.brand.logo) return drawLogo(ctx, "#ffffff", x, y, w, h);
+  if (L.brand.logo === true && drawLogo(ctx, "#ffffff", x, y, w, h)) return true;
+  if (L.brand.logo === "lorenzo" && drawLorenzo(ctx, x, y, w, h)) return true;
+  if (L.brand.logo) return false; // the mark has not loaded yet: the redraw after it does the drawing
   ctx.save();
   ctx.fillStyle = "#ffffff";
   ctx.font = `600 ${px}px 'Geist', system-ui, sans-serif`;
@@ -38,10 +65,10 @@ function mark(L, ctx, x, y, w, h, px, textW = w) {
 }
 
 // A banner on both faces of a beam, drawn once (it reads the same in both themes)
-function banner(w, h, cw, draw, z0 = 0.02) {
+function banner(track, w, h, cw, draw, z0 = 0.02) {
   const { tex, redraw } = canvasTexture(cw, Math.round((cw * h) / w), draw);
   redraw();
-  realfiLogo.then(() => redraw());
+  logoReady(track).then(() => redraw());
   const g = new THREE.Group();
   const face = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); // one material for both faces (merge.js)
   for (const [z, ry] of [[z0, 0], [-z0, Math.PI]]) {
@@ -72,7 +99,7 @@ function buildGantry(L, parent, gate) {
   g.add(...posts);
   for (const x of [-half, half]) g.add(box(1.28, 0.3, 1.28, A, x, 1.2, 0), box(1.28, 0.3, 1.28, A, x, 5.4, 0));
   g.add(box(half * 2 + 1.6, 2, 1.2, L.beam, 0, GANTRY_TOP - 2, 0));
-  const b = banner(half * 2 + 1.2, 1.7, 2048, (ctx, w, h) => {
+  const b = banner(L.track, half * 2 + 1.2, 1.7, 2048, (ctx, w, h) => {
     ctx.fillStyle = L.brand.band;
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = L.brand.accent;
@@ -113,7 +140,7 @@ function buildGate(L, parent, gate, lineMat) {
     flag.rotation.y = f.yaw;
     const pole = cyl(0.08, FLAG_BASE + FLAG_H + 0.15, M.trim, -f.side * (FLAG_W / 2 + 0.06), 0, 0, 8); // on the flag's road-side edge
     pole.castShadow = false;
-    const b = banner(FLAG_W, FLAG_H, 320, (ctx, w, h) => {
+    const b = banner(L.track, FLAG_W, FLAG_H, 320, (ctx, w, h) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0); // drawn more than once (the logo's load redraws every banner)
       ctx.fillStyle = L.brand.band;
       ctx.fillRect(0, 0, w, h);
@@ -228,7 +255,7 @@ function buildBoard(L, parent) {
     ctx.font = "500 50px 'Geist Mono', monospace";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.fillText(boardHeader(L.track.sponsor), w - 60, 88);
+    ctx.fillText(boardHeader(L.track), w - 60, 88);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     const { status, top } = sign.state;
@@ -256,7 +283,7 @@ function buildBoard(L, parent) {
   redraws.push(board.redraw);
   sign.redraw = board.redraw;
   sign.tex = board.tex;
-  realfiLogo.then(() => sign.pal && board.redraw(sign.pal));
+  logoReady(L.track).then(() => sign.pal && board.redraw(sign.pal));
   const at = boardSpot(L.track), lift = BOARD_LIFT; // where the track's data puts it, facing the grid
   const g = new THREE.Group();
   g.position.set(at.x, terrainHeight(at.x, at.z), at.z);

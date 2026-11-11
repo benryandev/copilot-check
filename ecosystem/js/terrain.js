@@ -9,7 +9,7 @@ import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
 import { surfaceAt } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
-import { deckOf, onFootprint, embankmentShare, armLevel, COARSE_SINK } from "./overpass-math.js";
+import { deckOf, onFootprint, embankmentShare, armLevel, COARSE_SINK, PARAPET_T, PARAPET_REACH } from "./overpass-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
@@ -885,10 +885,11 @@ function shapedRibbon(r, shape) {
     const [bx, bz] = r.pts[i < n - 1 ? i + 1 : r.closed ? 1 : n - 1];
     const tx = bx - ax, tz = bz - az, l = Math.hypot(tx, tz), nx = -tz / l, nz = tx / l;
     // Offsets along (nx, nz), from +w (the plain ribbon's first edge) down to -w
-    const cuts = shape.creases(x, z, nx, nz).filter((o) => Math.abs(o) < w - 0.05).slice(0, m - 2);
-    const fill = m - 2 - cuts.length, offs = [w, ...cuts];
-    for (let k = 1; k <= fill; k++) offs.push(w - (2 * w * k) / (fill + 1));
-    offs.push(-w);
+    const wr = (r.half > 0 && shape.width?.(x, z, r.cum[i])) || w; // a ribbon (not an edge line) stops at a parapet's inner face
+    const cuts = shape.creases(x, z, nx, nz).filter((o) => Math.abs(o) < wr - 0.05).slice(0, m - 2);
+    const fill = m - 2 - cuts.length, offs = [wr, ...cuts];
+    for (let k = 1; k <= fill; k++) offs.push(wr - (2 * wr * k) / (fill + 1));
+    offs.push(-wr);
     offs.sort((p, q) => q - p);
     for (let j = 0; j < m; j++) {
       const o = offs[j], px = x + nx * o, pz = z + nz * o;
@@ -908,7 +909,12 @@ function shapedRibbon(r, shape) {
  * is the deck's top where the over arm (by lap distance) is within the deck's length, else terrainHeight: the embankments, and
  * the ground beneath the deck for the under arm. creases(x, z, nx, nz) gives the offsets along (nx, nz) from (x, z) where that
  * line crosses the embankments' side slope lines (|v| = halfW + 0, 1 .. 5 in the deck's frame; on the footprint too, so the
- * rows either side of an abutment have their vertices in the same places), within the deck's reach; none elsewhere. */
+ * rows either side of an abutment have their vertices in the same places), within the deck's reach; none elsewhere.
+ * bare(x, z, roadS) is true on the over arm over the parapets' run (u within halfLen + PARAPET_REACH) and ROAD_NECK m past
+ * each end: there the ribbons stop at the parapets' inner faces (width(x, z, roadS), else null) and the edge lines stop
+ * (roadLayers), since a layer drawn inside a parapet wins the depth test through its polygon offset seen side on (Task 13 fix
+ * round 1). ROAD_NECK is the road's longest sample step, so the row where a ribbon narrows is outside the parapet. */
+const ROAD_NECK = 2.5;
 export function ribbonShape(i) {
   const rec = roadTrack[i], dk = rec ? decks.find((d) => d.track === rec.track.id) : null;
   if (!dk) return null;
@@ -924,6 +930,8 @@ export function ribbonShape(i) {
       if (armLevel(dk, trackS(rec, roadMetres), len) === 1 && Math.abs((x - dk.x) * fx + (z - dk.z) * fz) <= dk.halfLen) return dk.deckY;
       return terrainHeight(x, z);
     },
+    bare: (x, z, roadMetres) => armLevel(dk, trackS(rec, roadMetres), len) === 1 && Math.abs((x - dk.x) * fx + (z - dk.z) * fz) <= dk.halfLen + PARAPET_REACH + ROAD_NECK,
+    width(x, z, roadMetres) { return this.bare(x, z, roadMetres) ? dk.halfW - PARAPET_T - 0.05 : null; }, // 5 cm in: the road turns a little against the deck's axis
   };
 }
 // The road's layers, bottom up, and how far each is pulled toward the camera in the depth test (gl.polygonOffset): the dirt
@@ -937,48 +945,66 @@ export function dirtMaterial(extra = {}) {
   return new THREE.MeshLambertMaterial({ map: dirtTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, ...decalOffset("dirt"), ...extra });
 }
 
-export function buildRoads(palette) {
-  const mat = dirtMaterial();
-  const group = new THREE.Group();
+/** Every road layer buildRoads draws, in draw order, as plain data: { road, shape, layer } with layer "dirt" (every road's
+ * ribbon but the ridge's), "tarmac" (a tarmac stretch's ribbon) or "line" (one of its two edge lines), each drawn as
+ * roadRibbon(road, null, shape). Pure, so node can check the layers (qa/overpass-parapet-unit.mjs). */
+export function roadLayers() {
+  const out = [];
   for (let i = 0; i < roads.length; i++) {
-    const r = roads[i];
-    if (r.kind === "ridge") continue; // the ridge draws its own ribbon, tinted per candle (ridge.js)
-    const geo = roadRibbon(r, null, ribbonShape(i));
-    const m = new THREE.Mesh(geo, mat);
-    m.receiveShadow = true;
-    m.renderOrder = 1;
-    group.add(m);
+    if (roads[i].kind === "ridge") continue; // the ridge draws its own ribbon, tinted per candle (ridge.js)
+    out.push({ road: roads[i], shape: ribbonShape(i), layer: "dirt" });
   }
   // Tarmac stretches on each track road: a dark ribbon and two edge lines. Nothing is made where there are none (the hub).
-  const tarmacMats = [];
-  let ribbonMat = null, lineMat = null; // made with the first stretch, shared by every track
   for (const rec of recs) {
     const stretches = surfaceStretches(rec.track.id);
     if (!stretches.length || rec.road < 0) continue;
     const road = roads[rec.road], shape = ribbonShape(rec.road);
-    if (!ribbonMat) {
-      const mk = (layer, order) => {
-        const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...decalOffset(layer) });
+    for (const st of stretches) {
+      const sub = sliceRoad(road, st.from, st.to);
+      if (sub.pts.length < 2) continue;
+      out.push({ road: sub, shape, layer: "tarmac" });
+      for (const d of [road.half + 0.15, -(road.half + 0.15)]) for (const piece of clearOf(sub, shape)) out.push({ road: offsetRoad(piece, d), shape, layer: "line" });
+    }
+  }
+  return out;
+}
+
+export function buildRoads(palette) {
+  const mat = dirtMaterial();
+  const group = new THREE.Group();
+  const tarmacMats = [];
+  let ribbonMat = null, lineMat = null; // made with the first stretch, shared by every track
+  for (const { road, shape, layer } of roadLayers()) {
+    if (layer !== "dirt" && !ribbonMat) {
+      const mk = (key, order) => {
+        const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...decalOffset(key) });
         m.userData.order = order; tarmacMats.push(m); return m;
       };
       ribbonMat = mk("tarmac", 2); lineMat = mk("line", 3);
       ribbonMat.userData.key = "tarmac"; lineMat.userData.key = "tarmacLine";
     }
-    for (const st of stretches) {
-      const sub = sliceRoad(road, st.from, st.to);
-      if (sub.pts.length < 2) continue;
-      const parts = [[sub, ribbonMat, 2], [offsetRoad(sub, road.half + 0.15), lineMat, 3], [offsetRoad(sub, -(road.half + 0.15)), lineMat, 3]];
-      for (const [r, m, order] of parts) {
-        const mesh = new THREE.Mesh(roadRibbon(r, null, shape), m);
-        mesh.receiveShadow = true;
-        mesh.renderOrder = order;
-        group.add(mesh);
-      }
-    }
+    const m = new THREE.Mesh(roadRibbon(road, null, shape), layer === "dirt" ? mat : layer === "tarmac" ? ribbonMat : lineMat);
+    m.receiveShadow = true;
+    m.renderOrder = layer === "dirt" ? 1 : layer === "tarmac" ? 2 : 3;
+    group.add(m);
   }
   group.userData.recolour = (p) => { mat.color.set(p.dirt); for (const m of tarmacMats) m.color.set(p[m.userData.key]); };
   group.userData.recolour(palette);
   return group;
+}
+
+// A stretch's runs of samples off a shape's bare stretch (ribbonShape bare: the over arm along its parapets), each a road of two
+// samples or more; the whole stretch where there is no shape
+function clearOf(sub, shape) {
+  if (!shape) return [sub];
+  const out = [];
+  let cur = null;
+  sub.pts.forEach((p, i) => {
+    if (shape.bare(p[0], p[1], sub.cum[i])) { cur = null; return; }
+    if (!cur) out.push((cur = { pts: [], cum: [], half: sub.half, closed: false }));
+    cur.pts.push(p); cur.cum.push(sub.cum[i]);
+  });
+  return out.filter((r) => r.pts.length >= 2);
 }
 
 // The part of a road between two arc lengths, as a road of its own (end points interpolated)

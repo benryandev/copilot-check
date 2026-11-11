@@ -30,6 +30,7 @@ import {
   buildStops, buildBoard, buildRoadSigns, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
 } from "./build.js";
 import { buildStands } from "./stands.js";
+import { buildEnzoDress } from "./enzo-dress.js";
 import { buildWorldTrees, treeDensity } from "./trees.js";
 import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./car.js";
 import { myCarDesign } from "./car-design.js";
@@ -153,6 +154,16 @@ export async function runWorld(entry) {
   // crowd's sway a uniform a frame
   const stands = entry.builders.stands ? racewayGroups.map((g) => { const t = tracks().find((x) => x.id === g.userData.track); return buildStands(g, t, pal(), { reduceMotion }); }).filter(Boolean) : [];
   for (const st of stands) { colliders.push(...st.userData.boxes.map((b) => orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw))); if (st.userData.tick) animated.push(st.userData.tick); }
+  // A track's trackside models (enzo-dress.js: Circuito Enzo's kerbs, timing tower, banner arch and cypresses), for a track with a
+  // `dress` field, in its raceway's group; each solid piece a collider, built before the trees so they keep clear of it
+  const dressings = entry.builders.raceway ? racewayGroups.flatMap((g) => {
+    const t = tracks().find((x) => x.id === g.userData.track);
+    if (!t?.dress) return [];
+    const d = buildEnzoDress(t, brandFor(t.sponsor), pal());
+    g.add(d);
+    colliders.push(...d.userData.boxes.map((b) => Object.assign(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), b.top === undefined ? {} : { top: b.top })));
+    return [d];
+  }) : [];
   if (trackDef()) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackDef().name; }); // the race sheets' and prompts' eyebrows
   if (entry.builders.yard) buildYard();
   if (entry.builders.bridges) buildBridges(scene, pal());
@@ -247,7 +258,8 @@ export async function runWorld(entry) {
     sky.userData.setHorizon(p.sky);
     // With bloom on, every pad ring is pushed to the same glow luminance whatever its district colour; without it they stay as tinted
     if (post.on) pads.forEach((pd) => toGlow(pd.ring.material.color));
-    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, overpassMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts].forEach((o) => o?.userData.recolour?.(p));
+    // (dark and the bloom's state for what glows at night: the bridge's strips and the Enzo dressing's, as recolourMaterials lights the accents)
+    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, overpassMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts, ...dressings].forEach((o) => o?.userData.recolour?.(p, dark, post.on));
   }
   // The top bar's toggle and the Dark theme switch in Map view's Settings are one control
   [$("theme"), ...document.querySelectorAll("[data-dark]")].forEach((b) => b.addEventListener("click", () => {

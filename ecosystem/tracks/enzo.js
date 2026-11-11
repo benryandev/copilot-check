@@ -16,7 +16,7 @@ export default {
   id: "enzo-v1",
   name: "Circuito Enzo",
   hidden: true,
-  sponsor: null, // a later task sets { name: "enzoBTC", logo: "lorenzo", colour } once sponsor-math.js knows a second sponsor
+  sponsor: { name: "enzoBTC", logo: "lorenzo", colour: 0x0095ab }, // colour: Lorenzo Protocol's primary, https://lorenzo-protocol.xyz/brand-kit (sponsor-math.js)
   half: 6,
   // Each corner is an exact arc (the points along it about 9 m apart), so the radius the lap is built round is the one driven.
   // They came from this polygon, corner by corner [x, y, radius] (a radius of 0 is the vertex itself), the arms crossing at
@@ -101,6 +101,18 @@ export default {
   stands: [{ s: 20, off: 16, len: 80 }],
   // The top 10 board in the north lobe's infield, 36 m past the line and 33 m off it, turned to the grid's chase camera
   board: { at: [29, 176], face: [62, 115] },
+  // The trackside models (enzo-dress.js, Task 13), by lap distance and offset (+ the track's right): the timing tower 21 m
+  // behind the line on the infield side, 12 m out, facing the cars coming off the last corner (out of the grid's view, so it
+  // never stands between the grid and the board, and the start gantry's beam never cuts across it); the banner arch across
+  // the straight 75 m past the line, its feet 11.5 m out, past the stand's end and short of Turn 1's walls; cypresses 13 m off
+  // the infield side, from the last corner's exit towards the tower and from past the board to Turn 1, leaving the grid's
+  // view of the board open. The stand's side (the right) is left to the stand. The kerbs need no data: they go on the inside
+  // of every tarmac corner (enzo-dress-math.js kerbRuns).
+  dress: {
+    tower: { s: 1160, off: -12 },
+    arch: { s: 75, span: 11.5 },
+    cypress: { off: -13, step: 8, runs: [[1120, 1144], [56, 96]] },
+  },
   bridge: { height: 4.6, run: 46, over: "first" },
   floorMs: 39359,
 };
