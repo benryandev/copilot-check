@@ -28,7 +28,9 @@ export function findCrossing(track) {
   }
   if (found.length > 1) throw new Error("a track may cross itself once");
   if (!found.length) return null;
-  const f = found[0], overFirst = track.bridge?.over === "first"; // pass A comes first in lap order (i < j)
+  const over = track.bridge ? track.bridge.over : "second"; // with no bridge field the later pass is taken
+  if (over !== "first" && over !== "second") throw new Error(`bridge.over must be "first" or "second", got ${JSON.stringify(over)}`);
+  const f = found[0], overFirst = over === "first"; // pass A comes first in lap order (i < j)
   return {
     x: f.x, z: f.z, angle: f.angle,
     sOver: overFirst ? f.sA : f.sB, sUnder: overFirst ? f.sB : f.sA,

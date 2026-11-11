@@ -36,3 +36,6 @@ test('a track crossing itself twice throws', () => {
   const twice = { ...fig8, points: star, start: star[0] };
   assert.throws(() => findCrossing(resolveTrack(twice)), /may cross itself once/);
 });
+test('a bridge.over other than first or second throws, naming the value', () => {
+  assert.throws(() => findCrossing(resolveTrack({ ...fig8, bridge: { ...fig8.bridge, over: 'third' } })), /"third"/);
+});
