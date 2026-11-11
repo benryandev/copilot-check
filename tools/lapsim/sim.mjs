@@ -1,6 +1,6 @@
 // Lap simulator: the real stepCar on the real terrain, a pursuit controller following a lateral-offset path,
 // gate timing copied from race.js raceTick. Works on any resolved Track (default: the configured one).
-import { trackDef, configureTerrain, onWater, terrainConfig, hubConfig, tracks, setActiveTrack } from "../../ecosystem/js/terrain.js";
+import { trackDef, configureTerrain, groundHeight, onWater, terrainConfig, hubConfig, tracks, setActiveTrack, placeLevel } from "../../ecosystem/js/terrain.js";
 import { trackBoxes } from "../../ecosystem/js/walls-math.js";
 import { loadStepCar } from "./car-node.mjs";
 import { resolvePhysics } from "../../ecosystem/js/car-math.js";
@@ -70,14 +70,19 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
   /** Run one flying lap. latFn(s) is the lateral offset (+ = right of travel) of the path at s (periodic); thrFn(s) is the
    * throttle there (on when >= 0.5; off is a lift, a coast at ROLL: there is no brake channel). Full throttle by default.
    * Starts `startBack` m before the line at `startSpeed`, pursuit steering with `look` m lookahead. A lap running longer than
-   * `slowAfter` s is given up as too slow (35, the Raceway's and the Lagoon's; a longer lap such as Circuito Enzo's passes more,
-   * with `maxT` to match).
-   * Returns { ms, valid, reason, path: [[t,s,lat,speed,dirt,air,boost,x,z,up]], crossings, hits, wallHits, missed };
+   * `slowAfter` s is given up as too slow: 35 by default (the Raceway's and the Lagoon's), 70 on a lap over 1,000 m (Circuito
+   * Enzo's, about 45 s), with `maxT` 5 s past it.
+   * The car starts on the level the start's lap distance puts it on at a bridge deck (terrain.js placeLevel), as race.js
+   * places it, so a lap started on the deck starts on it and one started under it starts under it.
+   * Returns { ms, valid, reason, path: [[t,s,lat,speed,dirt,air,boost,x,z,up,wall,y,level]], crossings, hits, wallHits, missed };
+   * the path is logged while the lap runs (`log`), or from the first frame (`logAll`).
    * wallHits counts the frames the car first meets a wall (the graze rule's hit frame), a clean lap has none. */
-  function runLap(latFn, { thrFn = FULL, dt = 1 / 60, look = 9, startBack = 40, startSpeed = 24, maxT = 40, log = false, steerGain = 1, slowAfter = 35 } = {}) {
+  const SLOW = LEN > 1000 ? 70 : 35;
+  function runLap(latFn, { thrFn = FULL, dt = 1 / 60, look = 9, startBack = 40, startSpeed = 24, slowAfter = SLOW, maxT = slowAfter + 5, log = false, logAll = false, steerGain = 1 } = {}) {
     const s0 = ((LEN - startBack) % LEN + LEN) % LEN;
-    const p0 = track.at(s0), l0 = latFn(s0);
-    const car = fakeCar({ x: p0.x + p0.rx * l0, y: 0, z: p0.z + p0.rz * l0, heading: Math.atan2(-p0.fx, -p0.fz), speed: startSpeed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false });
+    const p0 = track.at(s0), l0 = latFn(s0), x0 = p0.x + p0.rx * l0, z0 = p0.z + p0.rz * l0, level = placeLevel(x0, z0, s0);
+    const car = fakeCar({ x: x0, y: 0, z: z0, heading: Math.atan2(-p0.fx, -p0.fz), speed: startSpeed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, level });
+    if (level) car.s.y = groundHeight(x0, z0, level); // on the deck: set down on its top, not under it
     const S = car.s;
     let clock = 0, hint = Math.round(s0 / STEP), sCar = s0;
     const lap = { running: false, start: 0, next: 1 };
@@ -122,7 +127,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
           else if (lap.running && !fwd && g.i === lap.next - 1) lap.next--;
         }
       }
-      if (log && lap.running) path.push([Math.round((clock - lap.start) * 1000), Math.round(sCar % LEN), +pr.lat.toFixed(2), +S.speed.toFixed(2), info.dirt ? 1 : 0, S.air ? 1 : 0, +S.boost.toFixed(2), S.x, S.z, up ? 1 : 0]);
+      if (logAll || (log && lap.running)) path.push([Math.round((clock - lap.start) * 1000), Math.round(sCar % LEN), +pr.lat.toFixed(2), +S.speed.toFixed(2), info.dirt ? 1 : 0, S.air ? 1 : 0, +S.boost.toFixed(2), S.x, S.z, up ? 1 : 0, S.wall ? 1 : 0, +S.y.toFixed(2), S.level || 0]);
       if (valid) break;
       if (lap.running && clock - lap.start > slowAfter) { reason = reason || "too slow"; break; }
     }

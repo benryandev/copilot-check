@@ -218,3 +218,35 @@ test('the back arc (lagoon-v2): the line steers through the kink clean, and the 
     assert.ok(up - flat >= 1.5, `the brow holds the line ${(up - flat).toFixed(2)} m above the flat at s ${row[1]} (offset ${row[2]} m)`);
   } finally { restore(); }
 });
+
+// Circuito Enzo (Task 9): the lap really goes over the deck on the over arm and under it on the under arm, and a lap started
+// on the deck starts on it (the start state seeds car.js s.level from the lap distance, terrain.js placeLevel)
+async function enzoSim() {
+  const { trackForCli } = await import('../tools/lapsim/sim.mjs');
+  const T = await import('../ecosystem/js/terrain.js');
+  const hub = T.terrainConfig(), track = await trackForCli('enzo');
+  return { sim: await makeSim({ track }), T, deck: T.decks.find((d) => d.track === track.id), restore: () => T.configureTerrain(hub) };
+}
+test('Circuito Enzo: the lap passes over the deck at its over pass and under it at its under pass (heights along the lap)', async () => {
+  const { sim, deck, restore } = await enzoSim();
+  try {
+    const r = sim.runLap(() => 0, { look: 9, thrFn: (s) => (s >= 75 && s <= 110 ? 0 : 1), log: true }); // lifting for Turn 1 (qa/track-enzo-unit.mjs LIFTS)
+    assert.ok(r.valid, r.reason);
+    const near = (s0) => r.path.filter((p) => Math.abs(p[1] - s0) < 4);
+    const over = near(deck.sOver), under = near(deck.sUnder);
+    assert.ok(over.length && under.length, 'the lap logs both passes');
+    for (const p of over) { assert.equal(p[12], 1, `level 1 on the over pass (s ${p[1]})`); assert.ok(p[11] > deck.deckY - 0.5, `on the deck at s ${p[1]}: y ${p[11]}`); }
+    for (const p of under) { assert.equal(p[12], 0, `level 0 on the under pass (s ${p[1]})`); assert.ok(p[11] < deck.deckY - 3, `under the deck at s ${p[1]}: y ${p[11]}`); }
+  } finally { restore(); }
+});
+test('Circuito Enzo: a lap started on the deck starts on it, and one started under it starts under it', async () => {
+  const { sim, deck, restore } = await enzoSim();
+  try {
+    for (const [s, level] of [[deck.sOver, 1], [deck.sUnder, 0]]) {
+      const r = sim.runLap(() => 0, { look: 9, startBack: sim.LEN - s, maxT: 0.5, log: true, logAll: true });
+      const p = r.path[0];
+      assert.equal(p[12], level, `started at s ${s.toFixed(0)} on level ${p[12]}`);
+      assert.ok(level ? p[11] > deck.deckY - 0.5 : p[11] < deck.deckY - 3, `y ${p[11]}`);
+    }
+  } finally { restore(); }
+});
