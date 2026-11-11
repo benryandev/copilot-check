@@ -49,6 +49,13 @@ export function hiddenDistrict(key, { districts, roads, tracks }, flags) {
   return !t || isHidden(t, flags);
 }
 
+/** The name to show for track `id` in another driver's row: null when the track is unknown or hidden from this visitor, so
+ * the list never names a track the Map does not (`flags` is { local, search }, as isHidden takes them). */
+export function shownTrackName(id, tracks, flags) {
+  const t = tracks.find((x) => x.id === id);
+  return !t || isHidden(t, flags) ? null : t.name;
+}
+
 export function resolveTrack(def) {
   const half = def.half ?? 6;
   const toWorld = def.frame ? frameToWorld(def.frame) : (x, y) => [x, y];

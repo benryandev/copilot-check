@@ -72,3 +72,16 @@ test('the closed board has one plain line, and the Map card shows it with no pos
   assert.equal(g.offer, null);
   assert.ok(trackMapGroup({ name: 'x', board: { status: 'ok', top: [] }, best: { ms: 5, splits: [1] }, fmt: String }).offer, 'an open board still offers');
 });
+
+// ── The Driving now list never names a track the Map hides ──
+import { shownTrackName } from '../ecosystem/js/track-math.js';
+test('shownTrackName: a hidden track has no name for a visitor it is hidden from', () => {
+  const tracks = [{ id: 'lagoon-v2', name: 'The Lagoon' }, { id: 'enzo-v1', name: 'Circuito Enzo', hidden: true }];
+  assert.equal(shownTrackName('lagoon-v2', tracks, { local: false, search: '' }), 'The Lagoon');
+  assert.equal(shownTrackName('enzo-v1', tracks, { local: false, search: '' }), null);
+  assert.equal(shownTrackName('enzo-v1', tracks, { local: false, search: '?track=enzo' }), null);
+  assert.equal(shownTrackName('enzo-v1', tracks, { local: false, search: '?enzo=1' }), 'Circuito Enzo');
+  assert.equal(shownTrackName('enzo-v1', tracks, { local: true, search: '' }), 'Circuito Enzo');
+  assert.equal(shownTrackName(null, tracks, { local: false, search: '' }), null); // not on any raceway
+  assert.equal(shownTrackName('gone-v9', tracks, { local: false, search: '' }), null);
+});

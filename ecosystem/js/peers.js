@@ -3,7 +3,8 @@
 // the game when the room can't be reached: the world is single-player exactly as before.
 
 import * as THREE from "../vendor/three.module.min.js";
-import { groundHeight, racewayName, onWater, districts, decks, deckAt, bankLevel } from "./terrain.js";
+import { groundHeight, racewayOf, tracks, onWater, districts, decks, deckAt, bankLevel } from "./terrain.js";
+import { shownTrackName } from "./track-math.js";
 import { paint as carPaint } from "./build.js";
 import { designBody, preloadDesign } from "./car.js";
 import { peerDesign, bodyWithFallback } from "./car-design.js";
@@ -35,7 +36,9 @@ export function districtAt(x, z) {
     if (d.plaza === false) continue;
     if (Math.hypot(x - d.centre[0], z - d.centre[1]) < d.radius + 3) return d.name;
   }
-  return racewayName(x, z) ?? "On the road"; // the track whose raceway it is (RealFi Raceway, The Lagoon)
+  // The track whose raceway it is (RealFi Raceway, The Lagoon); a hidden track is not named to a visitor it is hidden from
+  const flags = { local: location.hostname === "localhost", search: location.search };
+  return shownTrackName(racewayOf(x, z), tracks(), flags) ?? "On the road";
 }
 
 // ── State for the HUD ──────────────────────────────────────────────────
