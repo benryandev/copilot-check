@@ -52,7 +52,7 @@ function bestOf(id) {
   if (!t) return null;
   const len = layoutLen(t), slot = `${id}|${len}`;
   if (!bests.has(slot)) {
-    const v = loadBest(load, id, len);
+    const v = loadBest(load, id, len, { open: boardOpen(t) }); // a best set while the board was closed is dropped once it opens
     const k = bestKey(id);
     if (!v && k && load(k) !== null) drop(k);
     bests.set(slot, v);
@@ -164,7 +164,7 @@ function finish(t) {
   const k = Math.ceil(trace.length / TRACE_MAX);
   const path = k > 1 ? trace.filter((_, i) => i % k === 0 || i === trace.length - 1) : trace;
   const id = trackId(), prevBest = curBest();
-  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()) });
+  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef()) });
   if (nb !== prevBest) setBest(id, nb);
   finished = { track: id, ms, splits, trace: path, prevBest, posted: false };
   hooks.sound?.("lapFinish");

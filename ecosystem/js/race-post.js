@@ -10,15 +10,18 @@ export function lapPayload({ track, name, entry, device }) {
 
 // The device's best is offered on a slower lap's sheet when it has not been posted yet (a 429 or a missed
 // tap left a 24.892 off the board, 1 Nov 2026). Old records saved without splits can't be posted.
+// A best set while its board was closed (open: false) is never offered.
 export const offerBest = (best, lapMs) =>
-  best && Array.isArray(best.splits) && !best.posted && best.ms < lapMs ? best : null;
+  best && Array.isArray(best.splits) && !best.posted && best.open !== false && best.ms < lapMs ? best : null;
 
 // Keep ms, splits and the trace of the best lap, so it can be posted later with its ghost, and the layout it was set on
-// (`len`, layoutLen of the track), so a relayout under the same id drops it (loadBest)
-export function recordBest(best, { ms, splits, trace, len }) {
+// (`len`, layoutLen of the track), so a relayout under the same id drops it (loadBest), and whether its board was open
+// (`open`, track-math.js boardOpen), so a lap driven while the board was closed is never posted (loadBest, offerBest)
+export function recordBest(best, { ms, splits, trace, len, open }) {
   if (best && best.ms <= ms) return best;
   const nb = { ms, splits, trace: trace || null, posted: false };
   if (Number.isFinite(len)) nb.len = len;
+  if (typeof open === "boolean") nb.open = open;
   return nb;
 }
 
@@ -66,13 +69,21 @@ export const layoutLen = (track) => (track && Number.isFinite(track.len) ? Math.
 // Records from before the signature have no `len`. Only the Raceway had bests then and it has never been relaid (642 m), so
 // its unsigned records stay good and no hub player loses a best; on any other track an unsigned record is from an old layout.
 export const LEGACY_BEST_IDS = ["realfi-v1"];
+// A lap driven while its track's board is closed (a hidden track, Circuito Enzo until it opens) is the driver's time and the
+// HUD's best, never one to post (final review I3, 12 Nov 2026): a record carries `open`, its board's state when it was set.
+// Records from before that mark have none. The Raceway's and the Lagoon's boards were open before it, so theirs stay good; on
+// any other track an unmarked record may have been set while closed, so an open board drops it.
+export const OPEN_BEFORE_MARK = ["realfi-v1", "lagoon-v2"];
 /** The stored best for track `id` on the layout of length `len` (layoutLen), or null: none, a bad record, or one from
- * another layout (a different `len`, or none on a track that is not in LEGACY_BEST_IDS). The caller may delete a dropped key. */
-export function loadBest(read, id, len) {
+ * another layout (a different `len`, or none on a track that is not in LEGACY_BEST_IDS). With the board `open` (the default),
+ * also null for a record set while it was closed (open: false, or unmarked on a track not in OPEN_BEFORE_MARK); with it closed,
+ * any record of the layout is shown. The caller may delete a dropped key. */
+export function loadBest(read, id, len, { open = true } = {}) {
   const k = bestKey(id);
   if (!k) return null;
   const b = read(k);
   if (!(b && Number.isFinite(b.ms) && b.ms > 0)) return null;
+  if (open && !(b.open === true || (b.open === undefined && OPEN_BEFORE_MARK.includes(id)))) return null;
   if (b.len === undefined) return LEGACY_BEST_IDS.includes(id) ? b : null;
   return b.len === len ? b : null;
 }

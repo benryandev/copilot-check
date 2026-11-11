@@ -88,7 +88,7 @@ test('race.js posts the device token with a lap and words address_full for the f
 test('bestKey and loadBest are per track and take a null track without throwing', async () => {
   const { bestKey, loadBest } = await import('../ecosystem/js/race-post.js');
   assert.equal(bestKey('realfi-v1'), 'eco-race-best:realfi-v1'); assert.equal(bestKey(null), null);
-  const store = { 'eco-race-best:a': { ms: 1000, len: 500 }, 'eco-race-best:b': { ms: -1, len: 500 } };
+  const store = { 'eco-race-best:a': { ms: 1000, len: 500, open: true }, 'eco-race-best:b': { ms: -1, len: 500, open: true } }; // set on open boards (I3)
   const read = (k) => store[k] ?? null;
   assert.equal(loadBest(read, 'a', 500).ms, 1000, 'one record per track id');
   assert.equal(loadBest(read, 'b', 500), null, 'a bad record is ignored');
@@ -131,12 +131,44 @@ test('a local best carries its layout\'s length: dropped after a relayout, kept 
   assert.equal(loadBest(read, 'realfi-v1', hubLen), null, 'and dropped if the Raceway is ever relaid');
 });
 
+// Final review I3 (12 Nov 2026): a lap driven while its track's board is closed (a hidden track: track-math.js boardOpen) is
+// the driver's time and the HUD's best, but never a best the device may post: when the board opens, it is dropped. A record
+// carries `open`, whether its board was open when it was set; records from before the mark are kept only on the tracks whose
+// boards were open before it (the Raceway and the Lagoon), so a Circuito Enzo best saved while it was closed is never offered.
+test('a best set on a closed board is shown while closed and never offered once the board opens', async () => {
+  const { loadBest, OPEN_BEFORE_MARK } = await import('../ecosystem/js/race-post.js');
+  assert.deepEqual(OPEN_BEFORE_MARK, ['realfi-v1', 'lagoon-v2']);
+  const shut = recordBest(null, { ms: 39500, splits: [1], trace: [], len: 1181, open: false });
+  assert.equal(shut.open, false, 'marked as set on a closed board');
+  assert.equal(recordBest(null, { ms: 39500, splits: [1], trace: [], len: 1181, open: true }).open, true);
+  assert.equal('open' in recordBest(null, { ms: 1, splits: [], trace: [] }), false, 'no board state given, none written');
+  assert.equal(offerBest({ ...shut, splits: [1, 2] }, 45000), null, 'never offered for posting');
+  const store = { 'eco-race-best:enzo-v1': shut };
+  const read = (k) => store[k] ?? null;
+  assert.equal(loadBest(read, 'enzo-v1', 1181, { open: false }).ms, 39500, 'the HUD shows it while the board is closed');
+  assert.equal(loadBest(read, 'enzo-v1', 1181, { open: true }), null, 'dropped when the board opens');
+  assert.equal(loadBest(read, 'enzo-v1', 1181), null, 'an open board by default');
+  store['eco-race-best:enzo-v1'] = { ms: 39500, splits: [1], len: 1181 }; // saved while closed, before the mark
+  assert.equal(loadBest(read, 'enzo-v1', 1181, { open: false }).ms, 39500);
+  assert.equal(loadBest(read, 'enzo-v1', 1181, { open: true }), null, 'an unmarked record on a track opened after the mark is dropped');
+  store['eco-race-best:enzo-v1'] = { ms: 39800, splits: [1], len: 1181, open: true };
+  assert.equal(loadBest(read, 'enzo-v1', 1181, { open: true }).ms, 39800, 'a best set on the open board is kept');
+  // the Raceway and the Lagoon: unmarked records (every one saved before the mark) kept as now, marked ones too
+  for (const [id, len] of [['realfi-v1', 642], ['lagoon-v2', 848]]) {
+    store[`eco-race-best:${id}`] = { ms: 25000, splits: [1], len };
+    assert.equal(loadBest(read, id, len, { open: true }).ms, 25000, `${id}: an unmarked record is kept`);
+    store[`eco-race-best:${id}`] = { ms: 25000, splits: [1], len, open: true };
+    assert.equal(loadBest(read, id, len, { open: true }).ms, 25000, `${id}: a marked record is kept`);
+    assert.deepEqual(offerBest(store[`eco-race-best:${id}`], 26000), store[`eco-race-best:${id}`], `${id}: offered as before`);
+  }
+});
+
 test('race.js loads the best with the layout\'s length, deletes a dropped record, and records the length with a new best', () => {
   const src = readFileSync('ecosystem/js/race.js', 'utf8');
   assert.match(src, /const len = layoutLen\(t\), slot = `\$\{id\}\|\$\{len\}`;/, 'each track\'s best is loaded with its own layout length');
-  assert.match(src, /const v = loadBest\(load, id, len\);/);
+  assert.match(src, /const v = loadBest\(load, id, len, \{ open: boardOpen\(t\) \}\);/, 'loaded with its board\'s state (I3)');
   assert.match(src, /if \(!v && k && load\(k\) !== null\) drop\(k\)/);
-  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\) \}\)/);
+  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\), open: boardOpen\(trackDef\(\)\) \}\)/, 'marked with its board\'s state (I3)');
 });
 
 // ── Traces in each track's own frame (tracks in one world, 7 Nov 2026) ──
