@@ -25,3 +25,12 @@ export function boardSpot(track) {
   const [x, z] = track.toWorld(...track.board.at), [tx, tz] = track.toWorld(...track.board.face);
   return { x, z, yaw: Math.atan2(tx - x, tz - z) };
 }
+
+// The board's two legs (raceway.js buildBoard, its numbers pinned by qa/lapsim-solids-unit.mjs): cylinders of radius `r`, `in` m inside each end of the `width` m panel, at the
+// board's foot. Each is solid as build.js addCollider(leg, 0) makes it: a box the cylinder's width, turned with the board.
+export const BOARD_LEGS = { r: 0.35, in: 1.5, width: 14 };
+/** The board's leg colliders in the world: [{ cx, cz, hx, hz, yaw }] (yaw three's rotation.y, local x along (cos yaw, −sin yaw)). */
+export function boardLegBoxes(track) {
+  const at = boardSpot(track), c = Math.cos(at.yaw), s = Math.sin(at.yaw), u = BOARD_LEGS.width / 2 - BOARD_LEGS.in;
+  return [-u, u].map((lx) => ({ cx: at.x + lx * c, cz: at.z - lx * s, hx: BOARD_LEGS.r, hz: BOARD_LEGS.r, yaw: at.yaw }));
+}

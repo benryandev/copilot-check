@@ -283,6 +283,17 @@ function shuffledHalves(spots, rand) {
  * it were not there (worldClear's skip), in the same seeded order and halves as before it, then those on its own ground are
  * dropped and its woods, from a generator of their own, go after them (lateTrees). */
 export function buildWorldTrees(scene, palette, { density = 1, near = null } = {}) {
+  const { list, half } = worldTreeSpots({ near });
+  const mesh = solid(instanced(scene, list, palette, density, half), list);
+  mesh.name = "world-trees";
+  return mesh;
+}
+
+/** Where buildWorldTrees puts the hub's trees, with no scene: { list, half }, the spots ({ x, z, k, yaw, shade, odd }) in draw
+ * order and the count the phone and low tiers draw (null: half the list, rounded, as setDensity draws it). `near` as
+ * buildWorldTrees'. Each spot's trunk is trunkBox(spot). The lap simulator reads it (tools/lapsim/sim.mjs), so the trees it
+ * steers round are the world's. */
+export function worldTreeSpots({ near = null } = {}) {
   const late = tracks().filter((t) => t.place?.lateWoods);
   const skip = late.length ? lateSkip(late) : null;
   const woods = tracks().filter((t) => t.place && !t.place.lateWoods).map((t) => {
@@ -305,15 +316,7 @@ export function buildWorldTrees(scene, palette, { density = 1, near = null } = {
   // Each parity shuffled (seeded): the even trees outnumber half, so in scan order the phone's half would drop the last
   // cells scanned, the east of the world; shuffled, every part of the world keeps about half its trees (Task 4b)
   const spots = shuffledHalves(spaced([...wood, ...open], TREES.gap), rand);
-  if (!late.length) {
-    const mesh = solid(instanced(scene, spots, palette, density), spots);
-    mesh.name = "world-trees";
-    return mesh;
-  }
-  const { list, half } = lateTrees(spots, late, free, inWoods);
-  const mesh = solid(instanced(scene, list, palette, density, half), list);
-  mesh.name = "world-trees";
-  return mesh;
+  return late.length ? lateTrees(spots, late, free, inWoods) : { list: spots, half: null };
 }
 
 // The roads and track ids of the late tracks, for worldClear's skip: each one's own track road, the track roads into its

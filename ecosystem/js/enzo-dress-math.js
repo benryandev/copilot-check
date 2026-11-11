@@ -8,6 +8,13 @@ import { surfaceAt } from "./track-math.js";
 // from `inner` m inside its edge to `outer` m past it (over the edge line, inside the ribbon's 0.6 m), in stripes `stripe` m
 // long, `lift` m over the ground: a gate line's height (raceway.js lineAcross), over the tarmac's edge line.
 export const KERB = { radius: 40, probe: 3, pad: 4, min: 6, inner: 1, outer: 0.45, stripe: 1, lift: 0.17, gate: 0.5 };
+// The tower (m): body width, depth and height, its plinth, its cap; the face's size and its foot
+export const TOWER = { w: 2.4, d: 1.6, h: 12, plinth: 0.6, cap: 1, faceW: 2, faceH: 10, faceY: 1.3 };
+// The arch (m): its apex over the ground, the tube's radius, the feet; the banner board and its canvas, over the road, high
+// enough that the chase camera (6.5 m over the car) passes under it
+export const ARCH = { apex: 11, tube: 0.4, foot: 1.6, footH: 0.9, boardW: 8.8, boardH: 1.6, boardY: 7.6, boardD: 0.16 };
+// A cypress's solid foot (m, half width): the foliage's foot, not just the trunk
+export const CYPRESS_FOOT = 0.6;
 // A kerb stops `gate` m short of a checkpoint line (raceway.js lineAcross: 1.6 m deep at the start, 0.6 at the others), which
 // sits at the kerb's height with the same decal offset, so the two never overlap and shimmer (review I2). The world draws a
 // line where terrain.js gatesOf puts it, its s rounded to the metre, so the gate's span covers both the exact and the rounded s
@@ -59,4 +66,26 @@ export function dressSpots(track) {
     arch: { x: a.x, z: a.z, rx: a.rx, rz: a.rz, span: d.arch.span },
     cypress,
   };
+}
+
+/** The tower's facing: it faces the cars coming onto the straight and turns a little towards the road. (nx, nz) is its face's
+ * normal (local +z) and yaw three's rotation.y for it. `t` is dressSpots(track).tower. */
+export function towerYaw(t) {
+  const toRoad = -t.side, lx = -t.fx + t.rx * toRoad * 0.6, lz = -t.fz + t.rz * toRoad * 0.6, l = Math.hypot(lx, lz);
+  const nx = lx / l, nz = lz / l;
+  return { nx, nz, yaw: Math.atan2(nx, nz) };
+}
+
+/** The dressing's solid pieces as collider boxes ({ kind, cx, cz, hx, hz, yaw }, local x along (cos yaw, −sin yaw) as build.js
+ * orientedBox), in the order enzo-dress.js makes them solid: the tower's plinth, the arch's two feet, then each cypress. The world
+ * (enzo-dress.js, which adds the tower's `top`) and the lap simulator (tools/lapsim/sim.mjs) both read them. [] with no dress. */
+export function dressBoxes(track) {
+  const spots = dressSpots(track);
+  if (!spots) return [];
+  const t = spots.tower, a = spots.arch, across = Math.atan2(-a.rz, a.rx);
+  return [
+    { kind: "tower", cx: t.x, cz: t.z, hx: (TOWER.w + 0.8) / 2, hz: (TOWER.d + 0.8) / 2, yaw: towerYaw(t).yaw },
+    ...[-1, 1].map((su) => ({ kind: "arch", cx: a.x + a.rx * su * a.span, cz: a.z + a.rz * su * a.span, hx: ARCH.foot / 2, hz: ARCH.foot / 2, yaw: across })),
+    ...spots.cypress.map((c) => ({ kind: "cypress", cx: c.x, cz: c.z, hx: CYPRESS_FOOT, hz: CYPRESS_FOOT, yaw: 0 })),
+  ];
 }

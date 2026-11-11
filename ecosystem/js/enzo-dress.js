@@ -15,7 +15,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { terrainHeight, decalOffset } from "./terrain.js";
-import { kerbRuns, dressSpots, KERB } from "./enzo-dress-math.js";
+import { kerbRuns, dressSpots, dressBoxes, towerYaw, KERB, TOWER, ARCH } from "./enzo-dress-math.js";
 import { glowIntensity } from "./post.js";
 import { markKeep } from "./freeze.js";
 
@@ -26,11 +26,6 @@ const FIXED = {
   frame: [0x3a4048, 0x2b3138],
   foliage: [0x3d6a31, 0x1f381c],
 };
-// The tower (m): body width, depth and height, its plinth, its cap; the face's size and its foot
-const TOWER = { w: 2.4, d: 1.6, h: 12, plinth: 0.6, cap: 1, faceW: 2, faceH: 10, faceY: 1.3 };
-// The arch (m): its apex over the ground, the tube's radius, the feet; the banner board and its canvas, over the road, high
-// enough that the chase camera (6.5 m over the car) passes under it
-const ARCH = { apex: 11, tube: 0.4, foot: 1.6, footH: 0.9, boardW: 8.8, boardH: 1.6, boardY: 7.6, boardD: 0.16 };
 // A cypress (m): trunk radius and height, the foliage's profile (radius at height, from its foot), its foot over the ground
 const CYPRESS = { trunk: 0.18, trunkH: 1, foot: 0.6, profile: [[0, 0], [0.7, 1.1], [0.95, 3], [0.8, 5], [0.45, 6.6], [0, 7.8]], sides: 7 };
 
@@ -39,7 +34,7 @@ export function buildEnzoDress(track, brand, palette) {
   const spots = dressSpots(track);
   const group = new THREE.Group();
   group.name = "enzo-dress";
-  const boxes = [], parts = []; // parts: { geo, key } for the vertex-coloured mesh
+  const boxes = dressBoxes(track), parts = []; // boxes: the solid pieces (enzo-dress-math.js); parts: { geo, key } for the vertex-coloured mesh
   const glows = [];
   const add = (geo, key) => { geo.deleteAttribute("uv"); geo.deleteAttribute("normal"); parts.push({ geo, key }); return geo; };
 
@@ -47,8 +42,7 @@ export function buildEnzoDress(track, brand, palette) {
   {
     const t = spots.tower, y = terrainHeight(t.x, t.z);
     // It faces the cars coming onto the straight and turns a little towards the road
-    const toRoad = -t.side, lx = -t.fx + t.rx * toRoad * 0.6, lz = -t.fz + t.rz * toRoad * 0.6, l = Math.hypot(lx, lz);
-    const nx = lx / l, nz = lz / l, yaw = Math.atan2(nx, nz); // the face's normal (local +z)
+    const { nx, nz, yaw } = towerYaw(t); // the face's normal (local +z)
     const at = (geo, lxo, ly, lzo) => geo.rotateY(yaw).translate(t.x + nx * lzo + nz * lxo, y + ly, t.z + nz * lzo - nx * lxo);
     add(at(new THREE.BoxGeometry(TOWER.w + 0.8, TOWER.plinth + 0.3, TOWER.d + 0.8), 0, TOWER.plinth / 2 - 0.15, 0), "build");
     add(at(new THREE.BoxGeometry(TOWER.w, TOWER.h, TOWER.d), 0, TOWER.plinth + TOWER.h / 2, 0), "frame");
@@ -59,9 +53,8 @@ export function buildEnzoDress(track, brand, palette) {
     at(face, 0, TOWER.plinth + TOWER.faceY + TOWER.faceH / 2, TOWER.d / 2 + 0.02);
     const tex = canvasFace(256, 1280, (ctx, w, h) => drawTowerFace(ctx, w, h, brand));
     group.add(named(new THREE.Mesh(face, faceMaterial(tex, brand)), "tower-face"));
-    // Solid as its plinth (local x along its width, as orientedBox turns); tall, so the chase camera keeps out of it (runner.js
-    // cameraBlock reads `top`)
-    boxes.push({ kind: "tower", cx: t.x, cz: t.z, hx: (TOWER.w + 0.8) / 2, hz: (TOWER.d + 0.8) / 2, yaw, top: y + TOWER.plinth + TOWER.h + TOWER.cap });
+    // Solid as its plinth (dressBoxes); tall, so the chase camera keeps out of it (runner.js cameraBlock reads `top`)
+    boxes.find((b) => b.kind === "tower").top = y + TOWER.plinth + TOWER.h + TOWER.cap;
   }
 
   // ── The banner arch ──
@@ -76,7 +69,6 @@ export function buildEnzoDress(track, brand, palette) {
       const fy = Math.min(terrainHeight(a.x + a.rx * su * R, a.z + a.rz * su * R), y) - 0.3; // down into the lower ground
       add(place(new THREE.BoxGeometry(ARCH.foot, y + ARCH.footH - fy, ARCH.foot), su * R, (ARCH.footH + fy - y) / 2), "frame");
       glows.push(place(new THREE.BoxGeometry(ARCH.foot + 0.06, 0.14, ARCH.foot + 0.06), su * R, ARCH.footH - 0.25));
-      boxes.push({ kind: "arch", cx: a.x + a.rx * su * R, cz: a.z + a.rz * su * R, hx: ARCH.foot / 2, hz: ARCH.foot / 2, yaw: across });
       // A hanger from the board's top to the tube
       const hu = su * (ARCH.boardW / 2 - 0.5), top = archUnder(R, k, hu);
       add(place(new THREE.BoxGeometry(0.1, top - (ARCH.boardY + ARCH.boardH), 0.1), hu, (top + ARCH.boardY + ARCH.boardH) / 2), "frame");
@@ -101,7 +93,6 @@ export function buildEnzoDress(track, brand, palette) {
     const y = terrainHeight(c.x, c.z), s = 0.85 + rand() * 0.3, turn = rand() * Math.PI;
     add(new THREE.CylinderGeometry(CYPRESS.trunk, CYPRESS.trunk * 1.2, CYPRESS.trunkH + 0.3, 6).translate(c.x, y + (CYPRESS.trunkH - 0.3) / 2, c.z), "trunk");
     add(new THREE.LatheGeometry(profile, CYPRESS.sides).scale(s, s, s).rotateY(turn).translate(c.x, y + CYPRESS.foot, c.z), "foliage");
-    boxes.push({ kind: "cypress", cx: c.x, cz: c.z, hx: 0.6, hz: 0.6, yaw: 0 }); // the foliage's foot, not just the trunk
   }
 
   // ── The models: one mesh, a colour per vertex by its part's key ──

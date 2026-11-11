@@ -2,6 +2,10 @@
 // gate timing copied from race.js raceTick. Works on any resolved Track (default: the configured one).
 import { trackDef, configureTerrain, groundHeight, onWater, terrainConfig, hubConfig, tracks, setActiveTrack, placeLevel } from "../../ecosystem/js/terrain.js";
 import { trackBoxes } from "../../ecosystem/js/walls-math.js";
+import { dressBoxes } from "../../ecosystem/js/enzo-dress-math.js";
+import { boardLegBoxes } from "../../ecosystem/js/raceway-math.js";
+import { standBoxes } from "../../ecosystem/js/stands.js";
+import { worldTreeSpots, trunkBox } from "../../ecosystem/js/trees.js";
 import { loadStepCar } from "./car-node.mjs";
 import { resolvePhysics } from "../../ecosystem/js/car-math.js";
 
@@ -34,9 +38,41 @@ function racewayProps(track) {
   return props;
 }
 
+// The start gantry's two posts, 1.2 m square, `half` + 2.2 m either side of the line (raceway.js buildGantry); g0 is the start
+// gate as terrain.js gatesOf places it (s rounded to the metre)
+function gantryBoxes(track) {
+  const s = Math.round(track.gates[0].s), g0 = track.at(s), gh = track.half + 2.2, yaw = Math.atan2(-g0.fx, -g0.fz);
+  return [-gh, gh].map((v) => ({ cx: g0.x + g0.rx * v, cz: g0.z + g0.rz * v, hx: 0.6, hz: 0.6, yaw }));
+}
+/** The solid things the world puts round `track` beyond its walls and gantry, as the runner makes them solid (runner.js):
+ * { kind, cx, cz, hx, hz, yaw }. Each track's stands (stands.js standBoxes), its dressing (enzo-dress-math.js dressBoxes:
+ * Circuito Enzo's tower, arch feet and cypresses), its board's legs (raceway-math.js boardLegBoxes) and, on the hub, the trees
+ * (trees.js worldTreeSpots, each trunk trees.js trunkBox), laid out as the runner lays them: clear of every collider placed
+ * before them, here every track's walls, gantry, board legs, stands and dressing (the runner's buildings, signposts and
+ * bollards stand by the plazas and roads, far from any raceway). `treeDensity` 0.5 keeps the phone and low tiers' half. */
+const treeCache = new WeakMap();
+export function worldSolids(track, { treeDensity = 1 } = {}) {
+  const box = (kind) => (b) => ({ kind, cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz, yaw: b.yaw });
+  const own = (t) => [...standBoxes(t).map(box("stand")), ...dressBoxes(t).map((b) => box(b.kind)(b)), ...boardLegBoxes(t).map(box("board"))];
+  const out = own(track);
+  if (terrainConfig() !== hubConfig()) return out; // trees stand in the hub only
+  const cfg = terrainConfig();
+  if (!treeCache.has(cfg)) {
+    const placed = tracks().flatMap((t) => [...trackBoxes(t), ...gantryBoxes(t), ...own(t)]).map((b) => orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw));
+    const near = (x, z, r) => placed.filter((c) => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
+    treeCache.set(cfg, worldTreeSpots({ near }));
+  }
+  const { list, half } = treeCache.get(cfg), n = treeDensity >= 1 ? list.length : half ?? Math.round(list.length * treeDensity);
+  for (const t of list.slice(0, n)) out.push({ ...box("tree")(trunkBox(t)), yaw: 0 });
+  return out;
+}
+
 /** props: "cleared" (none, the floor's convention) or "placed" (the Raceway's bales, crates and cones).
- * physics: overrides for the car's feel ({ dirt, tarmac, graze }, any subset), resolved once here and handed to every step. */
-export async function makeSim({ track = trackDef(), props = "cleared", physics = {} } = {}) {
+ * physics: overrides for the car's feel ({ dirt, tarmac, graze }, any subset), resolved once here and handed to every step.
+ * solids: "world" (the default since 12 Nov 2026) adds worldSolids within `reach` m of the centreline (the stands, the dressing,
+ * the board's legs and the hub's trees, `treeDensity` as worldSolids'); "track" is the walls and the gantry alone, as every floor
+ * before then was searched (the Raceway's and the Lagoon's: their lines run inside 18 m, where nothing else stands). */
+export async function makeSim({ track = trackDef(), props = "cleared", physics = {}, solids = "world", reach = 50, treeDensity = 1 } = {}) {
   if (!track) throw new Error("makeSim: no track (the terrain is configured without one)");
   // The floor is measured on the height field, so the terrain must be configured for this very track
   if (track !== trackDef()) throw new Error(`makeSim: the terrain is configured for ${trackDef()?.id ?? "no track"}, not ${track.id}; call configureTerrain first`);
@@ -56,6 +92,12 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     const g0 = gates[0], gh = half + 2.2, yaw = Math.atan2(-g0.fx, -g0.fz);
     for (const v of [-gh, gh]) colliders.push(orientedBox(g0.x + g0.rx * v, g0.z + g0.rz * v, 0.6, 0.6, yaw));
   }
+  // The world's other solid things within `reach` of the centreline (worldSolids), each tagged with its kind
+  const world = [];
+  if (solids === "world") {
+    const within = (b) => { const r = Math.hypot(b.hx, b.hz); for (const p of tab) if ((b.cx - p.x) ** 2 + (b.cz - p.z) ** 2 < (reach + r) ** 2) return true; return false; };
+    for (const b of worldSolids(track, { treeDensity })) if (within(b)) { const o = Object.assign(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), { kind: b.kind }); world.push(o); colliders.push(o); }
+  } else if (solids !== "track") throw new Error(`makeSim: solids "${solids}" is neither "world" nor "track"`);
   const propList = props === "placed" && track.id.startsWith("realfi-") ? racewayProps(track) : []; // only the Raceway has props
 
   function project(x, z, hint = -1) {
@@ -227,7 +269,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     } finally { colliders.push(...walls); }
   }
 
-  return { runLap, pathFrom, throttleFrom, inletJump, exitJump, ghostPath, project, track, gates, LEN, N, props: propList, colliders, physics };
+  return { runLap, pathFrom, throttleFrom, inletJump, exitJump, ghostPath, project, track, gates, LEN, N, props: propList, colliders, world, physics };
 }
 
 /** The CLIs take --track <id>: a track of the hub, by its id or the id's name before the version ("realfi" is realfi-v1,
