@@ -13,7 +13,11 @@ import { buildAll } from '../tools/site-pages.mjs';
 const stop = STOPS.find((s) => s.key === 'circuito-enzo');
 const fields = () => [stop.name, stop.summary, ...stop.points, stop.docsLabel].join('\n');
 const PUBLIC = { local: false, search: '' };
-const openTracks = TRACKS.map((t) => (t.key === 'enzo' ? { ...t, track: { ...t.track, hidden: false } } : t));
+// Each test holds in both states of the track's flag (final review I5), so opening it is removing `hidden: true` from enzo.js
+// and regenerating the pages. The hidden and shown builds are made from copies of TRACKS with the flag set either way.
+const HIDDEN = ENZO.hidden === true;
+const flagged = (hidden) => TRACKS.map((t) => (t.key === 'enzo' ? { ...t, track: { ...t.track, hidden } } : t));
+const openTracks = flagged(false), closedTracks = flagged(true);
 const find = (files, path) => files.find((f) => f.path === path).content;
 const ldOf = (page) => page.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)[1];
 const PUBLIC_FILES = ['ecosystem/stops/index.html', 'ecosystem/llms.txt', 'llms.txt', 'docs/stops-review.md', 'ecosystem/sitemap.xml', 'sitemap.xml'];
@@ -68,38 +72,46 @@ test('the pad stands in the north lobe\'s infield, in the district, clear of the
   assert.ok(dist(stop.pos, ENZO.toWorld(0, 140)) < 100, 'in the north lobe');
 });
 
-test('the gate: the world\'s stop list names it only where the track is shown', () => {
-  const keys = (flags) => shownStops(STOPS, TRACKS, flags).map((s) => s.key);
-  assert.ok(!keys(PUBLIC).includes('circuito-enzo'), 'an ordinary visitor');
-  assert.ok(!keys({ local: false, search: '?track=enzo' }).includes('circuito-enzo'), 'the deep link alone does not list it');
+test('the gate: the world\'s stop list names it only where the track is shown (everywhere once it opens)', () => {
+  const keys = (flags, list = closedTracks) => shownStops(STOPS, list, flags).map((s) => s.key);
+  assert.ok(!keys(PUBLIC).includes('circuito-enzo'), 'hidden: an ordinary visitor');
+  assert.ok(!keys({ local: false, search: '?track=enzo' }).includes('circuito-enzo'), 'hidden: the deep link alone does not list it');
   assert.ok(!keys({ local: false, search: '?enzo=0' }).includes('circuito-enzo'));
-  assert.ok(keys({ local: false, search: '?enzo=1' }).includes('circuito-enzo'), '?enzo=1');
-  assert.ok(keys({ local: true, search: '' }).includes('circuito-enzo'), 'localhost');
+  assert.ok(keys({ local: false, search: '?enzo=1' }).includes('circuito-enzo'), 'hidden: ?enzo=1');
+  assert.ok(keys({ local: true, search: '' }).includes('circuito-enzo'), 'hidden: localhost');
   assert.deepEqual(keys(PUBLIC), STOPS.filter((s) => s.key !== 'circuito-enzo').map((s) => s.key), 'every other stop stays, in order');
-  assert.ok(shownStops(STOPS, openTracks, PUBLIC).some((s) => s.key === 'circuito-enzo'), 'the flag removed');
+  for (const flags of [PUBLIC, { local: false, search: '?track=enzo' }, { local: false, search: '?enzo=0' }]) assert.deepEqual(keys(flags, openTracks), STOPS.map((s) => s.key), 'the flag removed: listed for everyone');
+  // and the committed flag is one of the two
+  assert.deepEqual(shownStops(STOPS, TRACKS, PUBLIC), shownStops(STOPS, HIDDEN ? closedTracks : openTracks, PUBLIC));
 });
 
-test('terrain configures the hub with the gated list: a plain visitor\'s stops() lacks it (this test runs with no location)', () => {
-  assert.ok(!T.stops().some((s) => s.key === 'circuito-enzo'));
-  assert.equal(T.stops().length, STOPS.length - 1);
+test('terrain configures the hub with the gated list: a plain visitor\'s stops() lacks it while hidden (this test runs with no location)', () => {
+  assert.equal(T.stops().some((s) => s.key === 'circuito-enzo'), !HIDDEN);
+  assert.equal(T.stops().length, STOPS.length - (HIDDEN ? 1 : 0));
   assert.match(readFileSync('ecosystem/js/terrain.js', 'utf8'), /shownStops\(STOPS, TRACKS, /, 'built by the rule the signs and the Map use');
 });
 
-test('hidden: no generated output names the track\'s stop, and the outputs are the committed ones', () => {
-  const files = buildAll();
+test('hidden: no generated output names the track\'s stop', () => {
+  const files = buildAll({ trackList: closedTracks });
   for (const p of PUBLIC_FILES.filter((x) => x !== 'ecosystem/llms.txt')) {
     const c = find(files, p);
     assert.doesNotMatch(c, /circuito-enzo|Circuito Enzo|\?track=enzo|district-enzo/i, p);
   }
   assert.doesNotMatch(find(files, 'ecosystem/llms.txt'), /Enzo|track=enzo/i, 'the world\'s llms.txt either');
-  // The state file is the one output that moves: it hashes the world's own scripts (ecosystem/js), which this task edits. The
-  // stops page's own hash, and so every public page, is unchanged.
-  for (const { path, content } of files) assert.equal(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), content, `${path} is stale`);
   assert.ok(!ldOf(find(files, 'ecosystem/stops/index.html')).includes('Enzo'));
 });
 
+test('the committed outputs are the build for the committed flag (so while hidden, they name nothing)', () => {
+  // The state file is the one output that moves with code: it hashes the world's own scripts (ecosystem/js). The stops page's
+  // own hash, and so every public page, moves only with the stops.
+  const files = buildAll();
+  for (const { path, content } of files) assert.equal(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), content, `${path} is stale`);
+  const same = buildAll({ trackList: HIDDEN ? closedTracks : openTracks });
+  for (const p of PUBLIC_FILES) assert.equal(find(files, p), find(same, p), p);
+});
+
 test('shown (the flag off in a copy): the stop, its page entry, its review entry, the JSON-LD and the listings appear', () => {
-  const hiddenFiles = buildAll(), files = buildAll({ trackList: openTracks });
+  const hiddenFiles = buildAll({ trackList: closedTracks }), files = buildAll({ trackList: openTracks });
   const page = find(files, 'ecosystem/stops/index.html'), hid = find(hiddenFiles, 'ecosystem/stops/index.html');
   assert.match(page, /id="stop-circuito-enzo"/);
   assert.match(page, /<h3>Circuito Enzo<\/h3>/);
@@ -120,7 +132,7 @@ test('shown (the flag off in a copy): the stop, its page entry, its review entry
 });
 
 test('shown: every other stop is listed exactly as before', () => {
-  const page = find(buildAll({ trackList: openTracks }), 'ecosystem/stops/index.html'), hid = find(buildAll(), 'ecosystem/stops/index.html');
+  const page = find(buildAll({ trackList: openTracks }), 'ecosystem/stops/index.html'), hid = find(buildAll({ trackList: closedTracks }), 'ecosystem/stops/index.html');
   for (const key of STOPS.map((s) => s.key).filter((k) => k !== 'circuito-enzo')) assert.equal(page.includes(`id="stop-${key}"`), hid.includes(`id="stop-${key}"`), key);
   assert.match(page, /id="track-lagoon"/);
 });

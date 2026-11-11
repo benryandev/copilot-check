@@ -2,7 +2,7 @@
 // shipped hidden (track-math.js isHidden): a figure 8 west of the river whose arms cross on a bridge (overpass-math.js).
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveTrack, surfaceAt, isHidden, hiddenDistrict } from '../ecosystem/js/track-math.js';
+import { resolveTrack, surfaceAt, isHidden, hiddenDistrict, shownStops } from '../ecosystem/js/track-math.js';
 import { findCrossing, deckOf, deckLocal } from '../ecosystem/js/overpass-math.js';
 import { trackBoxes } from '../ecosystem/js/walls-math.js';
 import { mapTracks } from '../ecosystem/js/map-math.js';
@@ -10,10 +10,14 @@ import { generate } from '../tools/tracks-json.mjs';
 import { trackListings } from '../tools/site-pages.mjs';
 import * as T from '../ecosystem/js/terrain.js';
 import { worldClear } from '../ecosystem/js/trees.js';
-import { ROADS, DISTRICTS, RIVER, TRACKS, ENZO, ENZO_PLACE } from '../ecosystem/js/content.js';
+import { ROADS, DISTRICTS, RIVER, TRACKS, ENZO, ENZO_PLACE, STOPS } from '../ecosystem/js/content.js';
 import enzo from '../ecosystem/tracks/enzo.js';
 
 const t = resolveTrack(enzo); // in its own frame, as tracks.json resolves it
+// The gating tests hold in both states of the flag (final review I5): opening the track is removing `hidden: true` from enzo.js.
+// While hidden they prove it is left out for a plain visitor; once open, that it is listed like any other track. The flag's
+// own rule (isHidden) is checked on a copy with the flag set, so it stays proven after the opening.
+const HIDDEN = enzo.hidden === true, closed = { ...enzo, hidden: true };
 // Each written s in enzo.js and the point it was computed from: [what, s, point]
 const NAMED = [
   ['the ramp\'s lip, 20 m before', enzo.ramps[0].s + enzo.ramps[0].length + 20, [-43.1, -47.1]],
@@ -41,9 +45,9 @@ const segDist = (pts, x, z) => {
   return best;
 };
 
-test('the module: enzo-v1, hidden, wearing enzoBTC, the bridge as the design gives it, the floor the lap optimiser found', () => {
+test('the module: enzo-v1, hidden until it opens, wearing enzoBTC, the bridge as the design gives it, the floor the lap optimiser found', () => {
   assert.equal(enzo.id, 'enzo-v1'); assert.equal(enzo.name, 'Circuito Enzo');
-  assert.equal(enzo.hidden, true);
+  assert.ok(enzo.hidden === true || !('hidden' in enzo), 'hidden: true, or no flag at all once it opens');
   assert.deepEqual(enzo.sponsor, { name: 'enzoBTC', logo: 'lorenzo', colour: 0x0095ab }, 'enzoBTC (qa/enzo-dressing-unit.mjs)');
   assert.equal(enzo.half, 6);
   assert.deepEqual(Object.keys(enzo.bridge).sort(), ['height', 'over', 'run']);
@@ -190,27 +194,37 @@ test('no tree on the track, its run-off, its embankments or the under arm beneat
 // Hidden (design 7.7): in the world (terrain, roads, colliders, ?track=enzo) but left out of the Map's Tracks tab, the site's
 // listings and any count of tracks shown to visitors, unless on localhost or with ?enzo=1
 test('isHidden: a hidden track is hidden unless on localhost or with ?enzo=1; a track without the flag never is', () => {
-  assert.equal(isHidden(enzo, { local: false, search: '' }), true);
-  assert.equal(isHidden(enzo, { local: true, search: '' }), false);
-  assert.equal(isHidden(enzo, { local: false, search: '?enzo=1' }), false);
-  assert.equal(isHidden(enzo, { local: false, search: '?mp=0&enzo=1' }), false);
-  assert.equal(isHidden(enzo, { local: false, search: '?enzo=0' }), true);
-  assert.equal(isHidden(enzo, { local: false, search: '?track=enzo' }), true, 'the deep link alone does not list it');
+  assert.equal(isHidden(closed, { local: false, search: '' }), true);
+  assert.equal(isHidden(closed, { local: true, search: '' }), false);
+  assert.equal(isHidden(closed, { local: false, search: '?enzo=1' }), false);
+  assert.equal(isHidden(closed, { local: false, search: '?mp=0&enzo=1' }), false);
+  assert.equal(isHidden(closed, { local: false, search: '?enzo=0' }), true);
+  assert.equal(isHidden(closed, { local: false, search: '?track=enzo' }), true, 'the deep link alone does not list it');
+  for (const f of [{ local: false, search: '' }, { local: false, search: '?enzo=0' }, { local: false, search: '?track=enzo' }]) assert.equal(isHidden(enzo, f), HIDDEN, `the committed flag, ${f.search || 'a plain visitor'}`);
   for (const o of TRACKS) if (o.track !== ENZO) assert.equal(isHidden(o.track, { local: false, search: '' }), false, o.track.id);
 });
 
 test('the Map\'s tracks and the site listings leave a hidden track out; ?enzo=1 brings it back to the Map', () => {
-  const all = TRACKS.map((o) => o.track);
-  assert.deepEqual(mapTracks(all, { local: false, search: '' }).map((x) => x.id), ['realfi-v1', 'lagoon-v2']);
-  assert.deepEqual(mapTracks(all, { local: false, search: '?enzo=1' }).map((x) => x.id), ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
-  assert.deepEqual(mapTracks(all, { local: true, search: '' }).map((x) => x.id), ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
-  assert.deepEqual(trackListings().map((l) => l.key), ['lagoon'], 'the stops page and llms.txt list the Lagoon alone');
+  const all = TRACKS.map((o) => o.track), shut = all.map((x) => (x === ENZO ? { ...x, hidden: true } : x));
+  const three = ['realfi-v1', 'lagoon-v2', 'enzo-v1'];
+  assert.deepEqual(mapTracks(shut, { local: false, search: '' }).map((x) => x.id), ['realfi-v1', 'lagoon-v2']);
+  assert.deepEqual(mapTracks(shut, { local: false, search: '?enzo=1' }).map((x) => x.id), three);
+  assert.deepEqual(mapTracks(shut, { local: true, search: '' }).map((x) => x.id), three);
+  assert.deepEqual(mapTracks(all, { local: false, search: '' }).map((x) => x.id), HIDDEN ? ['realfi-v1', 'lagoon-v2'] : three, 'the committed flag');
+  // the site's Tracks listings, as tools/site-pages.mjs buildAll makes them: a track with a shown stop is listed as that stop only
+  // (Circuito Enzo once open, as the Raceway), a hidden one not at all
+  const plain = { local: false, search: '' }, listed = (list) => trackListings(list, shownStops(STOPS, list, plain)).map((l) => l.key);
+  assert.deepEqual(listed(TRACKS), ['lagoon'], 'the stops page and llms.txt list the Lagoon alone');
+  assert.deepEqual(listed(TRACKS.map((o) => (o.track === ENZO ? { ...o, track: { ...o.track, hidden: true } } : o))), ['lagoon'], 'hidden');
+  assert.deepEqual(listed(TRACKS.map((o) => (o.track === ENZO ? { ...o, track: { ...o.track, hidden: false } } : o))), ['lagoon'], 'open: listed as its stop');
 });
 
 test('no signpost names it while hidden: not on its road, not as an arm on Token\'s post (build.js namesHidden)', () => {
   const world = { districts: T.districts(), roads: T.roads, tracks: T.tracks() }, live = { local: false, search: '' };
-  assert.equal(hiddenDistrict('enzo', world, live), true);
-  assert.equal(hiddenDistrict('enzo', world, { local: false, search: '?enzo=1' }), false);
+  const shut = { ...world, tracks: world.tracks.map((x) => (x.id === ENZO.id ? { ...x, hidden: true } : x)) };
+  assert.equal(hiddenDistrict('enzo', shut, live), true);
+  assert.equal(hiddenDistrict('enzo', shut, { local: false, search: '?enzo=1' }), false);
+  assert.equal(hiddenDistrict('enzo', world, live), HIDDEN, 'the committed flag: named on its signs once open');
   for (const k of ['lagoon', 'raceway', 'token', 'community', 'chains']) assert.equal(hiddenDistrict(k, world, live), false, k);
   const src = readFileSync('ecosystem/js/build.js', 'utf8');
   assert.match(src, /if \(namesHidden\(e\.to\)\) continue;/, 'Token\'s post: no arm to a hidden track');

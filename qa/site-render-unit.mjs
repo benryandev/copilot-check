@@ -3,12 +3,14 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { STOPS as ALL_STOPS, TRACKS, DISTRICTS, RING_KEYS } from '../ecosystem/js/content.js';
 import { shownStops } from '../ecosystem/js/track-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
-import { renderStopsPage, renderSitemap, renderReview, publicStops, stopHref, ORDER } from '../tools/lib/site-render.mjs';
+import { renderStopsPage, renderSitemap, renderReview, publicStops, stopHref, ORDER, orderFor } from '../tools/lib/site-render.mjs';
 
 // The stops the public site lists: a hidden track's stop (Circuito Enzo's) is left out until the track opens (tools/site-pages.mjs)
 const STOPS = shownStops(ALL_STOPS, TRACKS, { local: false, search: '' });
 const guides = { 'what-is-strike': { slug: 'what-is-strike', title: 'What is Strike? A plain-English guide', stop: 'strike', series: 'start-here', order: 0 } };
-const ctx = { stops: STOPS, districts: DISTRICTS, order: ORDER, labels: LABELS, generated: '2026-11-03', guides };
+// The order as tools/site-pages.mjs builds it (orderFor): a hidden track's district in it only while its stop is shown, so this
+// holds whether Circuito Enzo is hidden or open (final review I5: ORDER alone left its district out once open)
+const ctx = { stops: STOPS, districts: DISTRICTS, order: orderFor(STOPS), labels: LABELS, generated: '2026-11-03', guides };
 
 test('ORDER is the hub, the ring, then the raceway and the yard', () => {
   assert.deepEqual(ORDER, ['hub', ...RING_KEYS, 'raceway', 'yard']);
@@ -29,7 +31,7 @@ test('stops page: every public stop by name, a Drive there link per stop, distri
     assert.ok(html.includes(`>${esc(s.name)}<`), s.name);
     assert.ok(html.includes(`href="${stopHref(s.key)}"`), s.key);
   }
-  const idx = ORDER.map(k => html.indexOf(`id="district-${k}"`));
+  const idx = ctx.order.map(k => html.indexOf(`id="district-${k}"`));
   assert.ok(idx.every((v, i) => v > -1 && (i === 0 || v > idx[i - 1])), 'district sections in page order');
   assert.ok(html.includes('<p class="stop-live">Live on the pad: Markets trading'), 'live labels named, not valued, as sentence-case text (not a tracked mono eyebrow)');
   assert.ok(!/lines:[A-Z_]/.test(html), 'per-collateral line keys read as "Open credit lines", never as raw keys');
