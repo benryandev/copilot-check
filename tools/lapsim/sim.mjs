@@ -69,10 +69,12 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
 
   /** Run one flying lap. latFn(s) is the lateral offset (+ = right of travel) of the path at s (periodic); thrFn(s) is the
    * throttle there (on when >= 0.5; off is a lift, a coast at ROLL: there is no brake channel). Full throttle by default.
-   * Starts `startBack` m before the line at `startSpeed`, pursuit steering with `look` m lookahead.
+   * Starts `startBack` m before the line at `startSpeed`, pursuit steering with `look` m lookahead. A lap running longer than
+   * `slowAfter` s is given up as too slow (35, the Raceway's and the Lagoon's; a longer lap such as Circuito Enzo's passes more,
+   * with `maxT` to match).
    * Returns { ms, valid, reason, path: [[t,s,lat,speed,dirt,air,boost,x,z,up]], crossings, hits, wallHits, missed };
    * wallHits counts the frames the car first meets a wall (the graze rule's hit frame), a clean lap has none. */
-  function runLap(latFn, { thrFn = FULL, dt = 1 / 60, look = 9, startBack = 40, startSpeed = 24, maxT = 40, log = false, steerGain = 1 } = {}) {
+  function runLap(latFn, { thrFn = FULL, dt = 1 / 60, look = 9, startBack = 40, startSpeed = 24, maxT = 40, log = false, steerGain = 1, slowAfter = 35 } = {}) {
     const s0 = ((LEN - startBack) % LEN + LEN) % LEN;
     const p0 = track.at(s0), l0 = latFn(s0);
     const car = fakeCar({ x: p0.x + p0.rx * l0, y: 0, z: p0.z + p0.rz * l0, heading: Math.atan2(-p0.fx, -p0.fz), speed: startSpeed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false });
@@ -122,7 +124,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
       }
       if (log && lap.running) path.push([Math.round((clock - lap.start) * 1000), Math.round(sCar % LEN), +pr.lat.toFixed(2), +S.speed.toFixed(2), info.dirt ? 1 : 0, S.air ? 1 : 0, +S.boost.toFixed(2), S.x, S.z, up ? 1 : 0]);
       if (valid) break;
-      if (lap.running && clock - lap.start > 35) { reason = reason || "too slow"; break; }
+      if (lap.running && clock - lap.start > slowAfter) { reason = reason || "too slow"; break; }
     }
     if (!valid && !reason) reason = "no finish";
     return { ms, valid, reason, path, crossings, hits, wallHits, missed: !valid ? lap.next : 0 };

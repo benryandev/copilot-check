@@ -13,6 +13,8 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
   - `runLap(latFn, { thrFn, look, dt, startBack, startSpeed, log })` returns `{ ms, valid, reason, path, crossings, hits, wallHits }`. `latFn(s)` is the
     path's lateral offset (right of travel positive) at `s`; `thrFn(s)` the throttle there (on at 0.5 and up; off is a lift, a coast:
     there is no brake channel). Full throttle by default, so every line recorded before the throttle channel runs as it did.
+    A lap still running after `slowAfter` s (35 by default) is given up as too slow, and the run stops at `maxT` s (40): a lap
+    longer than the Raceway's and the Lagoon's (Circuito Enzo's, about 45 s) passes both higher.
     `wallHits` counts the wall contacts that begin during the lap; a floor is a clean lap (none).
   - `pathFrom(ctrl, DS)` makes a `latFn` from control offsets every `DS` m (Catmull-Rom). `throttleFrom(thr, DS)` makes a `thrFn`
     from one value per control point (a step: each holds for `DS` m around its point). `ghostPath(trace)` makes a `latFn` from a recorded lap.
