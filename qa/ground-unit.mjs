@@ -17,7 +17,7 @@ test('groundLines: ends on lo and hi, step apart inside the box, coarse times th
   assert.deepEqual(groundLines(0, 10, -5, 20, 2.5), [0, 2.5, 5, 7.5, 10], 'a box past both ends: the old even spacing');
 });
 
-test('the hub ground: the old spacing over every road, water and track, about a quarter fewer vertices', () => {
+test('the hub ground: the old spacing over every road, water and track, about a fifth fewer vertices', () => {
   const segments = Math.round((150 * WORLD.radius) / 280); // the phone tier's count (runner.js)
   const size = WORLD.radius * 2 + 40, step = size / segments;
   const mesh = buildGround(segments, PAL), pos = mesh.geometry.attributes.position;
@@ -33,6 +33,7 @@ test('the hub ground: the old spacing over every road, water and track, about a 
       assert.ok(g <= (mid > lo && mid < hi ? step : step * GROUND_COARSE) + 1e-9, `gap ${g.toFixed(2)} at ${mid.toFixed(0)}`);
     });
   }
-  assert.ok(pos.count < 0.8 * (segments + 1) ** 2, `${pos.count} vertices, ${(segments + 1) ** 2} before`);
+  // 69,168 of 95,481 until Circuito Enzo (Task 8); its road's box adds 8,646 west of the river, where its ground is shaped
+  assert.ok(pos.count < 0.82 * (segments + 1) ** 2, `${pos.count} vertices, ${(segments + 1) ** 2} before`);
   for (let i = 0; i < pos.count; i += 97) assert.ok(Math.abs(pos.getY(i) - groundVertexHeight(pos.getX(i), pos.getZ(i))) < 1e-4, 'each vertex at its height');
 });

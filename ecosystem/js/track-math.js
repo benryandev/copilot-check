@@ -2,6 +2,7 @@
 // Pure maths: no scene objects, no DOM.
 
 import * as THREE from "../vendor/three.module.min.js";
+import { trackSlug } from "./deeplink-math.js";
 
 // Local (x along the straight, y outward) to world [x, z], for a frame { origin: [ox, oz], angle }
 export function frameToWorld(frame) {
@@ -22,6 +23,23 @@ export function surfaceAt(track, s) {
   const list = track.surface;
   if (list) for (let i = 0; i < list.length; i++) { const r = list[i]; if (r.kind === "tarmac" && inStretch(s, r.from, r.to, track.len)) return "tarmac"; } // a plain loop: the step calls this every frame, so no closure
   return "dirt";
+}
+
+// A track that ships hidden (`hidden: true`, Circuito Enzo until it opens) is in the world (its ground, road, walls and its
+// ?track= link) but left out of the Map's Tracks tab, the site's listings and the count of tracks shown to visitors, except
+// on localhost (`local`) or with ?<slug>=1 in the URL (?enzo=1). Callers pass local: location.hostname === "localhost".
+export function isHidden(track, { local = false, search = "" } = {}) {
+  if (!track?.hidden || local) return false;
+  return new URLSearchParams(search).get(trackSlug(track.id)) !== "1";
+}
+
+/** Whether district `key` is a track's (no plaza) whose name a sign must not show: its track is hidden, or not in this world
+ * (the ?fixture= world stands in for Circuito Enzo on its site). `world` is { districts, roads, tracks } as terrain.js has them. */
+export function hiddenDistrict(key, { districts, roads, tracks }, flags) {
+  const d = districts[key];
+  if (!d || d.plaza !== false) return false;
+  const t = tracks.find((x) => roads.some((r) => r.kind === "track" && r.track === x.id && r.from === key));
+  return !t || isHidden(t, flags);
 }
 
 export function resolveTrack(def) {

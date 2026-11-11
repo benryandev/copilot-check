@@ -24,7 +24,7 @@ export function hubEntry() {
 // ?fixture=<key> on localhost adds a fixture track from qa/fixtures/ (never deployed) to the hub, placed where the node tests
 // place it (qa/fixtures/figure8-world.mjs), so a Playwright smoke can drive it (qa/overpass-smoke.mjs). Anywhere but
 // localhost the parameter does nothing: main.js asks fixtureWanted first and only then imports anything.
-export const FIXTURES = { figure8: { url: "../../qa/fixtures/figure8.js", at: [-385, 0] } };
+export const FIXTURES = { figure8: { url: "../../qa/fixtures/figure8.js", at: [-385, 0], standsIn: ["enzo-v1"] } };
 /** The fixture key to load, or null: only on localhost and only a key FIXTURES has. */
 export function fixtureWanted(hostname, search) {
   if (hostname !== "localhost") return null;
@@ -32,11 +32,16 @@ export function fixtureWanted(hostname, search) {
   return key && Object.hasOwn(FIXTURES, key) ? key : null;
 }
 /** The hub's terrain config with track definition `def` placed at FIXTURES[key].at, added as content.js adds a real track:
- * the track in the list (after the hub's) and one road of kind "track" naming it; the world radius grows to fit if need be. */
+ * the track in the list (after the hub's) and one road of kind "track" naming it; the world radius grows to fit if need be.
+ * The figure 8 stood in for Circuito Enzo on Enzo's own site, so the hub's tracks that `standsIn` names (Enzo) are left out,
+ * with their roads, rather than laid over it: the fixture world is the hub as it was before Enzo, plus the fixture. */
 export function fixtureTerrain(def, key) {
-  const hub = hubConfig(), track = placeTrack(def, { at: FIXTURES[key].at, turn: 0 }), tracks = [...hub.tracks, track];
+  const out = new Set(FIXTURES[key].standsIn ?? []), hub = hubConfig();
+  const track = placeTrack(def, { at: FIXTURES[key].at, turn: 0 }), tracks = [...hub.tracks.filter((t) => !out.has(t.id)), track];
+  const gone = new Set(hub.roads.filter((r) => r.kind === "track" && out.has(r.track)).map((r) => r.from)); // the districts of the tracks left out
+  const roads = hub.roads.filter((r) => !(r.kind === "track" && out.has(r.track)) && !(r.kind === "track-road" && gone.has(r.to)));
   const road = { kind: "track", track: track.id, from: key, to: key, closed: true, half: track.half, points: track.worldPoints };
-  return { ...hub, world: { ...hub.world, radius: Math.max(hub.world.radius, worldRadiusFor(tracks)) }, roads: [...hub.roads, road], tracks };
+  return { ...hub, world: { ...hub.world, radius: Math.max(hub.world.radius, worldRadiusFor(tracks)) }, roads: [...roads, road], tracks };
 }
 /** The hub entry with fixture `key` in its world; the hub entry as it is today when the fixture fails to load or resolve.
  * `load` imports a module (the browser's import; the tests pass their own). */

@@ -39,7 +39,7 @@ import { celebrateOnce } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
 import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
-import { trackMapGroup, trackCountLine, placeCount, nextTab } from "./map-math.js";
+import { trackMapGroup, trackCountLine, placeCount, nextTab, mapTracks } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects } from "./peers.js";
@@ -56,6 +56,10 @@ import { mergeStatic, collapseStatic, disposeOrphans, pruneEmpty } from "./merge
 // The body below is the hub's world as it was in main.js, wrapped: `entry` (entries.js) says which world it builds, where
 // the car starts, how the visitor arrives and which of the hub's builders run. Once per page.
 export async function runWorld(entry) {
+  // A hidden track (track-math.js isHidden: Circuito Enzo until it opens) is in the world but not on the Map or in its count,
+  // except on localhost or with ?enzo=1
+  const SHOWN = { local: location.hostname === "localhost", search: location.search };
+  const shownTracks = () => mapTracks(tracks(), SHOWN);
   if (entry.terrain) configureTerrain(entry.terrain); // an entry with a world of its own; the hub's configures itself at load (terrain.js)
 
   const $ = (id) => document.getElementById(id);
@@ -1179,7 +1183,7 @@ export async function runWorld(entry) {
   function openMap(tab = "places") {
     raceCancel("Lap cancelled: Map view");
     hideTracksTip();
-    for (const t of tracks()) if (Date.now() - raceBoard(t.id).at > 60_000) fetchTop(t.id); // every track's board, not only the active one's
+    for (const t of shownTracks()) if (Date.now() - raceBoard(t.id).at > 60_000) fetchTop(t.id); // every listed track's board, not only the active one's
     fillStats($("map-live"), ["volume24h", "openInterest", "markets", "maxLeverage"]);
     // Places: one row per district (its colour, its name, how many stops), opened to show its stops. Every row starts
     // closed, so the whole world fits on one screen (the flat list ran to 22 on a phone); the car's district says "You are here"
@@ -1204,14 +1208,15 @@ export async function runWorld(entry) {
     });
     $("map-groups").replaceChildren(...places);
     // Tracks: each track's name with Go to start, its top 3 and Post my best, then its district's own cards (race control)
+    const listed = shownTracks();
     $("map-tracks").replaceChildren(...Object.keys(districts()).flatMap((key) => {
       const t = trackAtDistrict(key);
-      if (!t) return [];
+      if (!t || !listed.includes(t)) return [];
       const ul = districtStops(key);
       return ul.children.length ? [trackGroup(t), ul] : [trackGroup(t)];
     }));
-    $("map-tab-tracks").hidden = !tracks().length;
-    showMapTab(tab === "tracks" && !tracks().length ? "places" : tab);
+    $("map-tab-tracks").hidden = !listed.length;
+    showMapTab(tab === "tracks" && !listed.length ? "places" : tab);
     show($("map"));
     fillMapPeers(peersState());
   }
@@ -1224,7 +1229,7 @@ export async function runWorld(entry) {
     $("tracks-tip").hidden = true;
   }
   function offerTracksTip() {
-    const line = trackCountLine(tracks().length);
+    const line = trackCountLine(shownTracks().length);
     let seen = true;
     try { seen = localStorage.getItem("eco-tracks-tip") === "1"; } catch {}
     if (seen || !line) return;

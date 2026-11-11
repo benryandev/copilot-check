@@ -4,7 +4,8 @@ import * as THREE from "../vendor/three.module.min.js";
 import { glowIntensity } from "./post.js";
 import { ROADS, layoutStops, boardSpot, isMonument } from "./content.js";
 import { LABELS } from "./data.js";
-import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops } from "./terrain.js";
+import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks } from "./terrain.js";
+import { hiddenDistrict } from "./track-math.js";
 import { tint, setDark } from "./colours.js";
 import { benchSpots } from "./furniture-math.js";
 import { jumpSignSpot } from "./jump-math.js";
@@ -945,6 +946,12 @@ export function clearance(x, z) {
   }
   return best;
 }
+// A sign names a track's district only while the track is shown (track-math.js hiddenDistrict): Circuito Enzo's road and
+// Token's exit to it carry no name until it opens
+function namesHidden(key) {
+  const shown = { local: typeof location !== "undefined" && location.hostname === "localhost", search: typeof location !== "undefined" ? location.search : "" };
+  return hiddenDistrict(key, { districts: districts(), roads, tracks: tracks() }, shown);
+}
 export function buildRoadSigns(scene) {
   roads.forEach((r) => {
     if (r.kind !== "spoke") return;
@@ -961,6 +968,7 @@ export function buildRoadSigns(scene) {
     const b = side(0.95, -(ROAD_HALF + 3.4)); // clear of the arch posts
     const arms = [{ text: "Strike HQ", colour: districts().hub.colour, dir: [-b.tx, -b.tz] }];
     for (const e of to.exits) {
+      if (namesHidden(e.to)) continue;
       const n = districts()[e.to];
       arms.push({ text: n.name, colour: n.colour, dir: unit(e.at[0] - b.x, e.at[1] - b.z) });
     }
@@ -1018,7 +1026,7 @@ export function buildRoadSigns(scene) {
   // A track road (tracks-in-world): a signpost on its verge 12 m short of the track, naming it and pointing on to it, in the
   // track's own group so it is culled with it; on whichever side has room
   roads.forEach((r) => {
-    if (r.kind !== "track-road") return;
+    if (r.kind !== "track-road" || namesHidden(r.to)) return;
     const to = districts()[r.to], t = Math.max(0, 1 - 12 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t), s = r.half + 1.6;
     const tries = [s, -s].map((k) => ({ x: p.x - tan.z * k, z: p.z + tan.x * k }));

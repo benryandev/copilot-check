@@ -94,3 +94,8 @@ async function checkDecks() {
 test('no flight landing, board zoom or stunt camera meets a deck (the figure 8 fixture in the hub)', async () => {
   try { await figure8World(); await checkDecks(); } finally { restoreHub(); }
 });
+test('no flight landing, board zoom or stunt camera meets a deck (the hub as it is, with Circuito Enzo)', async () => {
+  assert.equal(T.terrainConfig(), T.hubConfig());
+  assert.ok(T.decks.some((d) => d.track === 'enzo-v1'), 'the hub has Circuito Enzo\'s deck');
+  await checkDecks();
+});

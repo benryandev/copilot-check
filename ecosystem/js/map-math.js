@@ -1,4 +1,5 @@
-// The Map sheet's pure parts (no DOM, no three.js), so node can test them (qa/hud-unit.mjs).
+// The Map sheet's pure parts (no DOM), so node can test them (qa/hud-unit.mjs, qa/track-enzo-unit.mjs for mapTracks).
+import { isHidden } from "./track-math.js";
 
 /** One track's group on the Map: its name, the board's top 3, and an offer to post a device best that never made the board.
  * `board` is race.js raceBoard(id) ({ status, top }), `best` the device's best for that track ({ ms, splits, posted }) or null,
@@ -15,6 +16,9 @@ export function trackMapGroup({ name, board, best, fmt }) {
 export function unpostedBest(best, fmt) {
   return best && Array.isArray(best.splits) && !best.posted ? { best, text: "Not on the board yet." } : null; // the card above already shows the time
 }
+
+/** The tracks the Map lists and counts: every track but a hidden one (track-math.js isHidden; `flags` is { local, search }). */
+export const mapTracks = (list, flags) => list.filter((t) => !isHidden(t, flags));
 
 /** The racetrack card's line for a visitor at HQ: how many tracks the world holds, in words. Null when there is none. */
 export function trackCountLine(n) {

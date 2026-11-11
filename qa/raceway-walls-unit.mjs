@@ -53,10 +53,10 @@ const moved = ([x, z]) => { const c = Math.cos(PLACE.turn), s = Math.sin(PLACE.t
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const near = (a, b, m) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6, `${m}: [${a}] vs [${b}]`);
 
-test('the hub configures both tracks, RealFi first and active, and its pieces are the single-track build\'s', async () => {
+test('the hub configures its tracks, RealFi first and active, and its pieces are the single-track build\'s', async () => {
   const { propSpots } = await import('../ecosystem/js/raceway-math.js');
   const ids = T.tracks().map((t) => t.id);
-  assert.deepEqual(ids, ['realfi-v1', 'lagoon-v2']);
+  assert.deepEqual(ids, ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
   assert.equal(T.trackDef().id, 'realfi-v1');
   const realfi = T.tracks()[0];
   assert.deepEqual(T.gatesOf('realfi-v1'), [...T.raceGates], 'gatesOf gives the gates raceway.js was built from');
@@ -64,6 +64,7 @@ test('the hub configures both tracks, RealFi first and active, and its pieces ar
   assert.deepEqual(propSpots(realfi), propSpots(TRACK));
   assert.ok(propSpots(realfi).length > 20, 'RealFi\'s crates, cones and bales');
   assert.deepEqual(propSpots(T.tracks()[1]), [], 'no sponsor, no props on the Lagoon (R4)');
+  assert.deepEqual(propSpots(T.tracks()[2]), [], 'no sponsor yet, no props on Circuito Enzo');
 });
 
 test('the Lagoon\'s gates, board and stands in the hub are its venue page\'s moved and turned by its place', async () => {

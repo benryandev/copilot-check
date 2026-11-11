@@ -561,7 +561,9 @@ function noiseHills(x, z) {
 }
 // A placed track (a venue track moved into this world, track.place) keeps the venue page's hills: within its extent + HILL_FRAME
 // m of its centre (the venue bowl's `from`, entries.js) the noise is read in the track's own frame, so its infield, run-off and
-// lake banks stand as they did; over the next HILL_BLEND m it blends to this world's hills. None on a world with no placed track.
+// lake banks stand as they did; over the next HILL_BLEND m it blends to this world's hills. None on a world with no placed track,
+// and none for a track placed with `hills: false` (Circuito Enzo: it never had a venue page, and a frame its size would move
+// the hills under Token & Governance, the river and its jumps).
 const HILL_FRAME = 20, HILL_BLEND = 30;
 let hillFrames = [];
 function hills(x, z) {
@@ -724,7 +726,7 @@ export function groundVertexHeight(x, z) {
   return terrainHeight(x, z, info) - kerbLift(x, z, info) - (nearRiver ? 0.15 : 0); // no kerb in the coarse mesh: its cells are metres wide and would alias the lip
 }
 // The ground keeps its full detail only where something shapes it: the box round every road (with roadInfo's reach), every
-// body of water and every placed track's hills, GROUND_MARGIN m wider. Outside it the land is plain hills and trees, and the
+// body of water, every placed track's hills and every plaza, GROUND_MARGIN m wider. Outside it the land is plain hills and trees, and the
 // grid lines there are GROUND_COARSE times as far apart (tracks-in-world, 7 Nov: the world at 575 m doubled the ground built
 // at load; the plain band past the content is about half the vertices and none of the detail).
 export const GROUND_COARSE = 2, GROUND_MARGIN = 10;
@@ -734,7 +736,9 @@ export function groundDetailBox() {
   for (const r of roads) for (const [x, z] of r.pts) add(x, z, r.half + 26 + GROUND_MARGIN);
   for (const w of waters) for (const [x, z] of w.pts || []) add(x, z, waterReach + GROUND_MARGIN);
   for (const f of hillFrames) add(f.ax, f.az, f.to + GROUND_MARGIN);
-  for (const d of Object.values(districts())) if (d.centre) add(d.centre[0], d.centre[1], (d.radius || 0) + GROUND_MARGIN);
+  // A plaza's disc; a track's district (no plaza) is its track, whose road is already in (Circuito Enzo's circle, 245 m round a
+  // long thin 8, reached 140 m past the track's own box)
+  for (const d of Object.values(districts())) if (d.centre && d.plaza !== false) add(d.centre[0], d.centre[1], (d.radius || 0) + GROUND_MARGIN);
   return b;
 }
 /** Grid lines along one axis from lo to hi: `step` m apart (or a little less) across [a, b], `coarse` times that outside,
@@ -1093,7 +1097,7 @@ export function configureTerrain(cfg) {
   }
   activate(recs[0] ?? null);
   bowl = cfg.bowl?.height ? cfg.bowl : null;
-  hillFrames = list.filter((t) => t.place).map(hillFrame);
+  hillFrames = list.filter((t) => t.place && t.place.hills !== false).map(hillFrame); // a track never on a venue page (Circuito Enzo) keeps this world's hills
 
   kerbGapCache.clear();
   setRidgeSeries(ridgeState.closes); // the profile is scaled to the ridge road's length

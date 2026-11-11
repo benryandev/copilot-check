@@ -19,6 +19,7 @@ const round = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 // of the arch road off Partners the hub no longer builds (ruling, Task 4: removing it is part of the task, so its verge
 // is changed ground too).
 const LAGOON = TRACKS.find((t) => t.key === 'lagoon')?.track;
+const ENZO = TRACKS.find((t) => t.key === 'enzo')?.track;
 // The arch road's centreline as content.js venueRoads built it for the Lagoon (the list and the function went with the venue
 // page, tracks-in-world Task 8), frozen here so the fingerprint's exclusion stays where the old road was
 const ARCH = { points: [[172.53264289172213, 49.698843361438385], [181.59572076208863, 45.47266074403139], [190.65879863245513, 41.24647812662439], [199.72187650282163, 37.02029550921739], [208.78495437318813, 32.7941128918104]] };
@@ -31,11 +32,13 @@ const segDist = (pts, x, z) => {
   }
   return best;
 };
+// Circuito Enzo (Task 8) changes the ground the same way west of the river: its zone and its road from Token & Governance
 function changedGround() {
-  const [ax, az] = LAGOON.place.at, extent = Math.max(...LAGOON.pts.map(([x, z]) => Math.hypot(x - ax, z - az)));
-  const road = ROADS.find((r) => r.kind === 'track-road' && r.to === 'lagoon').points;
+  const zone = (t) => { const [ax, az] = t.place.at; return { ax, az, extent: Math.max(...t.pts.map(([x, z]) => Math.hypot(x - ax, z - az))) }; };
+  const zones = [zone(LAGOON)]; // Circuito Enzo keeps the hub's hills (no hill frame: ENZO_PLACE.hills false), so only its road and deck change ground
+  const roads = ['lagoon', 'enzo'].map((k) => ROADS.find((r) => r.kind === 'track-road' && r.to === k).points);
   const lagoonWater = T.waters.filter((w, i) => i > 0 && w.kind !== 'lake'); // the hub's river is waters[0]; the Lagoon's lake sits inside its zone
-  return (x, z) => Math.hypot(x, z) > 360 || Math.hypot(x - ax, z - az) < extent + 50 + 60 || segDist(road, x, z) < 60 ||
+  return (x, z) => Math.hypot(x, z) > 360 || segDist(ENZO.pts, x, z) < 60 || zones.some((q) => Math.hypot(x - q.ax, z - q.az) < q.extent + 50 + 60) || roads.some((r) => segDist(r, x, z) < 60) ||
     lagoonWater.some((w) => segDist(w.pts, x, z) < w.half + 60) || segDist(ARCH.points, x, z) < 30;
 }
 /** Every fingerprint value against the configured world: the first mismatch of each kind, or none. `skip(x, z)` leaves out
@@ -65,14 +68,14 @@ function fingerprintDiffs(skip = () => false) {
   return bad;
 }
 // The hub as it was configured before the Lagoon: radius 395, RealFi alone, the Lagoon's two roads left out
-const realfiOnly = (tracks) => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS.filter((r) => r.to !== 'lagoon'), jumps: JUMPS, waters: WATERS, districts: DISTRICTS, stops: STOPS, ...tracks });
+const realfiOnly = (tracks) => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS.filter((r) => r.to !== 'lagoon' && r.to !== 'enzo'), jumps: JUMPS, waters: WATERS, districts: DISTRICTS, stops: STOPS, ...tracks });
 const nearArch = (x, z) => segDist(ARCH.points, x, z) < 30;
 
 test('the hub as loaded matches the fingerprint everywhere but the new ground', () => {
   assert.equal(FP.count, FP.x.length); assert.ok(FP.count > 9000, `${FP.count} points`);
   const bad = fingerprintDiffs(changedGround());
   assert.deepEqual([...bad], []);
-  assert.ok(bad.checked > 6000, `${bad.checked} points still checked`);
+  assert.ok(bad.checked > 5500, `${bad.checked} points still checked`); // 5,673: Circuito Enzo's band (Task 8) leaves out 810 more
 });
 test('without the Lagoon (RealFi alone, radius 395) the hub matches the fingerprint exactly but beside the arch road it lost', () => {
   try {
@@ -155,22 +158,24 @@ test('the Lagoon\'s jump in the hub is the venue\'s, moved: lip, landing and stu
   assert.equal(b.stunt, true); assert.equal(a.stunt, true);
   for (const k of ['bank', 'standSide', 'length', 'height', 'width']) assert.equal(b[k], a[k], k);
 });
-test('the hub holds both tracks, RealFi active; its radius is the Lagoon\'s farthest point plus 45 m, rounded up to 5 m', () => {
-  assert.deepEqual(T.tracks().map((t) => t.id), ['realfi-v1', 'lagoon-v2']);
+test('the hub holds its three tracks, RealFi active; its radius is the farthest placed track point plus 45 m, rounded up to 5 m', () => {
+  assert.deepEqual(T.tracks().map((t) => t.id), ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
   assert.equal(T.trackDef(), TRACK);
   assert.equal(T.racewayOf(...LAGOON.place.at), 'lagoon-v2', 'the infield');
-  const far = Math.max(...LAGOON.pts.map(([x, z]) => Math.hypot(x, z)));
+  assert.equal(T.racewayOf(ENZO.at(0).x, ENZO.at(0).z), 'enzo-v1', 'on its start line');
+  const far = Math.max(...[LAGOON, ENZO].flatMap((t) => t.pts.map(([x, z]) => Math.hypot(x, z))));
   assert.equal(T.WORLD.radius, Math.ceil((far + 45) / 5) * 5);
   assert.ok(T.WORLD.radius > 395);
   assert.deepEqual([T.WORLD.cx, T.WORLD.cz], [0, 0], 'still a circle on HQ');
 });
-test('the road to the Lagoon stays clear of its water and of the other plazas', () => {
-  const road = T.roads.find((r) => r.kind === 'track-road' && r.to === 'lagoon');
+for (const [to, from] of [['lagoon', 'collateral'], ['enzo', 'token']]) test(`the road to ${to} stays clear of water and of the other plazas`, () => {
+  const road = T.roads.find((r) => r.kind === 'track-road' && r.to === to);
   for (const [x, z] of road.pts) {
     const w = T.waterInfo(x, z, 60);
     assert.ok(w.d - w.half > 10, `water ${(w.d - w.half).toFixed(1)} m from the road at (${x.toFixed(0)}, ${z.toFixed(0)})`);
-    for (const d of Object.values(DISTRICTS)) if (d.plaza !== false && d.key !== 'collateral') assert.ok(Math.hypot(x - d.centre[0], z - d.centre[1]) > d.radius + 10, `${d.key} plaza`);
+    for (const d of Object.values(DISTRICTS)) if (d.plaza !== false && d.key !== from) assert.ok(Math.hypot(x - d.centre[0], z - d.centre[1]) > d.radius + 10, `${d.key} plaza`);
   }
+  assert.equal(T.crossings.filter((c) => T.roads[c.road] === road).length, 0, 'no bridge or ford on it');
 });
 
 // ── Two small tracks in one world ──────────────────────────────────────
@@ -282,7 +287,7 @@ test('each track binds to the road that names it, whatever the order; a missing 
 });
 test('the hub and the venue entry name their track roads', async () => {
   const { ROADS: hubRoads } = await import('../ecosystem/js/content.js');
-  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id, 'lagoon-v2']);
+  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id, 'lagoon-v2', 'enzo-v1']);
   const { venueEntry } = await import('../ecosystem/js/entries.js');
   const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default, e = venueEntry(lagoon, { slug: 'lagoon' });
   assert.deepEqual(e.terrain.roads.filter((r) => r.kind === 'track').map((r) => r.track), [e.track.id]);

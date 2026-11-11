@@ -1,4 +1,20 @@
 {
+  "enzo-v1": {
+    "name": "Circuito Enzo",
+    "checkpoints": [
+      136,
+      293,
+      391,
+      474,
+      649,
+      711,
+      795,
+      868,
+      978,
+      1149
+    ],
+    "length": 1215
+  },
   "lagoon-v2": {
     "name": "The Lagoon",
     "checkpoints": [

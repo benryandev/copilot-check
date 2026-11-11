@@ -105,8 +105,10 @@ test('a centreline lap of the fixture is valid with every gate crossed forward i
   for (let i = 1; i < r.path.length; i++) assert.ok(lapGap(r.path[i][1], r.path[i - 1][1], track.len) < 3, `progress jumps at ${i}: ${r.path[i - 1][1]} to ${r.path[i][1]}`);
 });
 
-test('with no deck (the hub) trackInfo is roadInfo and the level changes nothing', () => {
-  assert.equal(T.decks.length, 0);
+// The hub's one deck is Circuito Enzo's (Task 8), 600 m and more from the Raceway: on the Raceway the level changes nothing
+test('away from a deck (the hub\'s Raceway) trackInfo is roadInfo and the level changes nothing', () => {
+  assert.deepEqual(T.decks.map((d) => d.track), ['enzo-v1']);
+  assert.ok(Math.hypot(T.trackAt(0).x - T.decks[0].x, T.trackAt(0).z - T.decks[0].z) > 500);
   for (const s of [0, 120, 333, 600]) {
     const p = T.trackAt(s);
     for (const [x, z] of [[p.x, p.z], [p.x + p.rx * 7, p.z + p.rz * 7]]) {

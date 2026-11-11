@@ -180,10 +180,12 @@ test('fixtureEntry: the hub with the fixture track added as content.js adds a re
   const e = await fixtureEntry('figure8', async () => ({ default: fig8 }));
   const hub = T.hubConfig(), hubE = hubEntry();
   assert.deepEqual({ ...e, terrain: null }, hubE, 'otherwise the hub entry');
-  assert.deepEqual(e.terrain.tracks.slice(0, -1), hub.tracks, 'the hub\'s tracks first, in order');
+  const before = hub.tracks.filter((x) => x.id !== 'enzo-v1'); // the fixture stands in for Circuito Enzo, on its site
+  assert.deepEqual(FIXTURES.figure8.standsIn, ['enzo-v1']);
+  assert.deepEqual(e.terrain.tracks.slice(0, -1), before, 'the hub\'s tracks but Enzo first, in order');
   const t = e.terrain.tracks.at(-1);
   assert.equal(t.id, 'figure8-test'); assert.deepEqual(t.place.at, FIXTURES.figure8.at); assert.deepEqual(FIXTURES.figure8.at, [-385, 0]);
-  assert.deepEqual(e.terrain.roads.slice(0, -1), hub.roads);
+  assert.deepEqual(e.terrain.roads.slice(0, -1), hub.roads.filter((x) => x.track !== 'enzo-v1' && x.to !== 'enzo'), 'the hub\'s roads but Enzo\'s and the road to it');
   const r = e.terrain.roads.at(-1);
   assert.deepEqual({ kind: r.kind, track: r.track, closed: r.closed, half: r.half }, { kind: 'track', track: t.id, closed: true, half: t.half });
   assert.deepEqual(r.points, t.worldPoints);

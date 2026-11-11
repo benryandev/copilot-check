@@ -82,9 +82,9 @@ test('a lift on the over arm never raises the ground under the deck', async () =
   assert.ok(T.groundHeight(off.x, off.z) > 0.2);
 });
 
-test('the hub has no deck, and every level is its groundHeight', () => {
+test('the hub\'s one deck is Circuito Enzo\'s, and away from it every level is its groundHeight', () => {
   restoreHub();
-  assert.equal(T.decks.length, 0);
+  assert.deepEqual(T.decks.map((d) => d.track), ['enzo-v1']); // Task 8; nothing below is within 150 m of it
   for (const [x, z] of [[0, 0], [120, -40], [-200, 150], [300, 10]]) { const [a, b, c] = levels(x, z); assert.ok(a === b && b === c); }
 });
 

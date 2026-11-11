@@ -43,6 +43,11 @@ test('?track=<slug>: a known track by its tracks.json id; junk, unknown slugs an
   }
   assert.deepEqual(parseDeepLink('?track=lagoon', stops, districts), { kind: null, key: null }, 'no track list: nothing to match');
 });
+test('?track=enzo lands on Circuito Enzo\'s grid, hidden or not (the track is in the world; only its listings are hidden)', () => {
+  assert.ok(trackIds.includes('enzo-v1'), 'tracks.json lists enzo-v1');
+  assert.deepEqual(parseDeepLink('?track=enzo', stops, districts, trackIds), { kind: 'track', key: 'enzo-v1' });
+  assert.deepEqual(parseDeepLink('?track=enzo&mp=0&arrive=0', stops, districts, trackIds), { kind: 'track', key: 'enzo-v1' });
+});
 test('?track= wins over ?start=1 (an old track page\'s own query rides along on its redirect), ?stop= and ?district=', () => {
   assert.deepEqual(parseDeepLink('?track=lagoon&start=1', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v2' });
   assert.deepEqual(parseDeepLink('?start=1&track=lagoon', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v2' });

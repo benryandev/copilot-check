@@ -43,7 +43,12 @@ test('a track\'s Map group: a device best that never made the board is offered, 
 });
 test('the runner: every track gets a group with Go to start on its own grid, Post my best for its own id; the lazy fetch retries a failure', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /for \(const t of tracks\(\)\) if \(Date\.now\(\) - raceBoard\(t\.id\)\.at > 60_000\) fetchTop\(t\.id\)/);
+  assert.match(src, /for \(const t of shownTracks\(\)\) if \(Date\.now\(\) - raceBoard\(t\.id\)\.at > 60_000\) fetchTop\(t\.id\)/);
+  // a hidden track (Circuito Enzo, Task 8) is in the world but not on the Map, in its count or in the racetrack card's line
+  assert.match(src, /const SHOWN = \{ local: location\.hostname === "localhost", search: location\.search \};\n\s*const shownTracks = \(\) => mapTracks\(tracks\(\), SHOWN\);/);
+  assert.match(src, /if \(!t \|\| !listed\.includes\(t\)\) return \[\];/);
+  assert.match(src, /\$\("map-tab-tracks"\)\.hidden = !listed\.length;/);
+  assert.match(src, /trackCountLine\(shownTracks\(\)\.length\)/);
   assert.match(src, /function goToTrackStart\(id\) \{[^]*raceCancel\([^]*setActiveTrack\(id\)\) onTrackChange\(id\);\s*toStart\(\);/);
   assert.match(src, /\$\("map"\)\.close\(\); openBest\(t\.id\);/);
   assert.doesNotMatch(src, /venueMapRows|map-race-top|map-venue-record|boardAsked|topList/);

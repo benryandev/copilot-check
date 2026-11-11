@@ -59,7 +59,7 @@ test('the throttle channel: full by default (the floor line has none), a lift co
   const into = sim.runLap((s) => (Math.abs(s - w.s) < 12 ? w.side * (sim.track.half + 4) : 0), { look: 9 });
   assert.ok(into.wallHits > 0, `hits counted (${into.wallHits}, wall at s ${w.s})`);
 });
-test('trackForCli configures the hub and makes the named track the active one; realfi and lagoon are both hub tracks', async () => {
+test('trackForCli configures the hub and makes the named track the active one; realfi, lagoon and enzo are all hub tracks', async () => {
   const { trackForCli } = await import('../tools/lapsim/sim.mjs');
   const T = await import('../ecosystem/js/terrain.js');
   const { TRACKS } = await import('../ecosystem/js/content.js');
@@ -68,7 +68,8 @@ test('trackForCli configures the hub and makes the named track the active one; r
     const t = await trackForCli('lagoon');
     assert.equal(t, TRACKS.find((x) => x.key === 'lagoon').track, 'the placed Lagoon, not a venue');
     assert.equal(T.trackDef(), t); assert.equal(T.terrainConfig(), hub, 'the hub setup, no venue entry');
-    assert.deepEqual(T.tracks().map((x) => x.id), ['realfi-v1', 'lagoon-v2']);
+    assert.deepEqual(T.tracks().map((x) => x.id), ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
+    assert.equal((await trackForCli('enzo')).id, 'enzo-v1'); assert.equal(T.trackDef().id, 'enzo-v1');
     const r = await trackForCli('realfi');
     assert.equal(r.id, 'realfi-v1'); assert.equal(T.trackDef(), r);
     T.configureTerrain({ ...hub, track: null }); // any other world: trackForCli puts the hub back

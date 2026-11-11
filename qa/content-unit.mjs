@@ -4,7 +4,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as content from '../ecosystem/js/content.js';
-const { ROADS, DISTRICTS, TRACK, TRACKS, trackJoin, LAGOON_JOIN } = content;
+const { ROADS, DISTRICTS, TRACK, TRACKS, trackJoin, LAGOON_JOIN, ENZO, ENZO_JOIN } = content;
 import { standBoxes } from '../ecosystem/js/stands.js';
 
 const hash = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
@@ -23,18 +23,25 @@ test('a track other than the Raceway has a listing line of its own (the site pag
   for (const t of TRACKS.slice(1)) assert.ok(typeof t.line === 'string' && t.line.length > 40 && t.line.endsWith('.'), t.line);
 });
 
-test('ROADS is the pre-venue list, then the Lagoon\'s track road and its road from Collateral; no arch road', () => {
-  assert.equal(ROADS.length, 24);
+test('ROADS is the pre-venue list, then the Lagoon\'s track road and its road from Collateral, then Circuito Enzo\'s and its road from Token; no arch road', () => {
+  assert.equal(ROADS.length, 26);
   assert.equal(hash(unnamed(ROADS.slice(0, 22))), PRE_VENUE, 'the first 22 are byte for byte the roads before venues');
   assert.deepEqual(ROADS.filter((r) => r.kind === 'venue'), [], 'the hub builds no arch road');
-  const [loop, road] = ROADS.slice(22);
+  const [loop, road] = ROADS.slice(22, 24);
   assert.deepEqual({ kind: loop.kind, track: loop.track, closed: loop.closed, half: loop.half }, { kind: 'track', track: 'lagoon-v2', closed: true, half: 6 });
   assert.equal(loop.points, placed.worldPoints);
   assert.deepEqual({ kind: road.kind, from: road.from, to: road.to }, { kind: 'track-road', from: 'collateral', to: 'lagoon' });
+  const [loop8, road8] = ROADS.slice(24);
+  assert.deepEqual({ kind: loop8.kind, track: loop8.track, from: loop8.from, closed: loop8.closed, half: loop8.half }, { kind: 'track', track: 'enzo-v1', from: 'enzo', closed: true, half: 6 });
+  assert.equal(loop8.points, ENZO.worldPoints);
+  assert.deepEqual({ kind: road8.kind, from: road8.from, to: road8.to }, { kind: 'track-road', from: 'token', to: 'enzo' });
 });
 
-test('TRACKS is RealFi then the placed Lagoon, each with a district (no plaza) naming it', () => {
-  assert.deepEqual(TRACKS.map((t) => [t.key, t.track.id]), [['raceway', 'realfi-v1'], ['lagoon', 'lagoon-v2']]);
+test('TRACKS is RealFi, the placed Lagoon and the placed Circuito Enzo, each with a district (no plaza) naming it', () => {
+  assert.deepEqual(TRACKS.map((t) => [t.key, t.track.id]), [['raceway', 'realfi-v1'], ['lagoon', 'lagoon-v2'], ['enzo', 'enzo-v1']]);
+  const e = DISTRICTS.enzo;
+  assert.equal(e.name, 'Circuito Enzo'); assert.equal(e.plaza, false); assert.deepEqual(e.centre, ENZO.place.at);
+  assert.ok(ENZO.pts.every(([x, z]) => Math.hypot(x - e.centre[0], z - e.centre[1]) <= e.radius), 'its radius holds the track');
   assert.equal(TRACKS[0].track, TRACK);
   assert.ok(placed.place && Array.isArray(placed.place.at) && Number.isFinite(placed.place.turn));
   const d = DISTRICTS.lagoon;
@@ -102,3 +109,33 @@ test('the join faces the ring, and the track clears Earn, Collateral and RealFi'
 
 
 
+
+// Circuito Enzo (Task 8): a third exit on Token & Governance's rim, facing west (straight out from HQ, through the gap the
+// layout leaves behind the monument), and a road from it that joins the start straight's outside behind the start line
+test('Token & Governance has a third ring exit facing west, and the stops there keep their places', () => {
+  const d = DISTRICTS.token, ex = d.exits.find((e) => e.to === 'enzo');
+  assert.ok(ex, 'an exit to enzo'); assert.equal(d.exits.length, 3);
+  assert.ok(Math.abs(Math.hypot(ex.at[0] - d.centre[0], ex.at[1] - d.centre[1]) - (d.radius - 2)) < 1e-9, 'on the rim as the ring exits are');
+  assert.ok(ex.dir[0] < -0.9, `facing west (${ex.dir})`);
+  const lay = content.layoutStops(), deg = 180 / Math.PI, base = Math.atan2(d.hubDir[1], d.hubDir[0]);
+  const angles = content.STOPS.filter((s) => s.district === 'token' && !s.pos).map((s) => { const p = lay.get(s.key); return Math.round(((Math.atan2(p[1] - d.centre[1], p[0] - d.centre[0]) - base) * deg + 720) % 360 * 10) / 10; });
+  assert.deepEqual(angles, [100, 153.3, 206.7, 260], 'the four pads where they were');
+});
+
+test('the road to Circuito Enzo leaves Token\'s west exit and joins the start straight\'s outside behind the start line, square', () => {
+  const road = ROADS.find((r) => r.kind === 'track-road' && r.to === 'enzo'), t = ENZO;
+  const ex = DISTRICTS.token.exits.find((e) => e.to === 'enzo');
+  assert.deepEqual(road.points[0], ex.at);
+  const end = road.points.at(-1), j = trackJoin(t, ENZO_JOIN);
+  assert.ok(Math.hypot(end[0] - j.x, end[1] - j.z) < 1e-9, 'it ends at the join');
+  const s = t.sOf(end), p = t.at(s), lat = (end[0] - p.x) * p.rx + (end[1] - p.z) * p.rz;
+  assert.ok(Math.abs(lat - t.half) < 0.3, `on the outside edge (${lat.toFixed(2)} m from the centreline)`);
+  assert.ok(ENZO_JOIN < t.len - 14 - 20, `behind the grid (s ${ENZO_JOIN.toFixed(1)}, grid ${(t.len - 14).toFixed(1)})`);
+  for (const st of t.stands) assert.ok(ENZO_JOIN + 3.6 + 5 < t.len + st.s - st.len / 2 || ENZO_JOIN - 3.6 - 5 > st.s + st.len / 2, `clear of the stand at s ${st.s}`);
+  for (const q of road.points.slice(-5)) {
+    const along = (q[0] - j.x) * j.nx + (q[1] - j.z) * j.nz, across = -(q[0] - j.x) * j.nz + (q[1] - j.z) * j.nx;
+    assert.ok(along >= -1e-9 && along <= 40 + 1e-9 && Math.abs(across) < 1e-9, `square off the straight (${along}, ${across})`);
+  }
+  const len = road.points.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - road.points[i][0], q[1] - road.points[i][1]), 0);
+  assert.ok(len > 50 && len < 120, `a short road (${len.toFixed(0)} m)`);
+});

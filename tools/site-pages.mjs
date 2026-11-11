@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STOPS, DISTRICTS, TRACKS } from '../ecosystem/js/content.js';
 import { trackSlug } from '../ecosystem/js/deeplink-math.js';
+import { isHidden } from '../ecosystem/js/track-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
 import { WORLD_ORIGIN, CHECK_ORIGIN, WORLD_HOST } from './lib/routes.mjs';
 import { ORDER, renderLlmsTxt, renderWorldLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
@@ -54,8 +55,9 @@ export const stateKey = (host, path) => (host === 'check' ? path : WORLD_HOST + 
 
 // The tracks past the Raceway (RealFi is the Raceway district's stop), each listed by its link into the world, which lands
 // on its grid (deeplink-math.js). They are not pages: the old /ecosystem/tracks/<slug>/ pages redirect there (vercel.json),
-// so the sitemap and the state carry none.
-export const trackListings = (list = TRACKS) => list.filter((t) => t.line).map((t) => ({ key: t.key, name: t.track.name, url: `/?track=${trackSlug(t.track.id)}`, line: t.line }));
+// so the sitemap and the state carry none. A hidden track (track-math.js isHidden: Circuito Enzo until it opens) is left out:
+// these pages are the public site, never localhost and never ?enzo=1.
+export const trackListings = (list = TRACKS) => list.filter((t) => t.line && !isHidden(t.track, { local: false, search: '' })).map((t) => ({ key: t.key, name: t.track.name, url: `/?track=${trackSlug(t.track.id)}`, line: t.line }));
 
 export function readState() {
   try { return JSON.parse(readFileSync(join(ROOT, STATE_PATH), 'utf8')); } catch { return {}; }

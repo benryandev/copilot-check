@@ -6,6 +6,7 @@ import { STOPS } from "./stops.js";
 import { resolveTrack, placeTrack } from "./track-math.js";
 import realfi from "../tracks/realfi.js";
 import lagoon from "../tracks/lagoon.js";
+import enzo from "../tracks/enzo.js";
 export { STOPS };
 
 // Height of every building shape in metres: the glTF models measured from their files (tools/model-heights.mjs,
@@ -190,12 +191,36 @@ function trackRoad(key, toward, to, join) {
 // The Lagoon's roads go after every other road, so the indices above (TRACK_ROAD, the jumps' spokes) are unchanged
 ROADS.push({ kind: "track", track: LAGOON.id, from: "lagoon", to: "lagoon", closed: true, half: LAGOON.half, points: LAGOON.worldPoints });
 ROADS.push(trackRoad("collateral", "earn", "lagoon", trackJoin(LAGOON, LAGOON_JOIN)));
+
+// ── Circuito Enzo (Task 8, 11 Nov 2026): a figure 8 with a bridge, west of the river, shipped hidden ──
+// Placed by its venue frame as the Lagoon is (turn 0: its own x east, y north), centred near (-385, 0) with its long axis
+// north to south (design 7.1). The track and 20 m of run-off past its edges keep 25 m from every other road, plaza, water
+// and track and stay 45 m inside the world's edge, which the Lagoon's 575 m already allows (qa/track-enzo-unit.mjs).
+export const ENZO_PLACE = { at: [-385, 0], turn: 0, hills: false }; // no venue page to keep the hills of (terrain.js hillFrame)
+export const ENZO = placeTrack(enzo, ENZO_PLACE);
+// Its colour is a placeholder (the look's task gives it the sponsor's); its radius holds the track (239 m at the farthest), as the Lagoon's does
+DISTRICTS.enzo = { key: "enzo", name: ENZO.name, colour: 0xd9a441, board: null, ring: -1, centre: ENZO_PLACE.at, radius: 245, plaza: false };
+// Token & Governance's third exit, on its rim straight out from HQ: the layout's pads stand at 100, 153 and 207 and 260
+// degrees from the HQ direction, so the road leaves through the 53 degree gap behind the monument (layoutStops keeps 22
+// degrees clear of a road's mouth: the pads stay where they were)
+{
+  const d = DISTRICTS.token, dir = [-d.hubDir[0], -d.hubDir[1]];
+  d.exits.push({ to: "enzo", dir, at: [d.centre[0] + dir[0] * (d.radius - 2), d.centre[1] + dir[1] * (d.radius - 2)] });
+}
+// Where the road from Token joins: the start straight's outside (east), 45 m behind the start line, past the last
+// corner's exit and short of the grid
+export const ENZO_JOIN = ENZO.len - 45;
+ROADS.push({ kind: "track", track: ENZO.id, from: "enzo", to: "enzo", closed: true, half: ENZO.half, points: ENZO.worldPoints });
+ROADS.push(trackRoad("token", "enzo", "enzo", trackJoin(ENZO, ENZO_JOIN)));
+
 // Every track in the world, in order: terrain.js configures the hub with them, the first active for racing. Each has one
 // road of kind "track" in ROADS naming it (`track: id`). A track past the first has a `line` for the site's listings
-// (tools/site-pages.mjs), which link it as /?track=<slug>; RealFi is listed as the Raceway district's stop.
+// (tools/site-pages.mjs), which link it as /?track=<slug>; RealFi is listed as the Raceway district's stop. A hidden track
+// (track-math.js isHidden) keeps its line but is left out of the listings until it opens.
 export const TRACKS = [
   { key: "raceway", track: TRACK },
   { key: "lagoon", track: LAGOON, line: "A timed lap on tarmac and dirt with a jump over the water, in the world's northeast, reached by a road from Collateral & Stablecoins." },
+  { key: "enzo", track: ENZO, line: "A timed figure 8 on tarmac and dirt whose two halves cross on a bridge, west of the river, reached by a road from Token & Governance." },
 ];
 
 // Jumps: a kicker on one half of a spoke, so the other half is always a flat way past.
