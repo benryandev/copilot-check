@@ -7,7 +7,8 @@ import { generate } from '../tools/tracks-json.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const file = resolve(root, 'ecosystem/tracks/tracks.json');
 
-// First existing sibling copy wins. WATCH_DIR overrides the default locations.
+// WATCH_DIR (the worker checkout to compare with) wins; otherwise the canonical sibling, ../copilot-watch. No worktree paths:
+// a stale worktree beside this one must never stand in for the worker (final review I4, 12 Nov 2026).
 function findSibling(paths) {
   const candidates = [];
   if (process.env.WATCH_DIR) candidates.push(resolve(process.env.WATCH_DIR, 'src/tracks.json'));
@@ -36,7 +37,7 @@ test('the committed file is the generator output', async () => {
   assert.equal(readFileSync(file, 'utf8'), JSON.stringify(await generate(), null, 2) + '\n');
 });
 test("the worker's copy matches exactly (skipped when no sibling checkout is present)", async (t) => {
-  const sib = findSibling(['../copilot-watch-enzo/src/tracks.json', '../copilot-watch-lagoon-v2/src/tracks.json', '../copilot-watch-lagoon/src/tracks.json', '../copilot-watch-venue/src/tracks.json', '../copilot-watch-registry/src/tracks.json', '../copilot-watch/src/tracks.json']);
+  const sib = findSibling(['../copilot-watch/src/tracks.json']); // in a worktree, point WATCH_DIR at the worker's matching worktree
   if (!sib) return t.skip('no copilot-watch checkout beside this one');
   assert.equal(readFileSync(sib, 'utf8'), readFileSync(file, 'utf8'), `the worker's copy at ${sib}`);
 });
