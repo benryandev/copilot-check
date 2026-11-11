@@ -9,7 +9,7 @@ import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
 import { surfaceAt } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
-import { deckOf, onFootprint, embankment } from "./overpass-math.js";
+import { deckOf, onFootprint, embankmentShare } from "./overpass-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
@@ -445,13 +445,23 @@ function deckLift(dk, info) {
 
 // ── Bridge decks (a track that crosses itself, overpass-math.js) ─────────
 // Each configured track's deck in world coordinates (a resolved track's points are already in the world, its frame applied,
-// so deckOf gives a world deck that deckLocal, onFootprint and embankment read with world x, z), with `track` its track's id.
-// On a footprint the ground has two levels: 1 the deck (deckY, a world height), 0 the under arm's ground. Off every footprint
-// there is one, and with no deck (the hub) nothing here is ever reached.
+// so deckOf gives a world deck that deckLocal, onFootprint and embankmentShare read with world x, z), with `track` its
+// track's id, and `reach`, the distance from its centre past which neither the deck nor its embankments shape anything.
+// On a world deck `deckY` is the deck's ABSOLUTE top: the level-0 ground at its centre plus bridge.height, fixed when the
+// terrain is configured, so the deck is flat and the clear height at its centre is exactly bridge.height on any ground.
+// On a footprint the ground has two levels: 1 the deck, 0 the under arm's ground. Off every footprint there is one, and
+// with no deck (the hub) nothing here is ever reached.
 export const decks = [];
+const inReach = (dk, x, z) => { const dx = x - dk.x, dz = z - dk.z; return dx * dx + dz * dz <= dk.reach * dk.reach; };
 export function deckAt(x, z) {
-  for (let i = 0; i < decks.length; i++) if (onFootprint(decks[i], x, z)) return decks[i];
+  for (let i = 0; i < decks.length; i++) { const dk = decks[i]; if (inReach(dk, x, z) && onFootprint(dk, x, z)) return dk; }
   return null;
+}
+// Each track's world deck, its top set from the ground under its centre (after everything else that shapes the ground)
+function placeDecks() {
+  const list = recs.flatMap((rec) => { const d = deckOf(rec.track); return d ? [{ ...d, track: rec.track.id, reach: Math.hypot(d.halfLen + d.run, d.halfW + 5) }] : []; });
+  decks.splice(0, decks.length, ...list); // embankmentShare is 0 at a deck's own centre, so its height there is the ground's
+  for (const dk of list) dk.deckY += groundHeight(dk.x, dk.z, 0);
 }
 
 // ── Height field ───────────────────────────────────────────────────────
@@ -547,7 +557,7 @@ export function kerbLift(x, z, info = roadInfo(x, z)) {
   return 0;
 }
 
-export function terrainHeight(x, z, info = roadInfo(x, z), lift = true) {
+export function terrainHeight(x, z, info = roadInfo(x, z), lift = true, dk = decks.length ? deckAt(x, z) : null) {
   const w = channelInfo(x, z, waterReach), rd = w.d;
   let flat = riverFlat(rd, w.half), open = rimOpen(rd, w.half), cut = riverChannel(rd, w.half, w.depth);
   // Where a channel meets a lake the deeper cut wins and the flattening is the stronger, so the ground stays continuous
@@ -557,21 +567,26 @@ export function terrainHeight(x, z, info = roadInfo(x, z), lift = true) {
     flat = Math.min(flat, lakeFlat(e)); open = Math.min(open, rimOpen(e, 0)); cut = Math.max(cut, lakeBed(e, L.depth));
   }
   if (!decks.length) return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + trackLift(info) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
-  // With decks: each one's embankment on top (0 on and beside its footprint), and under a footprint no lift from the over arm
-  const dk = deckAt(x, z);
-  let rise = 0;
-  for (let i = 0; i < decks.length; i++) rise += embankment(decks[i], x, z);
-  return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + (dk ? deckLift(dk, info) : trackLift(info)) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0) + rise;
+  // With decks: under a footprint (dk) no lift from the over arm, and each embankment blends the ground up to its deck's top
+  // (share 0 on and beside its footprint, 1 at the abutment), so an abutment always meets its deck whatever the ground
+  let h = Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + (dk ? deckLift(dk, info) : trackLift(info)) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
+  for (let i = 0; i < decks.length; i++) {
+    const d = decks[i];
+    if (d === dk || !inReach(d, x, z)) continue;
+    const k = embankmentShare(d, x, z);
+    if (k > 0) h += (d.deckY - h) * k;
+  }
+  return h;
 }
 // The one truth for where the ground is: terrain and jumps, or a bridge deck where one spans the river. On a track's deck
 // footprint `level` picks the layer: 1 the deck, 0 the ground beneath it, undefined the top surface (the deck). Off every
 // footprint all three are the same number.
 export function groundHeight(x, z, level) {
   const info = roadInfo(x, z);
-  const base = Math.max(terrainHeight(x, z, info) + jumpHeight(x, z), bridgeHeight(x, z, info));
-  if (level === 0 || !decks.length) return base;
-  const dk = deckAt(x, z);
-  return dk ? Math.max(base, dk.deckY) : base;
+  if (!decks.length) return Math.max(terrainHeight(x, z, info) + jumpHeight(x, z), bridgeHeight(x, z, info));
+  const dk = deckAt(x, z); // once, for the terrain and the level
+  const base = Math.max(terrainHeight(x, z, info, true, dk) + jumpHeight(x, z), bridgeHeight(x, z, info));
+  return dk && level !== 0 ? Math.max(base, dk.deckY) : base;
 }
 // Grass grows where the ground isn't road, plaza or river
 export function grassWeight(x, z) {
@@ -985,7 +1000,7 @@ export function configureTerrain(cfg) {
   waterReach = Math.max(20, waterMaxHalf + 10);
   WATER_LEVEL = waters[0]?.level ?? 0;
   crossings.splice(0, crossings.length, ...findCrossings());
-  decks.splice(0, decks.length, ...recs.flatMap((rec) => { const d = deckOf(rec.track); return d ? [{ ...d, track: rec.track.id }] : []; }));
+  decks.length = 0; // the old world's decks shape nothing while this one is built; placeDecks fills them last
 
   // Each track's ramps are given in track s; placeJump measures road s from points[0]
   const ramps = recs.flatMap((rec) => (rec.road < 0 ? [] : (rec.track.ramps || []).map(({ s, side, length, height, width }) =>
@@ -1006,6 +1021,7 @@ export function configureTerrain(cfg) {
 
   kerbGapCache.clear();
   setRidgeSeries(ridgeState.closes); // the profile is scaled to the ridge road's length
+  placeDecks();
 }
 // The world's radius: 395 m (the districts and RealFi), or more for a placed track: its farthest point from HQ plus
 // TRACK_MARGIN (the edge rise starts 25 m inside the radius, so the track and 15 m either side stay off it), rounded up to 5 m

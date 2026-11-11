@@ -87,3 +87,33 @@ test('the hub has no deck, and every level is its groundHeight', () => {
   assert.equal(T.decks.length, 0);
   for (const [x, z] of [[0, 0], [120, -40], [-200, 150], [300, 10]]) { const [a, b, c] = levels(x, z); assert.ok(a === b && b === c); }
 });
+
+test('on raised ground the deck is one datum: 4.6 m over the ground at its centre, met by both embankments, clear everywhere under it', async () => {
+  const plain = await figure8World(), sUnder = plain.deck.sUnder;
+  const { track, deck } = await figure8World({ lifts: [{ from: sUnder - 40, to: sUnder + 40, height: 1.5 }] }); // under arm 1.5 m up at the crossing
+  const [g0, g1] = levels(deck.x, deck.z);
+  assert.ok(g0 > 1.4, `the under arm's ground at the centre is ${g0}`);
+  assert.ok(Math.abs(g1 - g0 - 4.6) < 0.05, `${g1} - ${g0}`);
+  assert.equal(deck.deckY, g1); // a world deck's deckY is its absolute top
+  for (const dir of [-1, 1]) {
+    const p = track.at(deck.sOver + dir * (deck.halfLen + 0.5));
+    assert.equal(T.deckAt(p.x, p.z), null);
+    assert.ok(Math.abs(T.groundHeight(p.x, p.z) - deck.deckY) <= 0.25, `${dir}: abutment ${T.groundHeight(p.x, p.z)} vs deck ${deck.deckY}`);
+  }
+  const fx = Math.sin(deck.yaw), fz = Math.cos(deck.yaw);
+  for (let u = -deck.halfLen + 0.05; u <= deck.halfLen - 0.05; u += 0.9) for (let v = -deck.halfW + 0.05; v <= deck.halfW - 0.05; v += 0.9) {
+    const x = deck.x + fx * u + fz * v, z = deck.z + fz * u - fx * v;
+    assert.ok(T.groundHeight(x, z, 1) - T.groundHeight(x, z, 0) >= 3.5, `clear height at (${u}, ${v})`);
+  }
+});
+
+test('a world deck carries a bounding reach that holds its footprint, run and side slope', async () => {
+  const { deck } = await figure8World();
+  assert.ok(Math.abs(deck.reach - Math.hypot(deck.halfLen + deck.run, deck.halfW + 5)) < 1e-9);
+  const fx = Math.sin(deck.yaw), fz = Math.cos(deck.yaw), far = deck.reach + 1;
+  for (const a of [0, 1, 2, 3, 4, 5]) { // just past the reach the three levels are the plain ground
+    const x = deck.x + Math.cos(a) * far, z = deck.z + Math.sin(a) * far, [g0, g1, top] = levels(x, z);
+    assert.ok(g0 === g1 && g1 === top);
+  }
+  assert.ok(T.groundHeight(deck.x + fx * (deck.halfLen + 1), deck.z + fz * (deck.halfLen + 1)) > 4);
+});
