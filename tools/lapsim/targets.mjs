@@ -21,8 +21,10 @@ export const NOISE_MS = 50;
  * - liftPlaces: the places that cost;
  * - usesRampAndLift: the line flies off a ramp and one of the places that cost is one the centreline copes with (a lift the
  *   obvious line does not need);
- * - minSpeed (m/s) and longestLift (s, the longest unbroken run of throttle-off frames): the "not tedious" numbers. */
-export function lapTargets(sim, line, { repairIters = REPAIR_ITERS } = {}) {
+ * - minSpeed (m/s) and longestLift (s, the longest unbroken run of throttle-off frames): the "not tedious" numbers.
+ * The repair climbs move within `clamp` m of the centreline: the corridor the line was searched in (line.clamp, 18 when the
+ * line does not say), so a repair never pulls a wide line back inside a narrower corridor. */
+export function lapTargets(sim, line, { repairIters = REPAIR_ITERS, clamp = line.clamp ?? 18 } = {}) {
   const { LEN, track } = sim, n = line.ctrl.length, DS = line.DS, half = track.half;
   const thr = line.thr ?? new Array(n).fill(1), lat = sim.pathFrom(line.ctrl, DS);
   const run = (t) => sim.runLap(lat, { look: line.look, thrFn: sim.throttleFrom(t, DS), log: true });
@@ -42,7 +44,7 @@ export function lapTargets(sim, line, { repairIters = REPAIR_ITERS } = {}) {
     runs.splice(kb, 1);
     if (kb < k) k--; // the first run was folded into the last: a moved down one
   }
-  const control = climb(sim, { ctrl: line.ctrl, thr, DS, look: line.look }, { rng: 1, iters: repairIters }).ms;
+  const control = climb(sim, { ctrl: line.ctrl, thr, DS, look: line.look }, { rng: 1, iters: repairIters, clamp }).ms;
   const inWin = (s, from, to) => (((s - from) % LEN) + LEN) % LEN <= (((to - from) % LEN) + LEN) % LEN;
   const places = runs.map(([i, j]) => {
     const from = (((i * DS - DS / 2) % LEN) + LEN) % LEN, to = (((j * DS + DS / 2) % LEN) + LEN) % LEN;
@@ -51,7 +53,7 @@ export function lapTargets(sim, line, { repairIters = REPAIR_ITERS } = {}) {
     const q = run(t);
     const flat = !q.valid ? "invalid" : q.wallHits > best.wallHits ? `+${q.wallHits - best.wallHits} hits` : q.ms - best.ms;
     // A clean line at least as fast with full throttle here, found by a short climb, means the place does not need a lift
-    const rep = climb(sim, { ctrl: line.ctrl, thr: t, DS, look: line.look }, { rng: 1, iters: repairIters, keepOn: idx });
+    const rep = climb(sim, { ctrl: line.ctrl, thr: t, DS, look: line.look }, { rng: 1, iters: repairIters, clamp, keepOn: idx });
     const rows = cl.path.filter((p) => inWin(p[1], from - 10, to + 60));
     return {
       from: Math.round(from), to: Math.round(to), flat, repaired: rep.ms >= 1e9 ? "invalid" : rep.ms - control,

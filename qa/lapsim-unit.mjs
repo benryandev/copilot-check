@@ -280,6 +280,18 @@ test('opt.mjs climb: keepOn holds the throttle on there, whatever the moves', as
   } finally { restore(); }
 });
 
+test('opt.mjs climb: clamp bounds every lateral offset (18 m unless a corridor is given)', async () => {
+  const { climb } = await import('../tools/lapsim/opt.mjs');
+  // A stand-in simulator that scores a line by how wide it runs, so the climb pushes every point as far out as it may
+  const fake = { pathFrom: (c) => c, throttleFrom: () => null, runLap: (c) => ({ valid: true, wallHits: 0, ms: 1e6 - c.reduce((a, v) => a + Math.abs(v), 0) }) };
+  const line = { ctrl: new Array(60).fill(0), thr: new Array(60).fill(1), DS: 6, look: 9 };
+  const wide = (r) => Math.max(...r.ctrl.map(Math.abs));
+  const a = climb(fake, line, { rng: 5, iters: 3000 }), b = climb(fake, line, { rng: 5, iters: 3000, clamp: 38 }), c = climb(fake, line, { rng: 5, iters: 3000, clamp: 3 });
+  assert.ok(Math.abs(wide(a) - 18) < 1e-9, `18 m by default (${wide(a)})`);
+  assert.ok(wide(b) > 18 && wide(b) <= 38, `38 m when asked (${wide(b)})`);
+  assert.ok(Math.abs(wide(c) - 3) < 1e-9, `3 m when asked (${wide(c)})`);
+});
+
 // Circuito Enzo's floor (Task 9): the recorded floor line replays to results/enzo.json's floorMs, clean, and the difficulty
 // targets recorded there (tools/lapsim/targets.mjs, design 7.3) are at least the Lagoon's (design 7.7). The Lagoon, measured
 // the same way, misses all three as the design words them (centrelineGap 2.868 s, 1 place, no ramp-and-lift:
