@@ -167,3 +167,11 @@ export function bridgeParts(deck) {
   for (const b of boxes.slice(2, 6)) { const { u, v } = local(b); parts.push({ kind: "pier", u, v, hu: b.hx, hv: b.hz, y0: "ground", y1: y0 }); }
   return parts;
 }
+
+/** May a grass tuft (effects.js createGrass) stand at (x, z)? Not under the deck (on its footprint, where nothing grows in its
+ * shade and a tuft read as grass on the under arm's verge through the slab), nor within 1 m of either abutment face across its
+ * whole width (halfW + 5), where a clump would poke through the wall. */
+export function tuftFree(deck, x, z) {
+  const { u, v } = deckLocal(deck, x, z);
+  return !(Math.abs(u) <= deck.halfLen + 1 && Math.abs(v) <= deck.halfW + 5);
+}

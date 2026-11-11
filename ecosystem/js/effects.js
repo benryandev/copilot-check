@@ -1,7 +1,8 @@
 // Grass that sways in the wind (vertex shader, instanced) and dust kicked up on dirt (pooled points).
 
 import * as THREE from "../vendor/three.module.min.js";
-import { WORLD, terrainHeight, grassWeight, roadInfo, onRidge } from "./terrain.js";
+import { WORLD, terrainHeight, grassWeight, roadInfo, onRidge, decks } from "./terrain.js";
+import { tuftFree } from "./overpass-math.js";
 
 // ── Grass ──────────────────────────────────────────────────────────────
 function clumpGeometry() {
@@ -68,6 +69,7 @@ export function createGrass(count, palette, sway) {
     const x = WORLD.cx + Math.cos(a) * r, z = WORLD.cz + Math.sin(a) * r;
     const g = grassWeight(x, z);
     if (g < 0.35) continue;
+    if (decks.length && !decks.every((d) => tuftFree(d, x, z))) continue; // none under a bridge deck or against its abutments
     // Denser near roads, where the camera mostly looks
     const near = Math.exp(-Math.min(90, roadInfo(x, z, 60).d) / 30);
     if (Math.random() > 0.25 + 0.75 * near) continue;

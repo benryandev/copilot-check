@@ -6,7 +6,7 @@
 // slab, parapets and piers on the boxes the colliders use. Pure numbers here; the pixels are the Task 11b shots.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as T from '../ecosystem/js/terrain.js';
-import { deckBoxes, embankmentShare, deckLocal, patchLines, bridgeParts, COARSE_SINK, PATCH_MARGIN } from '../ecosystem/js/overpass-math.js';
+import { deckBoxes, embankmentShare, deckLocal, patchLines, bridgeParts, tuftFree, COARSE_SINK, PATCH_MARGIN } from '../ecosystem/js/overpass-math.js';
 import { restoreHub } from './fixtures/figure8-world.mjs';
 
 test.afterEach(restoreHub);
@@ -85,6 +85,18 @@ test('bridgeParts: the slab over the footprint, the parapets on their colliders,
       const b = boxes[2 + k], { u, v } = deckLocal(deck, b.cx, b.cz);
       assert.ok(Math.abs(p.u - u) < 1e-9 && Math.abs(p.v - v) < 1e-9 && p.hu === b.hx && p.hv === b.hz, 'on its collider');
       assert.equal(p.y0, 'ground'); assert.equal(p.y1, slab.y0);
+    }
+  }
+});
+
+test('tuftFree: no grass tuft on the footprint (under the deck) or within 1 m of an abutment face; anywhere else, yes', async () => {
+  for (const deck of await decksUnderTest()) {
+    const W = worldOf(deck);
+    for (const [u, v] of [[0, 0], [deck.halfLen - 0.2, 3], [-deck.halfLen + 0.5, -deck.halfW], [deck.halfLen + 0.8, deck.halfW + 4], [-deck.halfLen - 0.5, 0], [0, deck.halfW + 4.9]]) {
+      assert.equal(tuftFree(deck, ...W(u, v)), false, `(${u}, ${v})`);
+    }
+    for (const [u, v] of [[deck.halfLen + 2, 0], [-deck.halfLen - 10, deck.halfW + 3], [0, deck.halfW + 6], [deck.halfLen + deck.run, 0], [200, 0]]) {
+      assert.equal(tuftFree(deck, ...W(u, v)), true, `(${u}, ${v})`);
     }
   }
 });
