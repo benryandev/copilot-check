@@ -124,7 +124,7 @@ export function buildEnzoDress(track, brand, palette) {
   const glow = named(new THREE.Mesh(mergeGeometries(glows.map((g) => { g.deleteAttribute("uv"); return g; })), glowMat), "enzo-glow");
 
   group.add(kerbs, models, glow);
-  for (const m of [models, glow]) m.castShadow = true;
+  // the glow's thin strips cast no shadow (as bridge-glow): a shadow-pass draw for nothing
   const band = new THREE.Color(brand.band);
   group.userData = {
     boxes, archText: ARCH_TEXT,

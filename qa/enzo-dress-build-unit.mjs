@@ -172,4 +172,5 @@ test('a theme change recolours the kerbs and the models; the glow is brighter at
 test('the arch reads the track\'s name; the tower and the arch carry the sponsor\'s band and accent', () => {
   assert.equal(group.userData.archText, 'CIRCUITO ENZO');
   assert.equal('#' + named('enzo-glow').material.emissive.getHexString(), brand.accent);
+  assert.equal(named('enzo-glow').castShadow, false, 'the glow strips cast no shadow');
 });

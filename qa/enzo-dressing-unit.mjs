@@ -35,7 +35,7 @@ test('no reader-facing string names Ferrari, a sponsorship or an endorsement', (
   const bad = /ferrari|scuderia|sponsor(ed)?|official|partner/i;
   // Every file that draws or words something on the track (not stops.js: its Lorenzo stop says "partner" of Strike itself).
   // Module paths are not reader-facing ("./sponsor-math.js").
-  const files = ['ecosystem/tracks/enzo.js', 'ecosystem/js/sponsor-math.js', 'ecosystem/js/raceway.js', 'ecosystem/js/track-math.js', 'ecosystem/js/overpass.js', 'ecosystem/js/enzo-dress.js'].filter((f) => existsSync(f));
+  const files = ['ecosystem/tracks/enzo.js', 'ecosystem/js/sponsor-math.js', 'ecosystem/js/raceway.js', 'ecosystem/js/track-math.js', 'ecosystem/js/overpass.js', 'ecosystem/js/enzo-dress.js', 'ecosystem/js/enzo-dress-math.js'].filter((f) => existsSync(f));
   assert.ok(files.length >= 5);
   for (const f of files) {
     for (const s of strings(f)) if (!/\.m?js["'`]$/.test(s)) assert.doesNotMatch(s, bad, `${f}: ${s}`);
