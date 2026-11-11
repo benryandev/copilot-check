@@ -9,13 +9,27 @@ import { makeSim, trackForCli } from "./sim.mjs";
 const HIT_MS = 1000; // each wall hit scores a second, more than any graze saves, so the climb walks a hitting seed clean
 
 /** The climb itself: from `ctrl` (lateral offsets every `DS` m) and `thr` (one throttle value per control point), `iters`
- * random moves at look `look`, keeping each that scores better. `rng` seeds the moves, `amp` scales the lateral ones.
+ * random moves at look `look`, keeping each that scores better. `rng` seeds the moves (seeded), `amp` scales the lateral ones.
  * `keepOn` (control point indices) holds the throttle on there whatever a throttle move says (lapTargets' repair check).
  * `onSave(state, it)` is called every 250 iterations and at the end. Returns { ms, ctrl, thr, accepted } (ms is the score:
  * the lap's ms plus a second per wall hit, 1e9 when no valid lap). */
+/** The climb's random draws in [0, 1), from a seed: mulberry32, the generator trees.js and stands.js use. Until 12 Nov 2026
+ * this was an LCG whose product passed 2^53 in a double, so every seed fell into one cycle of 10,466 draws within a few
+ * thousand (qa/opt-rng-unit.mjs): the floors searched before then (the Raceway's, the Lagoon's, Circuito Enzo's 39.359) came
+ * from climbs that largely replayed one move sequence. Their recorded lines stay valid; a seeded climb now moves differently. */
+export function seeded(seed) {
+  let rs = (Number(seed) || 1) | 0;
+  return () => {
+    rs = (rs + 0x6d2b79f5) | 0;
+    let t = Math.imul(rs ^ (rs >>> 15), 1 | rs);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function climb(sim, { ctrl, thr, DS, look }, { rng = 1, iters = 2000, amp = 1, keepOn = [], onSave, log = () => {} } = {}) {
   const NC = ctrl.length;
-  let rs = Number(rng) || 1; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const rnd = seeded(rng);
   const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
   const hold = (t) => { for (const k of keepOn) t[k] = 1; return t; };
   const evalC = (c, t) => { const r = sim.runLap(sim.pathFrom(c, DS), { look, thrFn: sim.throttleFrom(t, DS) }); return r.valid ? r.ms + HIT_MS * r.wallHits : 1e9; };
