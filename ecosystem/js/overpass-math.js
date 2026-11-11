@@ -99,7 +99,27 @@ export function deckBoxes(deck) {
     }
     boxes.push(at(su * u0, v, P, P, 0));
   }
-  return boxes;
+  return [...boxes, ...abutmentBoxes(deck)];
+}
+
+// The two abutments (Task 11b): where each embankment ends at the under arm its end is a wall to a car on level 0, not ground to
+// climb (the climb rule alone stopped the car 0.5 m short, its pitch reading the embankment's top 1.6 m ahead stood it on its
+// tail). One box per end on level 0, its face ABUT_INSET m inside the footprint's end, so a car held off it by its radius never
+// reads past the end, ABUT_DEPTH m deep into the embankment (a 30 m/s frame at 1/30 s is 1 m: no tunnelling), across the deck
+// and its side slopes to halfW + ABUT_SIDE, where the face is 0.13 m high. Never wider than the embankment; at a skewed crossing
+// each side is cut back until every corner keeps the under arm's road plus 1 m clear, as the piers do.
+export const ABUT_INSET = 0.1, ABUT_DEPTH = 2, ABUT_SIDE = 4.5;
+export function abutmentBoxes(deck) {
+  const fx = Math.sin(deck.yaw), fz = Math.cos(deck.yaw), yaw = deck.yaw - Math.PI / 2;
+  const r = deck.yawUnder - deck.yaw, du = Math.cos(r), dv = -Math.sin(r), need = deck.halfW + 1;
+  const near = deck.halfLen - ABUT_INSET, far = deck.halfLen + ABUT_DEPTH, full = deck.halfW + ABUT_SIDE;
+  const f = (u, v) => u * dv - v * du; // signed distance from the under arm's centreline
+  return [-1, 1].map((su) => {
+    const sign = Math.sign(f(su * near, 0)), clear = (v) => [near, far].every((u) => sign * f(su * u, v) >= need);
+    const ext = [-1, 1].map((sv) => { let v = full; while (v > 0 && !clear(sv * v)) v -= 0.05; return sv * Math.max(0, v); });
+    const um = su * (near + far) / 2, vm = (ext[0] + ext[1]) / 2;
+    return { cx: deck.x + fx * um - fz * vm, cz: deck.z + fz * um + fx * vm, hx: (far - near) / 2, hz: (ext[1] - ext[0]) / 2, yaw, level: 0 };
+  });
 }
 
 // 1 when lap distance `s` is within halfLen + run of the deck's over pass (wrapped round a lap of `len`), else 0.

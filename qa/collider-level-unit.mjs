@@ -1,10 +1,11 @@
 // qa/collider-level-unit.mjs: colliders know their level (Circuito Enzo Task 4). A collider may carry level 0 or 1 and then
 // blocks only cars on that level; one without a level blocks both. deckBoxes (overpass-math.js) gives a deck's parapets
-// (level 1) and piers (level 0); trackBoxes (walls-math.js) is every box a track brings, the walls near a deck levelled. The
+// (level 1), piers (level 0) and abutments (level 0, Task 11b); trackBoxes (walls-math.js) is every box a track brings, the walls near a deck levelled. The
 // stepCar runs drive the real car (tools/lapsim/car-node.mjs, over the real collider grid) on the figure 8 fixture.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { resolveTrack } from '../ecosystem/js/track-math.js';
-import { deckOf, deckBoxes, deckLocal } from '../ecosystem/js/overpass-math.js';
+import { deckOf, deckBoxes, deckLocal, findCrossing } from '../ecosystem/js/overpass-math.js';
+import enzo from '../ecosystem/tracks/enzo.js';
 import { wallSpots, wallBoxes, trackBoxes } from '../ecosystem/js/walls-math.js';
 import { createColliderGrid } from '../ecosystem/js/collider-grid.js';
 import * as T from '../ecosystem/js/terrain.js';
@@ -31,10 +32,10 @@ function underClearance(deck, b) {
 
 const FIG = resolveTrack(fig8);
 
-test('deckBoxes: two parapets on level 1 and four piers on level 0', () => {
+test('deckBoxes: two parapets on level 1, four piers on level 0, then the two abutments on level 0', () => {
   const d = deckOf(FIG), boxes = deckBoxes(d);
-  assert.equal(boxes.length, 6);
-  assert.deepEqual(boxes.map((b) => b.level), [1, 1, 0, 0, 0, 0]);
+  assert.equal(boxes.length, 8);
+  assert.deepEqual(boxes.map((b) => b.level), [1, 1, 0, 0, 0, 0, 0, 0]);
   for (const b of boxes.slice(0, 2)) {
     const { u, v } = boxLocal(d, b);
     assert.ok(Math.abs(u) < 1e-9, `parapet centred along the deck (u ${u})`);
@@ -44,12 +45,12 @@ test('deckBoxes: two parapets on level 1 and four piers on level 0', () => {
     assert.ok(Math.abs(Math.cos(b.yaw) - Math.sin(d.yaw)) < 1e-12 && Math.abs(-Math.sin(b.yaw) - Math.cos(d.yaw)) < 1e-12, 'along the over arm');
   }
   assert.ok(boxLocal(d, boxes[0]).v * boxLocal(d, boxes[1]).v < 0, 'one each side');
-  for (const b of boxes.slice(2)) {
+  for (const b of boxes.slice(2, 6)) {
     const { u, v } = boxLocal(d, b);
     assert.equal(b.hx, 0.45); assert.equal(b.hz, 0.45);
     assert.ok(Math.abs(u) + b.hx <= d.halfLen - 0.6 + 1e-9 && Math.abs(v) + b.hz <= d.halfW - 0.6 + 1e-9, `pier under the deck (u ${u}, v ${v})`);
   }
-  const quads = new Set(boxes.slice(2).map((b) => { const { u, v } = boxLocal(d, b); return `${Math.sign(u)}${Math.sign(v)}`; }));
+  const quads = new Set(boxes.slice(2, 6).map((b) => { const { u, v } = boxLocal(d, b); return `${Math.sign(u)}${Math.sign(v)}`; }));
   assert.equal(quads.size, 4, 'one pier per corner');
 });
 
@@ -57,14 +58,14 @@ test('the piers stand clear of the under arm (its half width plus 1 m) on the fi
   const mid = resolveTrack({ ...fig8, points: fig8.points.map(([x, z]) => [x, z * 0.75]) });
   for (const t of [FIG, mid]) {
     const d = deckOf(t);
-    for (const b of deckBoxes(d).slice(2)) {
+    for (const b of deckBoxes(d).slice(2, 6)) {
       assert.ok(underClearance(d, b) >= t.half + 1 - 1e-9, `${underClearance(d, b)}`);
       const { u, v } = boxLocal(d, b);
       assert.ok(Math.abs(u) + b.hx <= d.halfLen && Math.abs(v) + b.hz <= d.halfW, 'still under the deck');
     }
   }
   // Independent of the code's formula: the under arm's real road edges plus 1 m, sampled every metre, never inside a pier
-  const d = deckOf(FIG), piers = deckBoxes(d).slice(2);
+  const d = deckOf(FIG), piers = deckBoxes(d).slice(2, 6);
   const inside = (b, x, z) => { const dx = x - b.cx, dz = z - b.cz, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return Math.abs(dx * c - dz * s) <= b.hx && Math.abs(dx * s + dz * c) <= b.hz; };
   let samples = 0;
   for (let k = 0; k <= d.halfW + 6; k++) for (const sk of [-k, k]) {
@@ -80,7 +81,7 @@ test('the piers stand clear of the under arm (its half width plus 1 m) on the fi
   }
   assert.ok(samples > 1000);
   // On the fixture the corners' 0.6 m inset already clears the corridor: the piers sit at the corners
-  for (const b of deckBoxes(deckOf(FIG)).slice(2)) {
+  for (const b of deckBoxes(deckOf(FIG)).slice(2, 6)) {
     const d = deckOf(FIG), { u, v } = boxLocal(d, b);
     assert.ok(Math.abs(Math.abs(u) - (d.halfLen - 1.05)) < 1e-9 && Math.abs(Math.abs(v) - (d.halfW - 1.05)) < 1e-9, `corner pier at ${u}, ${v}`);
   }
@@ -95,6 +96,53 @@ test('the grid with a level: a parapet blocks level 1 only, a pier level 0 only,
   assert.ok(at(pier, 0).includes(pier)); assert.ok(!at(pier, 1).includes(pier));
   assert.ok(at(plain, 0).includes(plain) && at(plain, 1).includes(plain) && at(plain).includes(plain));
   assert.ok(at(parapet).includes(parapet) && at(pier).includes(pier), 'no level asked: every box, as before');
+});
+
+// The corners of an oriented box { cx, cz, hx, hz, yaw } (local x along (cos yaw, -sin yaw)), in the deck's frame
+const corners = (deck, b) => {
+  const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  return [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([i, j]) => deckLocal(deck, b.cx + c * b.hx * i + s * b.hz * j, b.cz - s * b.hx * i + c * b.hz * j));
+};
+test('the abutments: one at each end of the deck, a level 0 wall whose face is the footprint\'s end, across the deck and its side slopes', () => {
+  const ENZO = resolveTrack(enzo);
+  for (const t of [FIG, ENZO]) {
+    const d = deckOf(t), ab = deckBoxes(d).slice(6);
+    assert.equal(ab.length, 2);
+    const ends = new Set();
+    for (const b of ab) {
+      assert.equal(b.level, 0);
+      const cs = corners(d, b), us = cs.map((p) => p.u), vs = cs.map((p) => p.v), su = Math.sign(us[0]);
+      ends.add(su);
+      assert.ok(us.every((u) => Math.sign(u) === su), 'wholly at one end');
+      // its face 0.1 m inside the footprint's end (a car pushed out to its radius from it never reads the embankment's top, its
+      // pitch samples 1.6 m ahead stay on the footprint), the wall behind it in the embankment
+      const face = Math.min(...us.map(Math.abs));
+      assert.ok(face >= d.halfLen - 0.1 - 1e-9 && face <= d.halfLen - 0.1 + 1e-9, `face at |u| ${face}`);
+      assert.ok(Math.max(...us.map(Math.abs)) >= d.halfLen + 1.5, 'at least 1.5 m thick');
+      // across the deck's width and most of each side slope (where the face stands 0.13 m or more)
+      assert.ok(Math.min(...vs) <= -(d.halfW + 4) && Math.max(...vs) >= d.halfW + 4, `v ${Math.min(...vs)} to ${Math.max(...vs)}`);
+      assert.ok(Math.min(...vs) >= -(d.halfW + 5) - 1e-9 && Math.max(...vs) <= d.halfW + 5 + 1e-9, 'no wider than the embankment');
+      // clear of the under arm: every corner on one side of its centreline and its road's half width plus 2 m from it (3.5 m, the
+      // verge deckOf gives, at the deck's centreline; less at a skewed end's near corner, where the embankment already starts:
+      // 2.58 m on Circuito Enzo at 85.5 degrees, 2.01 on the fixture at 82.4)
+      const r = d.yawUnder - d.yaw, du = Math.cos(r), dv = -Math.sin(r), f = cs.map((p) => p.u * dv - p.v * du);
+      assert.ok(f.every((x) => Math.sign(x) === Math.sign(f[0])), 'the under arm does not run through it');
+      assert.ok(Math.min(...f.map(Math.abs)) >= t.half + 2, `${t.id}: ${Math.min(...f.map(Math.abs))} m from the under arm's centreline`);
+    }
+    assert.equal(ends.size, 2, 'one at each end');
+  }
+});
+
+test('at a 60 degree crossing the abutments are cut back to keep the under arm\'s road plus 1 m clear', () => {
+  // the fixture squashed until its arms cross near 60 degrees
+  let t = null;
+  for (let k = 0.75; k > 0.3; k -= 0.01) { const c = resolveTrack({ ...fig8, points: fig8.points.map(([x, z]) => [x, z * k]) }); if (findCrossing(c).angle < 64) break; t = c; }
+  const d = deckOf(t), r = d.yawUnder - d.yaw, du = Math.cos(r), dv = -Math.sin(r);
+  assert.ok(findCrossing(t).angle < 70, `${findCrossing(t).angle}`);
+  for (const b of deckBoxes(d).slice(6)) {
+    const f = corners(d, b).map((p) => p.u * dv - p.v * du);
+    assert.ok(f.every((x) => Math.sign(x) === Math.sign(f[0])) && Math.min(...f.map(Math.abs)) >= t.half + 1 - 1e-9, `${f}`);
+  }
 });
 
 test('trackBoxes: a track with no bridge gets its walls exactly as wallBoxes gives them, with no level', () => {
@@ -112,8 +160,8 @@ async function walledWorld() {
 
 test('trackBoxes on a bridged track: the deck boxes last, no over-arm wall in the span, under-arm walls beneath it on level 0', async () => {
   const { track, deck } = await walledWorld();
-  const boxes = trackBoxes(track), walls = boxes.slice(0, -6);
-  assert.deepEqual(boxes.slice(-6), deckBoxes(deck));
+  const boxes = trackBoxes(track), walls = boxes.slice(0, -8);
+  assert.deepEqual(boxes.slice(-8), deckBoxes(deck));
   assert.ok(walls.some((b) => b.level === 0) && walls.some((b) => b.level === undefined) && !walls.some((b) => b.level === 1));
   for (const b of walls) {
     const { u, v } = deckLocal(deck, b.cx, b.cz);
@@ -132,8 +180,8 @@ test('the drawn wall spots and the collider boxes agree: the same spots, none of
   assert.ok(spots.some((p) => Math.abs(deckLocal(deck, p.x, p.z).u) <= deck.halfLen + 3), 'the walls run up to the span');
   // The colliders are made of exactly those spots: trackBoxes with the drawn spots equals trackBoxes from the track
   assert.deepEqual(trackBoxes(track, spots), trackBoxes(track));
-  assert.deepEqual(trackBoxes(track).slice(0, -6), wallBoxes(spots, track.place?.turn));
-  for (const b of trackBoxes(track).slice(0, -6)) assert.ok(Math.abs(deckLocal(deck, b.cx, b.cz).u) > deck.halfLen - b.hx, 'no wall box in the span');
+  assert.deepEqual(trackBoxes(track).slice(0, -8), wallBoxes(spots, track.place?.turn));
+  for (const b of trackBoxes(track).slice(0, -8)) assert.ok(Math.abs(deckLocal(deck, b.cx, b.cz).u) > deck.halfLen - b.hx, 'no wall box in the span');
 });
 
 // ── stepCar on the fixture with every box the track brings ─────────────────
@@ -243,6 +291,24 @@ test('a car launched off the top of the embankment, in the air at deck height ov
   assert.ok(hits > 0, 'held by a parapet on the span');
   assert.ok(local(deck, car).u >= deck.halfLen + deck.run + 5, `down the far side (u ${local(deck, car).u})`);
   assert.ok(car.s.y < 0.5 && car.s.level === 0, `on the ground at y ${car.s.y}, level ${car.s.level}`);
+});
+
+test('on level 0 beside the under arm, a car driven at either abutment at 20 m/s is stopped at its face: no climb, still on level 0', async () => {
+  const { track, deck } = await figure8World(); solid(track); // no tyre walls along the under arm: they would stop it first
+  for (const su of [-1, 1]) for (const v of [-3, 0, 3, deck.halfW + 2]) {
+    const [x, z] = world(deck, su * (deck.halfLen - 6), v), car = carAt(x, z, su > 0 ? deck.yaw : deck.yaw + Math.PI, 20);
+    let hits = 0, maxU = 0;
+    for (let i = 0; i < 90; i++) {
+      stepCar(car, { up: true }, DT);
+      if (car.s.wall) hits++;
+      maxU = Math.max(maxU, su * local(deck, car).u);
+      assert.ok(car.s.y < 0.6, `end ${su} v ${v} frame ${i}: y ${car.s.y}`);
+      assert.ok(Math.abs(car.s.pitch) < 0.2, `end ${su} v ${v} frame ${i}: pitched ${car.s.pitch} (stood on its tail)`);
+      assert.equal(car.s.level, 0);
+    }
+    assert.ok(hits > 0, `end ${su} v ${v}: met the abutment`);
+    assert.ok(maxU <= deck.halfLen - 0.1 - CAR_R + 0.05, `end ${su} v ${v}: reached u ${maxU}`);
+  }
 });
 
 test('a car launched up under the deck from level 0 stays on level 0 and lands on the ground', async () => {
