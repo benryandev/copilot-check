@@ -196,7 +196,9 @@ ROADS.push(trackRoad("collateral", "earn", "lagoon", trackJoin(LAGOON, LAGOON_JO
 // Placed by its venue frame as the Lagoon is (turn 0: its own x east, y north), centred near (-385, 0) with its long axis
 // north to south (design 7.1). The track and 20 m of run-off past its edges keep 25 m from every other road, plaza, water
 // and track and stay 45 m inside the world's edge, which the Lagoon's 575 m already allows (qa/track-enzo-unit.mjs).
-export const ENZO_PLACE = { at: [-385, 0], turn: 0, hills: false }; // no venue page to keep the hills of (terrain.js hillFrame)
+// hills false: no venue page to keep the hills of (terrain.js hillFrame); lateWoods: its woods go after the world's trees, which
+// stay exactly where they were (trees.js buildWorldTrees)
+export const ENZO_PLACE = { at: [-385, 0], turn: 0, hills: false, lateWoods: true };
 export const ENZO = placeTrack(enzo, ENZO_PLACE);
 // Its colour is a placeholder (the look's task gives it the sponsor's); its radius holds the track (239 m at the farthest), as the Lagoon's does
 DISTRICTS.enzo = { key: "enzo", name: ENZO.name, colour: 0xd9a441, board: null, ring: -1, centre: ENZO_PLACE.at, radius: 245, plaza: false };

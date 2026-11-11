@@ -201,7 +201,9 @@ test('every drawn trunk is solid and no hidden one is; the phone and low tiers d
   };
   assert.equal(mesh.count, N); check();
   mesh.userData.setDensity(treeDensity('phone'));
-  assert.ok(Math.abs(mesh.count - N / 2) <= 1, `phone ${mesh.count} of ${N}`); check();
+  // Half to the tree, or within 1% with a late track (Circuito Enzo): its ground takes trees from either half unevenly, and the
+  // half each old tree was in is kept (trees.js lateTrees)
+  assert.ok(Math.abs(mesh.count - N / 2) <= Math.max(1, N * 0.01), `phone ${mesh.count} of ${N}`); check();
   // The half drawn is spread over the world: each quadrant keeps about half of its own trees. (Measured against the quadrant's
   // own count, not the whole: how many trees a quadrant has is the world's layout, and the Lagoon's woods and RealFi's
   // clearing make them uneven; Task 4b's placement took the south-east quadrant to 9% of the whole.)
@@ -291,4 +293,48 @@ test('no tree in the stunt camera\'s view of any jump: camera to flight, either 
       for (const t of drawn) for (const box of treeBoxes(t)) for (const f of pts) assert.ok(!segHitsBox(cam, f, box), `the tree at ${t.x.toFixed(1)}, ${t.z.toFixed(1)} stands between the stunt camera at ${c.x.toFixed(0)}, ${c.z.toFixed(0)} and the flight (density ${density})`);
     }
   }
+});
+
+// Circuito Enzo (Task 8, fix round 1): adding a track must not move the world's trees. Every tree the hub has without Enzo
+// comes out identical with it (position, size, turn, shade, and whether the phone and low tiers draw it), except those Enzo's
+// own ground clears (worldClear false with Enzo in the world: its track, run-off, embankments and road); Enzo's woods are added
+// after them. y is left out: it follows the ground, which Enzo's road flattens beside it.
+const { worldClear } = await import('../ecosystem/js/trees.js');
+const { buildWorldTrees: build } = await import('../ecosystem/js/trees.js');
+const preEnzo = () => { const { enzo, ...districts } = hub.districts; return { ...hub, districts, tracks: hub.tracks.filter((t) => t.id !== 'enzo-v1'), roads: hub.roads.filter((r) => r.track !== 'enzo-v1' && r.to !== 'enzo') }; };
+function treeList(cfg) {
+  if (cfg) T.configureTerrain(cfg);
+  try {
+    const mesh = build(new THREE.Scene(), pal, { density: treeDensity('phone') }), m = new THREE.Matrix4(), c = new THREE.Color(), out = [];
+    for (let i = 0; i < mesh.userData.total; i++) {
+      mesh.getMatrixAt(i, m); mesh.getColorAt(i, c); const e = m.elements;
+      out.push({ key: `${e[12].toFixed(6)},${e[14].toFixed(6)}`, x: e[12], z: e[14], v: [e[0], e[2], e[5], e[8], e[10], c.r].map((n) => +n.toFixed(9)).join(','), drawn: i < mesh.count });
+    }
+    return out;
+  } finally { T.configureTerrain(hub); }
+}
+test('Circuito Enzo leaves every other tree where it was, and the phone and low tiers keep the same half of them', () => {
+  const before = treeList(preEnzo()), after = treeList(null), byKey = new Map(after.map((t) => [t.key, t]));
+  let kept = 0, cleared = 0;
+  for (const t of before) {
+    if (!worldClear(t.x, t.z)) { cleared++; continue; } // on Enzo's own ground
+    const a = byKey.get(t.key);
+    assert.ok(a, `the tree at ${t.key} is gone`);
+    assert.equal(a.v, t.v, `the tree at ${t.key} changed size, turn or shade`);
+    assert.equal(a.drawn, t.drawn, `the tree at ${t.key} changed half on the phone tier`);
+    kept++;
+  }
+  assert.ok(kept > 1350, `${kept} trees kept`); assert.ok(cleared < 250, `${cleared} cleared by Enzo (its margin, road and the infields of its lobes)`);
+  assert.ok(after.length > kept, 'Enzo adds its own woods');
+  // Its added woods keep off Token & Governance's approach: TREES.approach past the plaza's rim, TREES.approachRoad from the road
+  const old = new Set(before.map((t) => t.key)), added = after.filter((t) => !old.has(t.key));
+  const tok = T.districts().token, road = T.roads.find((r) => r.kind === 'track-road' && r.to === 'enzo');
+  for (const t of added) {
+    assert.ok(Math.hypot(t.x - tok.centre[0], t.z - tok.centre[1]) > tok.radius + TREES.approach, `an added tree at ${t.key} on Token's approach`);
+    assert.ok(segDist(road.pts, t.x, t.z) > TREES.approachRoad, `an added tree at ${t.key} beside the road from Token`);
+  }
+  assert.deepEqual([TREES.approach, TREES.approachRoad], [40, 25]);
+  // trees.js clear() treats a point in a late track's raceway as free of every raceway: every other track is over 100 m away
+  const enzo = T.tracks().find((t) => t.id === 'enzo-v1');
+  for (const o of T.tracks()) if (o !== enzo) assert.ok(Math.min(...o.pts.filter((_, i) => i % 3 === 0).map(([a, b]) => Math.min(...enzo.pts.map(([x, z]) => Math.hypot(x - a, z - b))))) > 100, o.id);
 });
