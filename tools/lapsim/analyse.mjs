@@ -1,6 +1,7 @@
 // Details of a line: splits, sector times against a ghost, path length, grass and air time, sensitivity to lookahead,
 // frame rate, start speed and props, an SVG map, and (with --write) the track's floor and speed limits.
-//   node tools/lapsim/analyse.mjs --track realfi --line out.json [--ghost ghost.json] [--svg out.svg] [--write] [--physics file.json] [--dt 60]
+//   node tools/lapsim/analyse.mjs --track realfi --line out.json [--ghost ghost.json] [--svg out.svg] [--targets] [--write] [--physics file.json] [--dt 60]
+// --targets prints design 7.3's difficulty targets (targets.mjs lapTargets, about a minute); with --write they are recorded under `targets`.
 // --dt is the lap's step as frames per second (60 by default, the floor's convention). A track with an inlet also gets the
 // jump sweep: a straight committed approach at shares of tarmac top, at 1/60 and 1/30, wet or dry; --write records it.
 // The SVG is written as SVG only; render it to PNG by hand with `qlmanage -t -s 2000 -o . out.svg`.
@@ -8,8 +9,9 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { makeSim, trackForCli } from "./sim.mjs";
+import { lapTargets } from "./targets.mjs";
 
-const { values: a } = parseArgs({ options: { track: { type: "string", default: "realfi" }, line: { type: "string" }, ghost: { type: "string" }, svg: { type: "string" }, write: { type: "boolean", default: false }, physics: { type: "string" }, dt: { type: "string", default: "60" } } });
+const { values: a } = parseArgs({ options: { track: { type: "string", default: "realfi" }, line: { type: "string" }, ghost: { type: "string" }, svg: { type: "string" }, write: { type: "boolean", default: false }, targets: { type: "boolean", default: false }, physics: { type: "string" }, dt: { type: "string", default: "60" } } });
 if (!a.line) { console.error("usage: analyse.mjs --track realfi --line out.json [--ghost ghost.json] [--svg out.svg] [--write] [--physics file.json]"); process.exit(2); }
 const track = await trackForCli(a.track);
 const physics = a.physics ? JSON.parse(readFileSync(a.physics, "utf8")) : {};
@@ -82,13 +84,23 @@ if (inlet) {
   if (i0 > 0) { let i1 = i0; while (i1 < P.length - 1 && P[i1][5]) i1++; inlet.line = { entry: P[i0 - 1][3], landS: P[i1][1] }; console.log(`    the line's jump: entry ${P[i0 - 1][3]} m/s, lands at s ${P[i1][1]}`); }
 }
 
+// Design 7.3's difficulty targets (targets.mjs lapTargets): the centreline's gap, the places full throttle costs, the ramp and a lift
+// the centreline does not need, and the "not tedious" numbers (the line's minimum speed and longest lift)
+const targets = a.targets ? lapTargets(cleared, b) : null;
+if (targets) {
+  const T = targets;
+  console.log(`  targets: centrelineGap ${T.centrelineGap}${typeof T.centrelineGap === "number" ? " s" : ` (${T.centreline.reason})`}, liftPlaces ${T.liftPlaces}, usesRampAndLift ${T.usesRampAndLift} (ramp ${T.ramp ?? "none"}), min speed ${T.minSpeed} m/s, longest lift ${T.longestLift} s`);
+  const ms = (v) => (typeof v === "number" ? `${v >= 0 ? "+" : ""}${v} ms` : v);
+  for (const p of T.places) console.log(`    lift s ${p.from}-${p.to}: flat there ${ms(p.flat)}, repaired ${ms(p.repaired)}${p.costs ? "" : " (not needed)"}, centreline ${p.centreline ? "copes flat" : "needs it too"}`);
+}
+
 if (a.write) {
   // sector centreline distance / sector time, the lap's average, and the limits the race server may trust
   const ends = [...gates.map((g) => g.s).slice(1), LEN], starts = [0, ...gates.map((g) => g.s).slice(1)];
   const secSpeeds = seg(splits).map((ms, i) => (ends[i] - starts[i]) / (ms / 1000));
   const avg = LEN / (r.ms / 1000);
   const round1 = (v) => Math.round(v * 10) / 10;
-  const out = { track: a.track, floorMs: r.ms, splits, limits: { maxSpeed: round1(avg * 1.08), segMaxSpeed: round1(Math.max(...secSpeeds) * 1.15) }, physics: cleared.physics, ...(inlet ? { inlet } : {}) };
+  const out = { track: a.track, floorMs: r.ms, splits, limits: { maxSpeed: round1(avg * 1.08), segMaxSpeed: round1(Math.max(...secSpeeds) * 1.15) }, physics: cleared.physics, ...(inlet ? { inlet } : {}), ...(targets ? { targets } : {}) };
   const dir = fileURLToPath(new URL("./results/", import.meta.url));
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}${a.track}.json`, JSON.stringify(out, null, 2) + "\n");

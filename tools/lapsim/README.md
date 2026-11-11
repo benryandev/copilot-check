@@ -39,7 +39,14 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
     `analyse --write` records it in `results/<track>.json`.
 - `opt.mjs`: the hill-climb over the lateral offsets and the throttle (a quarter of the moves lift or restore a run of 1 to 12
   control points). Each wall hit scores a second, so the best line is clean when a clean one exists; `DONE` says if it is not.
-- `analyse.mjs`: splits, the per-sector table (time, centreline speed, the line's min and max), the lifts, wall hits, sector diffs against a ghost, path length, grass and air time, sensitivity to lookahead, frame rate, start
+  The climb itself is `climb(sim, line, { rng, iters, amp, keepOn })`, exported for `targets.mjs`.
+- `targets.mjs`: `lapTargets(sim, line)`, design 7.3's difficulty targets for a line (Circuito Enzo, Task 9): `centrelineGap`
+  (the centreline at full throttle against the line, or `invalid`), `liftPlaces` (the line's lifts, merged when under 30 m
+  apart, that cost: a 400-iteration climb from the line with that place held flat still scores worse than the same climb
+  from the line itself), `usesRampAndLift` (it flies off a ramp, and one of those places is one the centreline at full
+  throttle copes with), and the "not tedious" numbers `minSpeed` and `longestLift`. `results/targets.md` is the record:
+  how each is measured, the Lagoon's figures and every layout round of Circuito Enzo.
+- `analyse.mjs`: `--targets` (about a minute) prints `lapTargets` and, with `--write`, records it under `targets`; splits, the per-sector table (time, centreline speed, the line's min and max), the lifts, wall hits, sector diffs against a ghost, path length, grass and air time, sensitivity to lookahead, frame rate, start
   speed and props, an SVG map, and `--write`.
 - `cut.mjs`: `node tools/lapsim/cut.mjs --track <id>` prints both ratios. `cutLine(track, { wallsAsGates })` returns `{ L, ratio, path }`, the shortest polyline through the gate windows. With
   `wallsAsGates` (the default) each wall section also counts as a 4.5 m window every 6 m. `ratio` is `L` over the lap length.

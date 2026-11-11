@@ -250,3 +250,32 @@ test('Circuito Enzo: a lap started on the deck starts on it, and one started und
     }
   } finally { restore(); }
 });
+
+// The difficulty targets (tools/lapsim/targets.mjs, design 7.3), on the Lagoon's floor line: the reference Circuito Enzo is
+// held to (design 7.7). It misses all three as the design words them; results/targets.md records it.
+test('lapTargets on the Lagoon: centreline 2.868 s off, one place (Turn 1) that costs, no ramp-and-lift', async () => {
+  const { lapTargets } = await import('../tools/lapsim/targets.mjs');
+  const { sim, restore } = await lagoonSim();
+  try {
+    const T = lapTargets(sim, lagoonLine, { repairIters: 150 });
+    assert.equal(T.lineMs, 29694); assert.equal(T.wallHits, 0);
+    assert.equal(T.centrelineGap, 2.868);
+    assert.equal(T.places.length, 1); assert.equal(T.liftPlaces, 1);
+    const [p] = T.places;
+    assert.ok(p.from <= 140 && p.to >= 160, `Turn 1, s ${p.from} to ${p.to}`);
+    assert.equal(p.flat, '+1 hits'); assert.ok(p.repaired > 1000, `held flat even after a climb it costs (${p.repaired})`);
+    assert.equal(p.centreline, false, 'the centreline needs it too');
+    assert.ok(Math.abs(T.ramp - 197.9) < 0.1, 'it flies off the inlet ramp'); assert.equal(T.usesRampAndLift, false);
+    assert.equal(T.minSpeed, 23.1); assert.equal(T.longestLift, 1.37);
+  } finally { restore(); }
+});
+test('opt.mjs climb: keepOn holds the throttle on there, whatever the moves', async () => {
+  const { climb } = await import('../tools/lapsim/opt.mjs');
+  const { sim, restore } = await lagoonSim();
+  try {
+    const keepOn = [20, 21, 22, 23, 24, 25, 26, 27, 28];
+    const r = climb(sim, { ctrl: lagoonLine.ctrl, thr: lagoonLine.thr, DS: lagoonLine.DS, look: lagoonLine.look }, { rng: 3, iters: 60, keepOn });
+    assert.ok(keepOn.every((k) => r.thr[k] === 1), 'held on');
+    assert.ok(lagoonLine.thr.slice(20, 29).some((v) => v === 0), 'the line lifts there');
+  } finally { restore(); }
+});
