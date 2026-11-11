@@ -8,7 +8,8 @@ import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from 
 import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
-import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
+import { shownTrackName, roadEndName, visitorFlags } from "./track-math.js";
+import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, shownRacewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
 import { deckBoxes } from "./overpass-math.js";
 import { activeFor } from "./track-switch-math.js";
 import { buildWater, buildRiverBed, buildBridges, waterRing } from "./water.js";
@@ -701,13 +702,18 @@ export async function runWorld(entry) {
       if (d.plaza === false) continue;
       if (Math.hypot(s.x - d.centre[0], s.z - d.centre[1]) < d.radius + 3) text = d.name;
     }
-    if (!text) text = racewayName(s.x, s.z); // the track whose raceway it is, raced or not
+    // A track hidden from this visitor (track-math.js isHidden: Circuito Enzo until it opens) is never named, on its raceway or on the
+    // road to it: the line reads "On the road" there, as peers.js districtAt does for someone else's row
+    const flags = visitorFlags();
+    if (!text) text = shownRacewayName(s.x, s.z, flags); // the track whose raceway it is, raced or not
     if (!text) {
       const info = roadInfo(s.x, s.z);
       if (info.d < 12) {
         const r = roads[info.road];
         const ahead = Math.cos(s.heading) * -info.tz + Math.sin(s.heading) * -info.tx > 0;
-        text = r.kind === "venue" ? `Road to ${r.venue.name}` : `Road to ${ds[ahead ? r.to : r.from]?.name ?? trackName(r.track) ?? trackDef().name}`;
+        const key = ahead ? r.to : r.from; // a road with no named end (a venue's) keeps the active track's name; a hidden district's end stays unsaid
+        const end = r.kind === "venue" ? r.venue.name : roadEndName(key, r.track, { districts: ds, roads, tracks: tracks() }, flags) ?? (ds[key] || r.track != null ? null : trackDef().name);
+        text = end ? `Road to ${end}` : "On the road";
       } else text = "Off the road";
     }
     if (text !== whereText) { whereText = text; $("where").textContent = text; }
@@ -1027,7 +1033,8 @@ export async function runWorld(entry) {
   };
   // Zone names for the sheet: the hub, or a track's name from the registry (read once, when the sheet first opens)
   let trackNames = null;
-  const zoneName = (z) => (z === "hub" ? "the hub" : trackNames?.[z] || z);
+  // (a track hidden from this visitor is "another track": its registry name and its id both stay unsaid)
+  const zoneName = (z) => (z === "hub" ? "the hub" : shownTrackName(z, tracks(), visitorFlags()) === null && tracks().some((t) => t.id === z) ? "another track" : trackNames?.[z] || z);
   function loadTrackNames() {
     if (trackNames) return;
     trackNames = {};

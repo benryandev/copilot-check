@@ -33,6 +33,19 @@ export function isHidden(track, { local = false, search = "" } = {}) {
   return new URLSearchParams(search).get(trackSlug(track.id)) !== "1";
 }
 
+/** The flags isHidden takes, for the visitor reading `loc` (the page's location; none outside a browser): localhost is "local". */
+export function visitorFlags(loc = globalThis.location) {
+  return { local: !!loc && loc.hostname === "localhost", search: loc ? loc.search : "" };
+}
+
+/** The name the HUD's "where" line may give to the end of a road: the district's name, or for a track's road the track's, or null
+ * when the visitor is not shown that track (the line then reads "On the road"). `world` is { districts, roads, tracks }; `trackId`
+ * is the road's track (a road of kind "track" or "track-road"), if any. */
+export function roadEndName(endKey, trackId, world, flags) {
+  if (endKey != null && world.districts[endKey]) return hiddenDistrict(endKey, world, flags) ? null : world.districts[endKey].name;
+  return trackId == null ? null : shownTrackName(trackId, world.tracks, flags);
+}
+
 /** The stops a visitor may see: every stop, less those tied to a track (`stop.track` is a TRACKS key) that isHidden for `flags`
  * ({ local, search }, as isHidden takes them). A stop naming a track the list does not hold is left out. The world's stop list
  * (terrain.js) and the static pages (tools/site-pages.mjs) both read stops through this, so Circuito Enzo's stop appears exactly
