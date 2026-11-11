@@ -926,8 +926,15 @@ export function ribbonShape(i) {
     },
   };
 }
+// The road's layers, bottom up, and how far each is pulled toward the camera in the depth test (gl.polygonOffset): the dirt
+// ribbon, a track's tarmac on the same triangles, the tarmac's edge lines, a gate's line across the road (raceway.js) 3 cm over
+// it. The factor scales with a surface's depth slope, which is near nothing looking straight down: from the intro's camera
+// 230 m up, where a depth step is about 4 cm, the tarmac's ends (where its triangles stop matching the dirt's) and the gates'
+// lines flickered (Task 11b). The units are a constant number of depth steps, so each layer wins at any distance.
+export const DECAL_OFFSET = { dirt: { factor: -2, units: 0 }, tarmac: { factor: -3, units: -4 }, line: { factor: -4, units: -8 }, gate: { factor: -4, units: -12 } };
+export const decalOffset = (key) => ({ polygonOffset: true, polygonOffsetFactor: DECAL_OFFSET[key].factor, polygonOffsetUnits: DECAL_OFFSET[key].units });
 export function dirtMaterial(extra = {}) {
-  return new THREE.MeshLambertMaterial({ map: dirtTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, ...extra });
+  return new THREE.MeshLambertMaterial({ map: dirtTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, ...decalOffset("dirt"), ...extra });
 }
 
 export function buildRoads(palette) {
@@ -950,11 +957,11 @@ export function buildRoads(palette) {
     if (!stretches.length || rec.road < 0) continue;
     const road = roads[rec.road], shape = ribbonShape(rec.road);
     if (!ribbonMat) {
-      const mk = (factor, order) => {
-        const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: factor });
+      const mk = (layer, order) => {
+        const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...decalOffset(layer) });
         m.userData.order = order; tarmacMats.push(m); return m;
       };
-      ribbonMat = mk(-3, 2); lineMat = mk(-4, 3);
+      ribbonMat = mk("tarmac", 2); lineMat = mk("line", 3);
       ribbonMat.userData.key = "tarmac"; lineMat.userData.key = "tarmacLine";
     }
     for (const st of stretches) {

@@ -4,7 +4,7 @@
 // for racing. The timing lives in race.js; the track itself is a road in content.js.
 
 import * as THREE from "../vendor/three.module.min.js";
-import { trackDef, terrainHeight, districts } from "./terrain.js";
+import { trackDef, terrainHeight, districts, decalOffset } from "./terrain.js";
 import { boardHeader, brandFor } from "./sponsor-math.js";
 import { wallSpots, trackBoxes } from "./walls-math.js";
 import { checkpointFlags, FLAG_W, FLAG_H, FLAG_BASE } from "./flags-math.js";
@@ -97,7 +97,7 @@ function buildGantry(L, parent, gate) {
     }
   });
   redraw();
-  lineAcross(L, parent, gate, 1.6, new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -4 }));
+  lineAcross(L, parent, gate, 1.6, new THREE.MeshBasicMaterial({ map: tex, ...decalOffset("gate") }));
 }
 
 // Checkpoint gates: a flag at each edge of the road and a thin line across it, nothing overhead (flags-math.js), so the
@@ -183,7 +183,7 @@ export function buildRaceway(parent, track, gates) {
   const L = lookOf(parent, track);
   L.gates = gates.length;
   L.beam = new THREE.MeshStandardMaterial({ color: L.brand.band, roughness: 0.6 }); // the gantry's beam, under its banner
-  const lineMat = new THREE.MeshBasicMaterial({ color: L.colour, transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -4 });
+  const lineMat = new THREE.MeshBasicMaterial({ color: L.colour, transparent: true, opacity: 0.85, ...decalOffset("gate") });
   gates.forEach((gate) => (gate.i === 0 ? buildGantry(L, parent, gate) : buildGate(L, parent, gate, lineMat)));
   const tyres = buildTyreWalls(L, parent);
   const sign = buildBoard(L, parent);
