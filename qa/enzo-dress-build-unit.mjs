@@ -98,6 +98,19 @@ test('kerbs: on tarmac only, on the inside of each tarmac corner, each used by t
   for (const s of [120, 680, 880, 1108]) assert.ok(runs.some((r) => s >= r.from && s <= r.to), `a kerb at s ${s}`);
 });
 
+// The checkpoint lines (raceway.js lineAcross: the start line 1.6 m deep, the others 0.6) sit at the kerbs' height with the same
+// decal offset: a kerb under one would shimmer. The world draws each line where terrain.js gatesOf puts it (s rounded to the
+// metre); the track's own gate s is unrounded, so both count
+test('kerbs: every run ends 0.5 m or more short of any checkpoint line', () => {
+  for (const r of kerbRuns(track)) for (const g of track.gates) {
+    const half = g.i === 0 ? 0.8 : 0.3;
+    for (const s of [g.s, Math.round(g.s)]) {
+      const gap = Math.max(r.from - (s + half), (s - half) - r.to);
+      assert.ok(gap >= 0.5 - 1e-9, `the kerb s ${r.from}–${r.to} is ${gap.toFixed(2)} m from gate ${g.i}'s line (s ${s.toFixed(2)})`);
+    }
+  }
+});
+
 test('kerbs: flat on the road\'s edge (0.17 m over the ground, the gate line\'s height), never solid', () => {
   const k = named('kerbs');
   let n = 0;

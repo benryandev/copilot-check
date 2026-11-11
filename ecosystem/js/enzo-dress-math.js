@@ -7,7 +7,14 @@ import { surfaceAt } from "./track-math.js";
 // of the turn, run on `pad` m past either end while the tarmac lasts; a run shorter than `min` m is dropped. Across the road
 // from `inner` m inside its edge to `outer` m past it (over the edge line, inside the ribbon's 0.6 m), in stripes `stripe` m
 // long, `lift` m over the ground: a gate line's height (raceway.js lineAcross), over the tarmac's edge line.
-export const KERB = { radius: 40, probe: 3, pad: 4, min: 6, inner: 1, outer: 0.45, stripe: 1, lift: 0.17 };
+export const KERB = { radius: 40, probe: 3, pad: 4, min: 6, inner: 1, outer: 0.45, stripe: 1, lift: 0.17, gate: 0.5 };
+// A kerb stops `gate` m short of a checkpoint line (raceway.js lineAcross: 1.6 m deep at the start, 0.6 at the others), which
+// sits at the kerb's height with the same decal offset, so the two never overlap and shimmer (review I2). The world draws a
+// line where terrain.js gatesOf puts it, its s rounded to the metre, so the gate's span covers both the exact and the rounded s
+const gateSpans = (track) => (track.gates ?? []).map((g) => {
+  const h = (g.i === 0 ? 0.8 : 0.3) + KERB.gate, r = Math.round(g.s);
+  return [Math.min(g.s, r) - h, Math.max(g.s, r) + h];
+});
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 /** The kerb runs of a track: [{ from, to, side }], side the inside of the turn (+1 the track's right, -1 its left). */
@@ -30,7 +37,10 @@ export function kerbRuns(track) {
     while (t - r.to < KERB.pad && tarmac(t + 0.5)) t += 0.5;
     r.from = f; r.to = t;
   }
-  return runs.filter((r) => r.to - r.from >= KERB.min);
+  // Cut each run round any checkpoint line's span, keeping the pieces either side
+  let out = runs;
+  for (const [a, b] of gateSpans(track)) out = out.flatMap((r) => (b <= r.from || a >= r.to ? [r] : [{ ...r, to: Math.min(r.to, a) }, { ...r, from: Math.max(r.from, b) }]).filter((q) => q.to > q.from));
+  return out.filter((r) => r.to - r.from >= KERB.min);
 }
 
 // A point `off` m to the right of the track at lap distance s, with the track's frame there
