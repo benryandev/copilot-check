@@ -553,7 +553,20 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         // The lap is run up to there first, so the HUD counts the checkpoints a driver would have taken (not "Checkpoint 0 of 11"
         // while passing gate 3): from the start, the page's own race module (race.js raceTick) is taken over the start line and
         // each checkpoint short of the run-up, its clock moved on as a car at 25 m/s would take, then the car is put down
-        if (pick.includes('jump')) {
+        // A track with no stunt jump of its own (Circuito Enzo: its ramp is a plain one) has no jump frame: the nearest stunt
+        // jump is another track's, and its run-up is nowhere near this track's line (final review, 12 Nov)
+        const ownJump = !pick.includes('jump') ? false : await page.evaluate(async () => {
+          const T = await import('/ecosystem/js/terrain.js');
+          const e = window.__eco, c0 = e.car.s, near = (o) => Math.hypot(o.ox - c0.x, o.oz - c0.z);
+          const j = e.jumps.filter((o) => o.stunt).sort((a, b) => near(a) - near(b))[0];
+          if (!j) return false;
+          const x = j.ox - j.fx * 12, z = j.oz - j.fz * 12;
+          let best = Infinity;
+          for (let u = 0; u < T.trackLen; u += 0.5) { const p = T.trackAt(u); best = Math.min(best, Math.hypot(p.x - x, p.z - z)); }
+          return best < 20;
+        });
+        if (pick.includes('jump') && !ownJump) console.log(`jump ${tag}: skipped, this track has no stunt jump of its own`);
+        if (ownJump) {
           await installOcclusion(page);
           const cps = await page.evaluate(async () => {
             const T = await import('/ecosystem/js/terrain.js'), R = await import('/ecosystem/js/race.js');
