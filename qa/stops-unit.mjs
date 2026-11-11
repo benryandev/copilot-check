@@ -74,7 +74,7 @@ test("the tracks' copy obeys Ben's copy rule: each listing line, the Tracks sect
   const stopsPage = readFileSync(new URL('../ecosystem/stops/index.html', import.meta.url), 'utf8');
   const section = /<h2 id="h-tracks">Tracks<\/h2>\s*<p class="district-line">([^<]*)<\/p>/.exec(stopsPage)[1];
   const { trackMapGroup } = await import('../ecosystem/js/map-math.js');
-  const fmt = (ms) => `${ms} ms`, rows = ['ok', 'offline', 'loading'].flatMap((status) => { const g = trackMapGroup({ name: 'x', board: { status, top: [] }, best: { ms: 1, splits: [1] }, fmt }); return [g.note, g.offer?.text]; }).filter(Boolean);
+  const fmt = (ms) => `${ms} ms`, rows = ['ok', 'offline', 'loading', 'closed'].flatMap((status) => { const g = trackMapGroup({ name: 'x', board: { status, top: [] }, best: { ms: 1, splits: [1] }, fmt }); return [g.note, g.offer?.text]; }).filter(Boolean);
   const lines = TRACKS.filter((t) => t.line).map((t) => t.line);
   assert.ok(lines.length >= 1, 'the Lagoon has a line');
   const texts = [...lines, section, ...rows];

@@ -33,6 +33,13 @@ export function isHidden(track, { local = false, search = "" } = {}) {
   return new URLSearchParams(search).get(trackSlug(track.id)) !== "1";
 }
 
+/** Whether the leaderboard has a board for `track`. A track still flagged `hidden: true` is closed on the worker (it answers 404
+ * unknown_track), so race.js makes no board, ghost, event or lap request for it, whoever may see it; removing the flag opens it.
+ * A track this world does not hold (null) keeps the old behaviour. */
+export const boardOpen = (track) => !track?.hidden;
+/** What a closed board says in place of its times (the sign, the Map card, the board list). */
+export const BOARD_CLOSED_NOTE = "This board opens with the track";
+
 /** Whether district `key` is a track's (no plaza) whose name a sign must not show: its track is hidden, or not in this world
  * (the ?fixture= world stands in for Circuito Enzo on its site). `world` is { districts, roads, tracks } as terrain.js has them. */
 export function hiddenDistrict(key, { districts, roads, tracks }, flags) {

@@ -8,7 +8,7 @@ import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, traceP
 import * as THREE from "../vendor/three.module.min.js";
 import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
-import { traceSample, ghostTrace } from "./track-math.js";
+import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
 import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
@@ -18,6 +18,7 @@ import { flyY } from "./peers-math.js";
 const API = "https://copilot-watch.benryan.workers.dev";
 const trackId = () => trackDef()?.id ?? null; // the active track, read per use (null in a world with none)
 const trackOf = (id) => tracks().find((t) => t.id === id) ?? null;
+const closed = (id) => !boardOpen(trackOf(id)); // a hidden track has no board: no race request for it (track-math.js boardOpen)
 const cpCount = () => raceGates.length - 1; // the checkpoints, read live from the configured track
 const NAME_KEY = "eco-race-name";
 const $ = (id) => document.getElementById(id);
@@ -30,6 +31,7 @@ const drop = (k) => { try { localStorage.removeItem(k); } catch {} };
 const sent = new Set();
 function countStage(kind) {
   const track = trackId();
+  if (closed(track)) return;
   if (sent.has(`${track}|${kind}`)) return;
   sent.add(`${track}|${kind}`);
   // An open also says which site linked here (the host alone, nothing when typed in or from this site), for the worker's log
@@ -209,6 +211,7 @@ function drawHud() {
 // The device's saved best on track `id` (the active one by default), opened from the Map's Lap record row: the finish
 // sheet with that lap in it, so posting it is the same form, the same retries and the same messages as after a lap
 export function openBest(id = trackId()) {
+  if (closed(id)) return; // nothing to post to
   const b = offerBest(bestOf(id), Infinity);
   if (!b) return;
   finished = { track: id, ms: b.ms, splits: b.splits, trace: b.trace, prevBest: null, posted: false, saved: true };
@@ -237,7 +240,7 @@ function openFinish() {
   // The name field is right there, like an arcade high-score screen (a visitor couldn't find it
   // behind a "Post" button, 31 Oct), filled in with the last name used on this device
   const form = $("race-form"), name = $("race-name");
-  form.hidden = false;
+  form.hidden = closed(f.track); // a hidden track takes no times
   form.querySelector("button").disabled = false;
   if (!name.value) name.value = load(NAME_KEY) || "";
   $("race-status").textContent = "";
@@ -267,7 +270,7 @@ const REASONS = {
 // The device's best, when it beats this lap and never made the board (a 429 between two quick laps, a missed
 // tap): one button posts it from here
 function showOffer() {
-  const offer = finished ? offerBest(bestOf(finished.track), finished.ms) : null;
+  const offer = finished && !closed(finished.track) ? offerBest(bestOf(finished.track), finished.ms) : null;
   $("race-best-note").hidden = !offer;
   if (offer) $("race-best-time").textContent = formatTime(offer.ms);
 }
@@ -286,6 +289,7 @@ $("race-best-post").addEventListener("click", () => {
 });
 async function postLap(entry, retried = false) {
   const status = $("race-status");
+  if (closed(entry.track)) { status.textContent = BOARD_CLOSED_NOTE + "."; return; }
   const name = $("race-name").value.trim().slice(0, 20);
   if (!name) { status.textContent = "Type a name to post your time."; return; }
   save(NAME_KEY, name);
@@ -355,6 +359,7 @@ function setTop(id, b) {
   listeners.forEach((f) => f(b, id));
 }
 export async function fetchTop(id = trackId()) {
+  if (closed(id)) { if (boards.get(id)?.status !== "closed") setTop(id, { status: "closed", top: [], at: Date.now() }); return; }
   if (fetching.has(id)) return;
   fetching.add(id);
   try {
@@ -375,7 +380,7 @@ export async function fetchTop(id = trackId()) {
 }
 /** Track `id`'s top 10 ({ status, top, at }), the active track's by default; "loading" until its first reply. */
 export function raceBoard(id = trackId()) {
-  if (!boards.has(id)) boards.set(id, { status: "loading", top: [], at: 0 });
+  if (!boards.has(id)) boards.set(id, { status: closed(id) ? "closed" : "loading", top: [], at: 0 });
   return boards.get(id);
 }
 /** f(board, id) on every board reply, for any track. */
@@ -391,7 +396,7 @@ export function topList(b = raceBoard()) {
   if (b.status !== "ok" || !b.top.length) {
     const p = document.createElement("p");
     p.className = "muted race-top-empty";
-    p.textContent = b.status === "offline" ? "Leaderboard offline" : b.status === "loading" ? "Loading the top 10…" : "No times yet. Set the first.";
+    p.textContent = b.status === "closed" ? BOARD_CLOSED_NOTE : b.status === "offline" ? "Leaderboard offline" : b.status === "loading" ? "Loading the top 10…" : "No times yet. Set the first.";
     return p;
   }
   const ol = document.createElement("ol");
@@ -434,7 +439,7 @@ function readGhost(body, id) {
   return { name, ms, splits, trace, synth: !tr, deck, len: t.len, lapS: deck && trace ? traceLapDistances(t, trace) : null };
 }
 async function fetchGhost(id = trackId()) {
-  if (fetchingGhost.has(id)) return;
+  if (closed(id) || fetchingGhost.has(id)) return;
   fetchingGhost.add(id);
   try {
     const ctl = new AbortController();

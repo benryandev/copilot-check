@@ -10,6 +10,7 @@ import { wallSpots, trackBoxes } from "./walls-math.js";
 import { checkpointFlags, FLAG_W, FLAG_H, FLAG_BASE } from "./flags-math.js";
 import { MARKER, markerPos, drapedRing, drapedDisc } from "./focus-math.js";
 import { yawOf, propSpots, boardSpot, BOARD_LIFT, GANTRY_TOP } from "./raceway-math.js";
+import { BOARD_CLOSED_NOTE } from "./track-math.js";
 import { markKeep } from "./freeze.js";
 import {
   M, accent, box, cyl, mesh, canvasTexture, colliders, redraws, addCollider, addProp, orientedBox, tintedBasic, makeLabel,
@@ -234,7 +235,7 @@ function buildBoard(L, parent) {
     if (status !== "ok" || !top.length) {
       ctx.fillStyle = p.sub;
       ctx.font = "500 56px 'Geist Mono', monospace";
-      const msg = status === "offline" ? "Leaderboard offline" : status === "loading" ? "Loading…" : "No times yet. Set the first.";
+      const msg = status === "closed" ? BOARD_CLOSED_NOTE : status === "offline" ? "Leaderboard offline" : status === "loading" ? "Loading…" : "No times yet. Set the first.";
       ctx.fillText(msg, 70, 260);
       return;
     }

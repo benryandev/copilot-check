@@ -54,3 +54,21 @@ test('surfaceAt: tarmac inside a stretch, dirt everywhere else and on a track wi
   assert.equal(surfaceAt(t, 50), 'tarmac'); assert.equal(surfaceAt(t, 150), 'dirt');
   assert.equal(surfaceAt(resolveTrack({ id: 'u', half: 6, points: [[-100, -30], [100, -30], [100, 30], [-100, 30]] }), 50), 'dirt');
 });
+
+// A track still flagged hidden is closed on the leaderboard worker: the site makes no race request for it (race.js), whoever is looking.
+import { boardOpen, BOARD_CLOSED_NOTE } from '../ecosystem/js/track-math.js';
+import { trackMapGroup } from '../ecosystem/js/map-math.js';
+test('boardOpen: a track with hidden: true has no board, one without the flag does, whoever may see it', () => {
+  assert.equal(boardOpen({ id: 'e', hidden: true }), false);
+  assert.equal(boardOpen({ id: 'l' }), true);
+  assert.equal(boardOpen({ id: 'l', hidden: false }), true);
+  assert.equal(boardOpen(null), true, 'a track this world does not hold keeps the old behaviour');
+});
+test('the closed board has one plain line, and the Map card shows it with no post offer', () => {
+  assert.equal(BOARD_CLOSED_NOTE, 'This board opens with the track');
+  const g = trackMapGroup({ name: 'x', board: { status: 'closed', top: [] }, best: { ms: 5, splits: [1] }, fmt: String });
+  assert.equal(g.note, BOARD_CLOSED_NOTE);
+  assert.equal(g.offline, false);
+  assert.equal(g.offer, null);
+  assert.ok(trackMapGroup({ name: 'x', board: { status: 'ok', top: [] }, best: { ms: 5, splits: [1] }, fmt: String }).offer, 'an open board still offers');
+});
