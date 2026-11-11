@@ -106,8 +106,9 @@ A line tuned to the millisecond is sensitive: a different lookahead, 1/120 s ste
 lap into a missed checkpoint. `analyse.mjs` prints that sensitivity on purpose. Treat the floor as the time at `look 9`, 1/60 s,
 24 m/s.
 
-`qa/fixtures/lapsim/line-enzo-39482.json` is Circuito Enzo's floor line (197 control points at 6 m, with its throttle): the
-best clean lap of six runs on the layout of 11 Nov 2026 (three from the centreline at 10,000 iterations, rng 11, 12 and 13:
-39.759, 39.482, 40.206; three from the centreline lifting at Turn 1 and the hairpin: 40.322, 39.872, 40.641). The runs
-disagree by up to 1.2 s, so the floor is the best found, not a converged one: `results/targets.md` has every round.
+`qa/fixtures/lapsim/line-enzo-39359.json` is Circuito Enzo's floor line (197 control points at 6 m, with its throttle): the
+best clean lap of a longer run on the layout of 11 Nov 2026 (16 climbs of 30,000 iterations in two stages, all clean: stage 1
+from the previous best 39.417 to 39.471 and from the centreline 39.408 to 39.990, stage 2 from the two fastest 39.359 to
+39.417). The earlier six runs (best 39.482) disagreed by up to 1.2 s; the longer run is closer to converged, but the floor is
+still the best found: `results/targets.md` has every round.
 `qa/lapsim-unit.mjs` pins its replay to the ms, clean, and the recorded targets against the Lagoon's.

@@ -208,7 +208,7 @@ Two more lifts on the line do not count: Turn 1 (s 99 to 105, 29.9 to 28.9 m/s, 
 both under the 50 ms the noise between two repair climbs reaches. Even walled inside, Turn 1 at r 12 is near flat: the line
 uses the grass on its outside (grass beside tarmac steers as tarmac).
 
-Floor 39.482 s, 1,181.3 m, 30 m/s average; limits maxSpeed 32.3, segMaxSpeed 42.4 (the boosted run under the bridge).
+Floor 39.482 s, 1,181.3 m, 30 m/s average; limits maxSpeed 32.3, segMaxSpeed 42.4 (the esses, sector 7, s 703 to 802: 36.84 m/s on this line, times 1.15; it is not the boosted run under the bridge).
 
 ## Verdict
 
@@ -226,3 +226,47 @@ Short of the design's own numbers on two: three places, and a ramp-and-lift. Wha
   running north and the under arm north east, it can only turn about 45 degrees, so that means re-angling the north lobe
   (the start straight, the stand, the board and the road from Token all move).
 Both are bigger changes than a layout round, and the hairpin and the south west corner already carry the lap.
+
+## Longer run (11 Nov 2026): floor 39.359 s
+
+The six runs above were not converged, so a longer one: 16 climbs of 30,000 iterations in two stages (`opt.mjs`, the same
+physics, 1/60 s, look 9). All 16 finished clean (0 wall hits).
+
+| Stage | Start | Results (s) |
+|---|---|---|
+| 1 | the previous best (39.482) | 39.417, 39.459, 39.464, 39.471 |
+| 1 | the centreline | 39.408, 39.541, 39.659, 39.990 |
+| 2 | the two fastest of stage 1 | 39.359, 39.408, 39.408, 39.408, 39.417, 39.417 |
+| 2 | two fresh centreline starts | 39.565, 39.936 |
+
+The floor is the best, **39.359 s** (`qa/fixtures/lapsim/line-enzo-39359.json`, which replaces `line-enzo-39482.json`), 123 ms
+under the old floor. Stage 2 gained only 49 ms on stage 1's best (39.408), and three climbs ended on 39.408, so the lap is
+closer to converged than the 1.2 s spread of the first six runs, but it is still the best found, not proved minimal. The fresh
+centreline starts (39.565, 39.936) ended above it again.
+
+**Replay.** The fixture replays to 39,359 ms at look 9 and 1/60 s, valid, 0 wall hits (look 7, 8, 10, 11 and 1/30 s miss a
+gate, as before; 1/120 s gives 39.392).
+
+**The figures** (`analyse.mjs --targets --write`):
+
+| Target | 39.482 floor | 39.359 floor | The Lagoon (the bar) |
+|---|---|---|---|
+| centrelineGap | `invalid` | `invalid` (misses gate 1) | 2.868 s |
+| liftPlaces | 2 | 3: Turn 1 (s 105 to 123, repaired +68 ms), the hairpin (s 651 to 681, +1,877 ms), the south west corner (s 849 to 873, +472 ms) | 1 |
+| usesRampAndLift | false | false (the ramp is taken, at s 925.5; all three lifts are ones the centreline needs too) | false |
+| min speed | 19.4 m/s | 19.4 m/s (the hairpin) | 23.1 |
+| longest lift | 1.07 s | 1.07 s | 1.37 s |
+
+Turn 1 now counts as a place only because the line lifts there for 18 m (s 105 to 123, 29.9 to 27.4 m/s); held flat it costs
+76 ms, and the repair climb recovers it to +68 ms, only just over the 50 ms noise between two repair climbs. Treat the third
+place as marginal. The south west corner's cost fell from +1,103 to +472 ms because the new line takes it differently, so that
+place is worth less than before.
+
+**Limits.** maxSpeed 32.4 (32.3 before: the lap is faster, so its average centreline speed is higher; the higher value is
+kept). segMaxSpeed 42.4, unchanged. Re-measured on the new line: the fastest sector is sector 7, the esses (gates 5 to 6, s 703
+to 802, 99 m in 2,684 ms), at 36.89 m/s, times 1.15 is 42.4 (it was 36.84 m/s on the old line). minMs is 0.97 of the floor,
+38,178 ms (38,298 before).
+
+**Time off the road is not a defect.** The line spends 7.15 s on grass (dirt, 24 m/s top) and cuts the grass where it is
+quicker. The owner has decided this is allowed (Ben, 11 Nov 2026: cutting the grass is allowed), so the floor line's time off
+the road is a feature of the lap, not something to remove or penalise.

@@ -1,21 +1,21 @@
 {
   "track": "enzo",
-  "floorMs": 39482,
+  "floorMs": 39359,
   "splits": [
-    4228,
-    9711,
-    13721,
-    16888,
-    22767,
-    25004,
-    27691,
-    29440,
-    32704,
-    37405,
-    39482
+    4218,
+    9630,
+    13625,
+    16792,
+    22683,
+    24918,
+    27602,
+    29347,
+    32584,
+    37283,
+    39359
   ],
   "limits": {
-    "maxSpeed": 32.3,
+    "maxSpeed": 32.4,
     "segMaxSpeed": 42.4
   },
   "physics": {
@@ -40,27 +40,27 @@
     "resolved": true
   },
   "targets": {
-    "lineMs": 39482,
+    "lineMs": 39359,
     "wallHits": 0,
-    "controlMs": 39466,
+    "controlMs": 39359,
     "centreline": {
       "reason": "missed checkpoint 1"
     },
     "centrelineGap": "invalid",
     "places": [
       {
-        "from": 99,
-        "to": 105,
-        "flat": "invalid",
-        "repaired": 8,
-        "costs": false,
+        "from": 105,
+        "to": 123,
+        "flat": 76,
+        "repaired": 68,
+        "costs": true,
         "centreline": false
       },
       {
         "from": 651,
         "to": 681,
         "flat": "+2 hits",
-        "repaired": 1739,
+        "repaired": 1877,
         "costs": true,
         "centreline": false
       },
@@ -68,20 +68,12 @@
         "from": 849,
         "to": 873,
         "flat": "invalid",
-        "repaired": 1103,
+        "repaired": 472,
         "costs": true,
-        "centreline": false
-      },
-      {
-        "from": 939,
-        "to": 957,
-        "flat": 1,
-        "repaired": 12,
-        "costs": false,
         "centreline": false
       }
     ],
-    "liftPlaces": 2,
+    "liftPlaces": 3,
     "ramp": 925.5,
     "usesRampAndLift": false,
     "minSpeed": 19.4,

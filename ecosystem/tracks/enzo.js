@@ -102,5 +102,5 @@ export default {
   // The top 10 board in the north lobe's infield, 36 m past the line and 33 m off it, turned to the grid's chase camera
   board: { at: [29, 176], face: [62, 115] },
   bridge: { height: 4.6, run: 46, over: "first" },
-  floorMs: 39482,
+  floorMs: 39359,
 };

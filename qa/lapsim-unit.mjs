@@ -283,8 +283,8 @@ test('opt.mjs climb: keepOn holds the throttle on there, whatever the moves', as
 // Circuito Enzo's floor (Task 9): the recorded floor line replays to results/enzo.json's floorMs, clean, and the difficulty
 // targets recorded there (tools/lapsim/targets.mjs, design 7.3) are at least the Lagoon's (design 7.7). The Lagoon, measured
 // the same way, misses all three as the design words them (centrelineGap 2.868 s, 1 place, no ramp-and-lift:
-// results/targets.md), so by decision 1 of Task 9 its figures are the bar. Circuito Enzo's: centreline invalid, 2 places
-// (the hairpin and the south west corner), the ramp taken but no lift the centreline copes without.
+// results/targets.md), so by decision 1 of Task 9 its figures are the bar. Circuito Enzo's: centreline invalid, 3 places
+// (Turn 1, the hairpin and the south west corner), the ramp taken but no lift the centreline copes without.
 const enzoRes = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8'));
 const enzoLine = JSON.parse(readFileSync(`qa/fixtures/lapsim/line-enzo-${enzoRes.floorMs}.json`, 'utf8'));
 const enzoDef = (await import('../ecosystem/tracks/enzo.js')).default;
