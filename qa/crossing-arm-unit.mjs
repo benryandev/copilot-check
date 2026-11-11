@@ -29,10 +29,13 @@ test('off the footprint: an embankment is the over arm and beside the deck the u
     const [x, z] = at(deck, u, v);
     for (const level of [0, 1]) assert.ok(lapGap(T.lapDistance(x, z, level), deck.sOver + u, track.len) < 2, `embankment u ${u} v ${v} level ${level}: ${T.lapDistance(x, z, level)}`);
   }
-  // Beside the deck, on level 0 ground near the over arm's centreline line
+  // Beside the deck, on level 0 ground near the over arm's centreline line. Such a point is some 9 m along the under arm from
+  // the crossing (the arms cross at about 90 degrees), so the lap distance expected is sUnder plus that run along the under arm
+  const pu = track.at(deck.sUnder);
   for (const [u, v] of [[deck.halfLen - 1, deck.halfW + 2], [-deck.halfLen + 1, -deck.halfW - 3]]) {
     const [x, z] = at(deck, u, v);
-    assert.ok(lapGap(T.lapDistance(x, z, 0), deck.sUnder, track.len) < 12, `beside u ${u} v ${v}: ${T.lapDistance(x, z, 0)}`);
+    const want = deck.sUnder + (x - pu.x) * pu.fx + (z - pu.z) * pu.fz;
+    assert.ok(lapGap(T.lapDistance(x, z, 0), want, track.len) < 2, `beside u ${u} v ${v}: ${T.lapDistance(x, z, 0)} vs ${want}`);
   }
 });
 
