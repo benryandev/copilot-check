@@ -21,8 +21,9 @@ const BEST = { ms: 27500, splits: [9230, 13100, 18300, 21800, 23900], trace: nul
 
 /** `name` is the output stem: tools/out/showcase/<name>.mp4, <name>-forum.mp4 and <name>-frames/. With --size=WxH the
  *  stem gains -WxH (trailer-1600x1200), so a cut at another frame size sits beside the default one and shares none of
- *  its segments (the Awwwards element clips are 4:3 at 1600 × 1200; the posts' cuts stay 16:9). */
-export async function createKit({ name, args = process.argv.slice(2), size = [1280, 720], fps = 30 } = {}) {
+ *  its segments (the Awwwards element clips are 4:3 at 1600 × 1200; the posts' cuts stay 16:9). `query` is added to every
+ *  page's URL (enzo-shots.mjs pins the car's design with &car=N, so day and night show the same car). */
+export async function createKit({ name, args = process.argv.slice(2), size = [1280, 720], fps = 30, query = '' } = {}) {
   const base = args.find((a) => !a.startsWith('--')) || 'http://localhost:8766';
   const only = (args.find((a) => a.startsWith('--shots='))?.slice(8) || '').split(',').filter(Boolean);
   const NO_AUDIO = args.includes('--no-audio');
@@ -60,7 +61,7 @@ export async function createKit({ name, args = process.argv.slice(2), size = [12
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
     page.on('console', (m) => { if (TRACE || m.type() === 'log' && !m.text().startsWith('[eco]')) console.log(m.text()); });
-    await page.goto(`${base}/?mp=0&arrive=${arrive ? 1 : 0}#${theme}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/?mp=0&arrive=${arrive ? 1 : 0}${query}#${theme}`, { waitUntil: 'domcontentloaded' });
     if (arrive) {
       await page.waitForFunction(() => document.body.classList.contains('is-arriving'), null, { timeout: 60000 });
       await page.evaluate(() => { document.getElementById('arrive').style.transition = 'none'; window.__virtual(); });
