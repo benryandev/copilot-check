@@ -33,8 +33,12 @@ test('crates, cones and bales are the Raceway\'s alone', () => {
 const strings = (file) => (readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1').match(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/g) ?? []);
 test('no reader-facing string names Ferrari, a sponsorship or an endorsement', () => {
   const bad = /ferrari|scuderia|sponsor(ed)?|official|partner/i;
-  for (const f of ['ecosystem/tracks/enzo.js', 'ecosystem/js/sponsor-math.js']) {
-    for (const s of strings(f)) assert.doesNotMatch(s, bad, `${f}: ${s}`);
+  // Every file that draws or words something on the track (not stops.js: its Lorenzo stop says "partner" of Strike itself).
+  // Module paths are not reader-facing ("./sponsor-math.js").
+  const files = ['ecosystem/tracks/enzo.js', 'ecosystem/js/sponsor-math.js', 'ecosystem/js/raceway.js', 'ecosystem/js/track-math.js', 'ecosystem/js/overpass.js', 'ecosystem/js/enzo-dress.js'].filter((f) => existsSync(f));
+  assert.ok(files.length >= 5);
+  for (const f of files) {
+    for (const s of strings(f)) if (!/\.m?js["'`]$/.test(s)) assert.doesNotMatch(s, bad, `${f}: ${s}`);
   }
   assert.doesNotMatch(enzo.name + enzo.sponsor.name + boardHeader(enzo) , bad);
 });
