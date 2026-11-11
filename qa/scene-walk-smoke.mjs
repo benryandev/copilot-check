@@ -92,7 +92,9 @@ const tracksIn = await page.evaluate(async () => {
   return out;
 });
 console.log('     raceway groups', tracksIn.groups.map((g) => `${g.key}:${g.id} (${g.meshes} meshes)`).join(', '));
-if (tracksIn.groups.map((g) => g.id).sort().join() !== 'lagoon-v2,realfi-v1') fail(`one raceway group per track expected, got ${tracksIn.groups.map((g) => g.id).join(', ')}`);
+// One group per track in the registry (ecosystem/tracks/tracks.json), hidden tracks included: they are built for everyone
+const registered = Object.keys(JSON.parse(readFileSync(new URL('../ecosystem/tracks/tracks.json', import.meta.url), 'utf8'))).sort().join();
+if (tracksIn.groups.map((g) => g.id).sort().join() !== registered) fail(`one raceway group per track expected (${registered}), got ${tracksIn.groups.map((g) => g.id).join(', ')}`);
 for (const g of tracksIn.groups) if (!(g.meshes > 5)) fail(`${g.id}'s raceway group holds only ${g.meshes} meshes`);
 const wrong = tracksIn.checks.filter((c) => c.visible !== c.want);
 if (wrong.length) fail(`a raceway group culled by the wrong distance: ${wrong.map((c) => `${c.id} at ${c.at} visible ${c.visible}`).join('; ')}`);
