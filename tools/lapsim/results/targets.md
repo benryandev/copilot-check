@@ -212,6 +212,8 @@ Floor 39.482 s, 1,181.3 m, 30 m/s average; limits maxSpeed 32.3, segMaxSpeed 42.
 
 ## Verdict
 
+(Superseded on lift places by the final fix round below: re-measured with the fixed generator, one place.)
+
 At least as hard as the Lagoon on every target (decision 1's bar): the centreline is no lap at all where the Lagoon's is
 2.9 s off, and two real lift decisions against the Lagoon's one, each worth more than a second if fluffed. Not tedious: the
 slowest point is 19.4 m/s and no lift is longer than 1.1 s.
@@ -270,3 +272,64 @@ to 802, 99 m in 2,684 ms), at 36.89 m/s, times 1.15 is 42.4 (it was 36.84 m/s on
 **Time off the road is not a defect.** The line spends 7.15 s on grass (dirt, 24 m/s top) and cuts the grass where it is
 quicker. The owner has decided this is allowed (Ben, 11 Nov 2026: cutting the grass is allowed), so the floor line's time off
 the road is a feature of the lap, not something to remove or penalise.
+
+## Final fix round (12 Nov 2026): floor 38.963 s
+
+The final review found three things wrong with how the 39.359 floor was searched, and all three are fixed:
+
+- **The generator.** `opt.mjs`'s random draws came from an LCG whose product passed 2^53 in a double, so every seed fell into
+  one cycle of 10,466 draws within a few thousand draws. The 16 climbs above had different seed lines but largely the same move
+  stream. It is now mulberry32 (`qa/opt-rng-unit.mjs`).
+- **The corridor.** Every lateral offset was clamped to 18 m, and the 39.359 line sat on the clamp on the long curve. Grass
+  cuts are legal, so the climb now takes `--clamp`; this run used 38 m, past the trees' edge (30 m from the centreline).
+- **What is solid.** The simulator saw the walls, the deck and the gantry only. It now also meets the stand, the tower, the
+  arch's feet, the cypresses, the board's legs and the hub's trees, laid out from the same pure functions the world builds them
+  from (`sim.mjs worldSolids`, `qa/lapsim-solids-unit.mjs`).
+
+**Re-measured, the 39.359 line** (the same line, the fixed generator for the repair climbs): liftPlaces **1**, not 3. Held flat
+and repaired, Turn 1 costs +50 ms (the bar is more than 50) and the south west corner −63 ms: a short climb found the line
+quicker with that corner flat. The hairpin still costs +1,596 ms. The 3 recorded above came partly from the broken generator.
+
+**The run.** 16 climbs of 30,000 iterations in two stages, clamp 38, the world's solids in place, 1/60 s, look 9. All 16 clean.
+
+| Stage | Start | rng | Results (s) |
+|---|---|---|---|
+| 1 | the 39.359 floor line | 101, 102, 103 (amp 0.5) | 39.113, 39.171, 39.323 |
+| 1 | the centreline | 201, 202, 203 | 39.053, 39.114, 39.309 |
+| 1 | the centreline with the 39.359 line's lifts | 301, 302 | 39.140, 39.251 |
+| 2 | stage 1's best (39.053) | 401, 402, 403 (0.5), 404 (0.5) | **38.963**, 39.050, 39.053, 39.053 |
+| 2 | stage 1's second (39.113) | 405, 406, 407 (0.5), 408 (0.5) | 39.060, 39.111, 39.113, 39.113 |
+
+The floor is **38.963 s** (`qa/fixtures/lapsim/line-enzo-38963.json`, which replaces `line-enzo-39359.json`), 396 ms under the
+old floor. Stage 2 gained 90 ms on stage 1's best, and five of its eight climbs moved by under 3 ms, so the lap is near a local
+optimum of this climb; it is still the best found, not proved minimal.
+
+**The line.** It runs up to 25 m off the centreline (on the long curve, s 221), 7.5 s on grass, a path of about 1,096 m
+against the lap's 1,181 (the shortest path through the gate windows is 1,007 m: `cut.mjs`). It takes every gate in order on
+both lobes: no cut skips part of the lap. The nearest solid thing it passes is the timing tower, 5.6 m from the car's centre
+(the car's radius is 1.6 m); the nearest tree's trunk is 30 m away. Replay: 38,963 ms at look 9 and 1/60 s, clean; 1/120 s gives 38.997, 1/30 s misses checkpoint 2,
+and look 7, 8, 10 and 11 do not complete (a line tuned to the millisecond, as before).
+
+**The phone tier.** Phones and low-tier machines draw, and make solid, half the trees. A 2,000-iteration climb from stage 1's
+best with the phone's half of the trees found nothing faster than the same climb with all of them (39.053 both): the lines run
+inside the trees' 30 m margin, so the trees do not bind the floor.
+
+**The figures** (`analyse.mjs --targets --write`):
+
+| Target | 39.359 floor (re-measured) | 38.963 floor | The Lagoon (the bar) |
+|---|---|---|---|
+| centrelineGap | `invalid` | `invalid` (misses gate 1) | 2.868 s |
+| liftPlaces | 1 (the hairpin) | 1: the hairpin (s 657 to 687, flat it hits the wall, repaired +1,658 ms); the south west corner's lift (s 849 to 867) repairs to −25 ms, so it does not count | 1 |
+| usesRampAndLift | false | false (the ramp is taken, at s 925.5) | false |
+| min speed | 19.4 m/s | 21.1 m/s (the hairpin) | 23.1 |
+| longest lift | 1.07 s | 0.90 s | 1.37 s |
+
+At least as hard as the Lagoon on every target (decision 1's bar), with the margin thinner than the earlier verdict said: one
+lift place, as the Lagoon, where the earlier measurement claimed three. The wide line takes Turn 1 flat.
+
+**Limits.** maxSpeed is now max(average × 1.08, the floor lap's fastest second + 0.5): the ramp's boost carries onto the
+tarmac and holds the car near 36 m/s for about 4 s, and the worker refused the 39.359 floor lap itself at 32.4 (`bad_trace`,
+speed; final review C1). On the 38.963 line: average 30.32 m/s (× 1.08 = 32.7), fastest second 35.80 m/s at 34.4 s, so
+maxSpeed **36.3**. segMaxSpeed **43.9** (sector 7, the esses, 99 m in 2,593 ms: 38.2 m/s × 1.15; it was 42.4). minMs **37,794**,
+0.97 of the floor (the margin is the owner's and unchanged). The worker runs the floor lap through its own check
+(copilot-watch `test/floor-laps.test.js`).

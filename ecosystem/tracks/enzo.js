@@ -114,5 +114,5 @@ export default {
     cypress: { off: -13, step: 8, runs: [[1120, 1144], [56, 96]] },
   },
   bridge: { height: 4.6, run: 46, over: "first" },
-  floorMs: 39359,
+  floorMs: 38963,
 };

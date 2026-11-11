@@ -319,7 +319,8 @@ test('Circuito Enzo: the floor line replays to results/enzo.json\'s floorMs, cle
 });
 // The bar is decision 1's (results/targets.md): at least the Lagoon's figure on each target, liftPlaces 1 or more. This asserted
 // 2 or more while the floor line measured 3 places; re-measured with the optimiser's fixed generator (12 Nov 2026) the 39.359
-// line counts 1 (held flat and repaired, Turn 1 costs +50 ms and the south west corner -63 ms), so it holds the Lagoon's bar.
+// line counts 1 (held flat and repaired, Turn 1 costs +50 ms and the south west corner -63 ms), and so does the 38.963 floor
+// (the hairpin), so it holds the Lagoon's bar.
 test('Circuito Enzo: the recorded targets are at least the Lagoon\'s: centreline invalid or 2.868 s off, at least its one place, the ramp taken', () => {
   const T = enzoRes.targets;
   assert.ok(T, 'results/enzo.json records targets (analyse.mjs --targets --write)');
