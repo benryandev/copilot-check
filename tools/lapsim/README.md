@@ -30,6 +30,13 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
     6 s. It returns `{ lip, past, wet, boost }`: `lip` the speed on the take-off frame, `past` metres past the lip at landing,
     `wet` and `boost` as `inletJump`'s. A track without an inlet or walls throws.
   - Colliders are `trackBoxes(track)` from `walls-math.js` (the tyre walls and, on a bridged track, the deck's parapets and piers, each on the level it blocks) plus the gantry posts, so the tool and the world agree on them.
+    With `solids: "world"` (the default since 12 Nov 2026) they also hold `worldSolids(track)` within `reach` (50 m) of the
+    centreline: the track's stands (`stands.js standBoxes`), Circuito Enzo's dressing (`enzo-dress-math.js dressBoxes`: the
+    tower, the arch's feet, the cypresses), the board's legs (`raceway-math.js boardLegBoxes`) and, on the hub, the trees
+    (`trees.js worldTreeSpots`, laid out clear of the raceway colliders as the runner lays them; `treeDensity: 0.5` keeps the
+    phone and low tiers' half). `sim.world` lists them with their `kind`. `solids: "track"` is the walls and gantry alone, as
+    every floor before then was searched; the Raceway's and the Lagoon's floor lines run inside 18 m, where nothing else
+    stands, and replay to the same ms either way (`qa/lapsim-solids-unit.mjs`).
   - `props: "cleared"` removes the bales, crate stacks and cones. This is the floor's convention: the record holders' laps
     were driven with the props knocked out of the way, and the floor must be a time a clean lap can approach. `props: "placed"` puts
     the Raceway's props back (the Raceway only: no other track has props) (they cost about 1.3 s on the leader's line, and a bale hit can break the line outright).
@@ -39,7 +46,15 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
     `analyse --write` records it in `results/<track>.json`.
 - `opt.mjs`: the hill-climb over the lateral offsets and the throttle (a quarter of the moves lift or restore a run of 1 to 12
   control points). Each wall hit scores a second, so the best line is clean when a clean one exists; `DONE` says if it is not.
-  The climb itself is `climb(sim, line, { rng, iters, amp, keepOn })`, exported for `targets.mjs`.
+  The climb itself is `climb(sim, line, { rng, iters, amp, clamp, keepOn })`, exported for `targets.mjs`. `clamp` (`--clamp`,
+  18 m by default) bounds every lateral offset; a line file records the clamp it was searched in. The moves come from
+  `seeded(rng)`, mulberry32 since 12 Nov 2026: the LCG before it collapsed every seed onto one 10,466-draw cycle
+  (`qa/opt-rng-unit.mjs`), so climbs before then with different seeds largely replayed the same moves. Their recorded lines
+  are still valid laps; a seeded climb now moves differently.
+- `post-body.mjs`: `postedLap(sim, r)` is the body the page posts for a lap (`race.js`: splits, the 10 Hz trace in the track's
+  frame, thinned to 600 samples); `peakWindow(trace)` its fastest second as the worker measures it; `maxSpeedFor(avg, peak)`
+  the trace speed limit a floor sets. The worker re-drives every floor fixture through its own lap check with them
+  (copilot-watch `test/floor-laps.test.js`).
 - `targets.mjs`: `lapTargets(sim, line)`, design 7.3's difficulty targets for a line (Circuito Enzo, Task 9): `centrelineGap`
   (the centreline at full throttle against the line, or `invalid`), `liftPlaces` (the line's lifts, merged when under 30 m
   apart, that cost: a 400-iteration climb from the line with that place held flat still scores more than 50 ms worse

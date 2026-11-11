@@ -36,10 +36,11 @@ const boxes = group.userData.boxes;
 const { trackForCli, makeSim } = await import('../tools/lapsim/sim.mjs');
 const line = await (async () => {
   const hub = T.terrainConfig(), t = await trackForCli('enzo'), sim = await makeSim({ track: t });
-  const l = JSON.parse(readFileSync('qa/fixtures/lapsim/line-enzo-39359.json', 'utf8'));
+  const floorMs = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8')).floorMs;
+  const l = JSON.parse(readFileSync(`qa/fixtures/lapsim/line-enzo-${floorMs}.json`, 'utf8'));
   const r = sim.runLap(sim.pathFrom(l.ctrl, l.DS), { look: l.look, thrFn: sim.throttleFrom(l.thr, l.DS), log: true });
   T.configureTerrain(hub);
-  assert.equal(r.ms, 39359);
+  assert.equal(r.ms, floorMs);
   return r.path.map((p) => [p[1], p[2], p[7], p[8]]);
 })();
 
