@@ -2,18 +2,21 @@
   "enzo-v1": {
     "name": "Circuito Enzo",
     "checkpoints": [
-      136,
-      293,
-      391,
+      131,
+      298,
+      394,
       474,
-      649,
-      711,
-      795,
-      868,
-      978,
-      1149
+      639,
+      703,
+      802,
+      849,
+      954,
+      1115
     ],
-    "length": 1215
+    "length": 1181,
+    "minMs": 38298,
+    "maxSpeed": 32.3,
+    "segMaxSpeed": 42.4
   },
   "lagoon-v2": {
     "name": "The Lagoon",

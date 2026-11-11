@@ -1,0 +1,227 @@
+# Circuito Enzo: the difficulty targets (Task 9, 11 Nov 2026)
+
+Design 7.3 and 7.7: the optimiser finds the floor, then the floor's line is scored on three targets, and Circuito Enzo must
+score at least as hard as the Lagoon on each. Every figure here comes from `node tools/lapsim/analyse.mjs --track <id> --line
+<line> --targets` (`sim.mjs lapTargets`), at look 9, 1/60 s, 24 m/s start, props cleared (the floor's convention).
+
+## How each target is measured
+
+- **centrelineGap**: the centreline (offset 0) at full throttle, look 9, against the line: its time less the line's, in
+  seconds, or `invalid` when the centreline lap misses a gate. A centreline lap with a wall hit still counts as valid here.
+  Target: `invalid` or 3 s or more.
+- **liftPlaces**: the line's lifts (runs of throttle-off control points, merged when under 30 m apart). A place counts when
+  full throttle there instead loses time, hits a wall or misses a gate (the same line, that place's throttle set to on).
+  Target: 3 or more.
+- **usesRampAndLift**: the line flies off the ramp, and one of the counted places is one the centreline at full throttle
+  copes with (on the road, no wall contact, from 10 m before the lift to 60 m past it): a lift the obvious line does not need.
+- **Not tedious** (decision 3): the line's minimum speed (12 m/s or more) and its longest unbroken lift (about 2.5 s at most).
+
+## The Lagoon (lagoon-v2), the reference
+
+Line `qa/fixtures/lapsim/line-lagoon-29694.json`, floor 29.694 s, clean.
+
+| Target | Lagoon | Design's bar | Met? |
+|---|---|---|---|
+| centrelineGap | 2.868 s (the centreline is valid at 32.562 s, with 1 wall hit) | invalid or >= 3 s | no |
+| liftPlaces | 1 (Turn 1, s 129 to 171: flat there hits a wall; the centreline needs it too) | >= 3 | no |
+| usesRampAndLift | false (it jumps the inlet off the ramp at s 197.9, but its one lift is one the centreline needs as well) | true | no |
+| min speed / longest lift | 23.1 m/s / 1.37 s | | |
+
+**The Lagoon misses all three targets as the design words them.** By decision 1 the bar for Circuito Enzo is therefore
+"at least as hard as the Lagoon" on each: centrelineGap `invalid` or 2.868 s or more; liftPlaces 1 or more; usesRampAndLift
+any (the Lagoon's is false). The design's own numbers (3 s, 3 places, true) are still what the layout rounds aim for.
+
+## Rounds
+
+### Round 0: the layout as Task 8 built it (lap 1,215.4 m)
+
+`opt.mjs --seed centreline --iters 4000`, rng 11, 12, 13 (lines in `tools/out/enzo/r0/`, not committed):
+
+| rng | ms | wall hits |
+|---|---|---|
+| 11 | 41,286 | 0 |
+| 12 | 41,325 | 0 |
+| 13 | 41,127 | 0 |
+
+Spread 0.198 s. Best (rng 13): centrelineGap `invalid` (the centreline misses gate 1 at Turn 1), liftPlaces 1 (Turn 1,
+s 123 to 129, a 0.15 s lift), usesRampAndLift false (it takes the ramp, but its only lift is Turn 1, which the centreline
+needs too), min speed 21.6 m/s, longest lift 0.15 s.
+
+At least as hard as the Lagoon on each, but only just, and nowhere near the design's 3 places: the floor line lifts once,
+for a sixth of a second.
+
+**The hairpin** is taken flat on the centreline at 26 to 28 m/s, with no wall contact and within 1 m of the centreline. It
+is neither slower than 12 m/s nor turned by the walls: it is not a hairpin. Its r 9 arc turns only 82 degrees (the 42.6
+degree r 30 arc and a 28 m straight before it), and on dirt the car turns at 2.2 rad/s, a radius of v / 2.2 (12.6 m at
+27.7 m/s), so cutting 1 m inside the arc is enough. The car is still bleeding the bridge's tarmac speed there (dirt's top is
+24; above it the car eases by only 1 m/s² with the throttle held).
+
+### What makes a lift on this car (probes between rounds 0 and 1, 1,500 iterations each, not kept)
+
+- **x1**: the dirt corners tightened (the hairpin r 30 + r 9 to r 24 + r 7, the esses r 12 to r 9, the south west corner r 20 to
+  r 10, the last corner r 18 to r 10). Floor about 42.1 s; still one place (Turn 1). Tighter dirt corners only slow the car.
+- **x1b**: Turn 1 r 14, and the south west corner on tarmac (a patch from the esses' end to the corner's exit). Two places: Turn 1
+  and the south west corner (flat there costs 175 to 357 ms). The hairpin, still on dirt at a 110 degree r 7, stayed flat.
+- Why: on dirt the car turns at 2.2 rad/s at any speed, a radius of v / 2.2 (10.9 m at dirt's top of 24 m/s), so a dirt
+  corner of less than about 150 degrees can always be taken flat on a wide line. On tarmac the turn rate falls from 2.2 rad/s
+  at 20 m/s to 1.0 at 30 (car-math.js turnRate), a radius of 30 m at tarmac's top, and the car is back at 30 m/s within
+  0.3 s of any lift (a pull of 20 m/s²). A lift is a coast at 5 m/s². So a lift decision on this car is a tight tarmac
+  corner, not a tight dirt one: the layout rounds move tarmac into the corners that should be decisions, and keep the share
+  at 35 to 45% by trimming the arms' tarmac to 35 m either side of the crossing (the rule is 30).
+- **The repair check** (`targets.mjs`): x1b's and x2b's lines showed one-control-point "lifts" on the long curve whose removal
+  made the lap invalid. They were the optimiser's line tuned round a gate, not a corner that needs a lift. A place now counts
+  only when a short climb (400 iterations) from the line with that place held flat still scores worse than the same climb
+  from the line itself.
+
+### Round 1: a real hairpin on tarmac, Turn 1 r 15, the south west corner on tarmac (lap 1,212.5 m)
+
+What moved:
+- The hairpin is now a 160 degree right that tightens, r 22 for 30 degrees then r 9 for 130, on its own tarmac patch, walled
+  both sides as before. Its exit heads back west north west, and a left switchback (r 14) turns the lap down into the esses.
+- Turn 1 r 21 to r 15 (still the tarmac sweeper at the end of the start straight).
+- Tarmac: the under arm from 35 m before the crossing (was 74 m), the over arm 35 m either side of it (was 61 m and 70 m),
+  the hairpin's patch (s 658 to 702) and a patch from the esses' end through the south west corner. 531 m, 43.7%.
+- The esses, the south west corner and the north lobe as before.
+
+`opt.mjs --seed centreline --iters 4000`, rng 11, 12, 13 (`tools/out/enzo/r1/`):
+
+| rng | ms | places that cost (repaired, ms) | min speed | longest lift |
+|---|---|---|---|---|
+| 11 | 40,472 | Turn 1 (+131), hairpin (+1,655); the south west corner not lifted | 18.6 | 1.23 s |
+| 12 | 40,999 | Turn 1 (+100), hairpin (+1,584), south west corner (+206) | 16.5 | 1.67 s |
+| 13 | 41,510 | hairpin (+1,448), south west corner (+236); Turn 1 repaired to -82 (not needed) | 16.4 | 1.68 s |
+
+Spread 1.04 s: not converged at 4,000 iterations. centrelineGap `invalid` throughout (Turn 1, gate 1). usesRampAndLift
+false on all three: they all take the ramp, but each counted lift is one the centreline needs too.
+
+The hairpin is a real decision now (flat there hits its wall; the repaired line loses 1.4 to 1.7 s). Turn 1 at r 15 is
+marginal (worth 0.1 s, and one repair found a flat line). The south west corner is a lift on some lines and not others: its
+r 10 part turns only 90 degrees, and the r 40 part after it is flat, so a wide line nearly takes it flat.
+
+### Round 2: the south west corner as one 130 degree tarmac corner (lap 1,201.2 m)
+
+What moved:
+- The south west corner is now one r 12 arc of 130 degrees (was r 10 for 90 degrees, then r 40 for 42.6), its tarmac patch
+  from the esses' end (s 835.5) to just past its exit (s 909.6).
+- To fit it inside the world's edge (the run-off's outer edge must stay within 530 m of HQ; the north lobe's far corner is
+  already at 503.4 + 26), the esses now end higher: after the switchback, one flick right (r 12, 100 degrees) and one left
+  (r 12, 38 degrees), then an 80 m straight west along y = -122 into the corner. The ramp's lip is 100 m before the under pass.
+- Tarmac 523 m, 43.5%.
+
+`opt.mjs --seed centreline --iters 4000`, rng 11, 12, 13 (`tools/out/enzo/r2/`):
+
+| rng | ms | wall hits | places that cost (repaired, ms) | min speed | longest lift |
+|---|---|---|---|---|---|
+| 11 | 40,419 | 0 | hairpin (+1,882), south west corner (+700); Turn 1 repaired to -50 | 16.5 | 1.67 s |
+| 12 | 40,834 | 1 (not a floor) | Turn 1 (+67), south west corner (+313) | 17.7 | 0.78 s |
+| 13 | 40,869 | 1 (not a floor) | hairpin (+37), south west corner (+679); Turn 1 repaired to -83 | 19.4 | 0.88 s |
+
+The south west corner is a real decision now on every line. Turn 1 at r 15 still is not: two of three repairs take it flat.
+Not converged (rng 12 and 13 not even clean at 4,000 iterations).
+
+### Round 3: Turn 1 r 12 (lap 1,202.5 m)
+
+What moved: Turn 1 r 15 to r 12 (it is still the end of the 180 m start straight, taken at about 24 m/s on the floor line),
+and its exit gate with it. Nothing else.
+
+`opt.mjs --seed centreline --iters 8000`, rng 11, 12, 13 (`tools/out/enzo/r3/`), then each line on for 6,000 more (rng 111,
+112, 113):
+
+| rng | 8,000 | +6,000 | places that cost on the 8,000 line (repaired, ms) |
+|---|---|---|---|
+| 11 | 40,161 clean | 40,143 clean | Turn 1 (+67), hairpin (+1,817), south west corner (+798): 3 |
+| 12 | 40,637, 1 wall hit | 40,537, 1 wall hit | Turn 1 (+17), south west corner (+999) |
+| 13 | 40,897, 1 wall hit | 40,864, 1 wall hit | south west corner (+645); Turn 1 repaired to -36 |
+
+rng 12 and 13 brush the hairpin's outer wall (s 679 and 681) and never leave that basin: the climb scores a hit at a second,
+and lifting clean there costs more than that before it pays. All three lines still take the ramp. The best clean line has
+the design's three places for the first time; usesRampAndLift is false (each counted lift is one the centreline needs too:
+it misses gate 1 at Turn 1, hits the hairpin's wall, and runs 26 m wide onto the grass at the south west corner).
+
+Three runs from a better seed (the centreline lifting where the drivable test lifts, s 55 to 110 and 620 to 675) were
+stopped at about 4,500 iterations (40,527, 41,298, 40,952) when the ground test below forced one more change.
+
+**The ground's vertex budget** (`qa/ground-unit.mjs`: under 0.82 of a full grid at the phone tier) failed on this layout,
+78,338 against 78,294: the south west corner's apex sits 20 m further west in the world than Task 8's corner, and the
+ground's detail box (every road point plus 42 m) widens the whole fine grid with it. The budget is a phone performance
+limit, so the layout moved, not the test.
+
+### Round 4: the south west corner pulled in, the ramp nearer the crossing (lap 1,181.3 m)
+
+What moved:
+- The south west corner's vertex from (-110.4, -120) to (-100, -109), along the under arm's line, and the esses' last
+  straight up to meet it (the left flick's vertex (5, -125) to (5, -117)). The corner is still one r 12 arc of 128 degrees
+  on tarmac. Its apex is 7 m further east in the world, so the ground's detail box is 7 m narrower, and the ground is
+  inside its budget again: 78,076 vertices against 78,294 (Task 8 left 77,814).
+- The under arm is shorter (its straight starts 122 m from the crossing), so the ramp moved with it: its lip is 84 m before
+  the under pass (was 100), 60 m or more from the embankments (tested), and the gate past its landing 64 m before the pass.
+- Tarmac 505 m, 42.8%.
+
+Six runs: the brief's three from the centreline (8,000 iterations), and three from the centreline lifting where the
+drivable test lifts (s 55 to 110 and 620 to 675; 16,000, stopped at about 12,500), then the first three polished for 8,000
+more at half the move size (rng 211 to 213, stopped at about 4,000) (`tools/out/enzo/r4/`):
+
+| rng | from the centreline | polished | from the lifted centreline |
+|---|---|---|---|
+| 11 | 39,666 | 39,663 | 40,511 |
+| 12 | 39,250 | 39,250 | 39,699 |
+| 13 | 39,874 | 39,647 | 40,099 |
+
+All clean. The best, rng 12 (39.250 s): places that cost are the hairpin (+1,886 ms) and the south west corner (+803);
+**Turn 1 is not a lift** (its 6 m lift at 29.9 to 29.0 m/s repairs to -1 ms). The line cuts Turn 1's inside across the
+grass and passes its exit gate 6.2 m in, 1.3 m off the road (a gate's half-width is the road's plus 1.5 m): cut that way an
+r 12 corner is flat at tarmac top. The lap also spends 8.3 s on grass, most of it cutting the long curve's first arc 18 m
+inside (grass beside the track is slow to 19.2 m/s only once the car has bled its speed, at 1 m/s²).
+
+So Turn 1 needs what the Lagoon's Turn 1 has: a wall where the cut would go.
+
+### Round 5: Turn 1's inside walled (lap 1,181.3 m, the layout kept)
+
+What moved: a tyre wall on Turn 1's inside only (side -1, s 101.8 to 141.9), as the Lagoon's Turn 1 has. Nothing else.
+
+Six runs, 10,000 iterations each (`tools/out/enzo/r5/`), all clean:
+
+| rng | from the centreline (the brief's) | from the centreline lifting at s 55 to 110 and 620 to 675 |
+|---|---|---|
+| 11 | 39,759 | 40,322 |
+| 12 | **39,482** | 39,872 |
+| 13 | 40,206 | 40,641 |
+
+**Not converged.** The brief's three seeds disagree by 0.724 s, all six by 1.159 s, against the 0.3 s the task asks for.
+Rounds 3 and 4 showed why: continuing a line for 6,000 to 8,000 more iterations, at full or half move size, gains under
+0.25 s and never closes the gap (each seed settles in its own basin: which side of the long curve's grass to cut, how early
+to lift for the hairpin). The floor recorded is the best clean lap found, 39.482 s; the true floor may be lower by a few
+tenths. minMs is 0.97 of it, 38,298 ms, so a lap could beat the recorded floor by up to 1.18 s before the board refused it.
+
+**The figures** (rng 12, `analyse.mjs --targets --write`, `results/enzo.json`):
+
+| Target | Circuito Enzo | The Lagoon (the bar) | The design's number |
+|---|---|---|---|
+| centrelineGap | `invalid` (misses gate 1 at Turn 1) | 2.868 s | invalid or >= 3 s: met |
+| liftPlaces | 2: the hairpin (s 651 to 681, 26.9 to 19.4 m/s; held flat it hits the wall twice, repaired +1,739 ms) and the south west corner (s 849 to 873, 29.9 to 23.0; repaired +1,103 ms) | 1 | >= 3: **not met** |
+| usesRampAndLift | false (the ramp is taken, at s 925.5; both lifts are ones the centreline needs too) | false | true: **not met** |
+| min speed | 19.4 m/s (the hairpin) | 23.1 | >= 12: met |
+| longest lift | 1.07 s | 1.37 s | <= about 2.5 s: met |
+
+Two more lifts on the line do not count: Turn 1 (s 99 to 105, 29.9 to 28.9 m/s, repaired +8 ms) and s 939 to 957 (+12 ms),
+both under the 50 ms the noise between two repair climbs reaches. Even walled inside, Turn 1 at r 12 is near flat: the line
+uses the grass on its outside (grass beside tarmac steers as tarmac).
+
+Floor 39.482 s, 1,181.3 m, 30 m/s average; limits maxSpeed 32.3, segMaxSpeed 42.4 (the boosted run under the bridge).
+
+## Verdict
+
+At least as hard as the Lagoon on every target (decision 1's bar): the centreline is no lap at all where the Lagoon's is
+2.9 s off, and two real lift decisions against the Lagoon's one, each worth more than a second if fluffed. Not tedious: the
+slowest point is 19.4 m/s and no lift is longer than 1.1 s.
+
+Short of the design's own numbers on two: three places, and a ramp-and-lift. What it would take:
+- **A third place**: a corner on tarmac that turns more than about 130 degrees (only those force a lift on this car; dirt
+  corners never do), walled where the cut would go. Turn 1 is the candidate, but the start straight runs north and the long
+  curve must head west, so Turn 1 turns 90 degrees. Making it a lift means a tighter or longer Turn 1 that eats into the
+  long curve (design feature 3), or walls on both its sides.
+- **A lift the obvious line does not need**: the boost off the ramp lands at 36 m/s, and the last corner (43 degrees) is
+  flat even so. A last corner sharp enough to need a lift at 36 m/s but not at 30 would do it; with the start straight
+  running north and the under arm north east, it can only turn about 45 degrees, so that means re-angling the north lobe
+  (the start straight, the stand, the board and the road from Token all move).
+Both are bigger changes than a layout round, and the hairpin and the south west corner already carry the lap.

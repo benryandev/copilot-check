@@ -42,15 +42,16 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
   The climb itself is `climb(sim, line, { rng, iters, amp, keepOn })`, exported for `targets.mjs`.
 - `targets.mjs`: `lapTargets(sim, line)`, design 7.3's difficulty targets for a line (Circuito Enzo, Task 9): `centrelineGap`
   (the centreline at full throttle against the line, or `invalid`), `liftPlaces` (the line's lifts, merged when under 30 m
-  apart, that cost: a 400-iteration climb from the line with that place held flat still scores worse than the same climb
-  from the line itself), `usesRampAndLift` (it flies off a ramp, and one of those places is one the centreline at full
+  apart, that cost: a 400-iteration climb from the line with that place held flat still scores more than 50 ms worse
+  than the same climb from the line itself, the noise between two such climbs), `usesRampAndLift` (it flies off a ramp, and one of those places is one the centreline at full
   throttle copes with), and the "not tedious" numbers `minSpeed` and `longestLift`. `results/targets.md` is the record:
   how each is measured, the Lagoon's figures and every layout round of Circuito Enzo.
 - `analyse.mjs`: `--targets` (about a minute) prints `lapTargets` and, with `--write`, records it under `targets`; splits, the per-sector table (time, centreline speed, the line's min and max), the lifts, wall hits, sector diffs against a ghost, path length, grass and air time, sensitivity to lookahead, frame rate, start
   speed and props, an SVG map, and `--write`.
 - `cut.mjs`: `node tools/lapsim/cut.mjs --track <id>` prints both ratios. `cutLine(track, { wallsAsGates })` returns `{ L, ratio, path }`, the shortest polyline through the gate windows. With
   `wallsAsGates` (the default) each wall section also counts as a 4.5 m window every 6 m. `ratio` is `L` over the lap length.
-- `results/<track>.json`: what `analyse.mjs --write` recorded. `results/realfi.json` is the Raceway's.
+- `results/<track>.json`: what `analyse.mjs --write` recorded. `results/realfi.json` is the Raceway's; `results/enzo.json`
+  Circuito Enzo's, with its `targets`.
 
 ## Commands
 
@@ -104,3 +105,9 @@ tarmac top and dry at 92% at 1/60 and 1/30, and from the hairpin's exit (`exitJu
 A line tuned to the millisecond is sensitive: a different lookahead, 1/120 s steps or another start speed can turn a 22.9 s
 lap into a missed checkpoint. `analyse.mjs` prints that sensitivity on purpose. Treat the floor as the time at `look 9`, 1/60 s,
 24 m/s.
+
+`qa/fixtures/lapsim/line-enzo-39482.json` is Circuito Enzo's floor line (197 control points at 6 m, with its throttle): the
+best clean lap of six runs on the layout of 11 Nov 2026 (three from the centreline at 10,000 iterations, rng 11, 12 and 13:
+39.759, 39.482, 40.206; three from the centreline lifting at Turn 1 and the hairpin: 40.322, 39.872, 40.641). The runs
+disagree by up to 1.2 s, so the floor is the best found, not a converged one: `results/targets.md` has every round.
+`qa/lapsim-unit.mjs` pins its replay to the ms, clean, and the recorded targets against the Lagoon's.

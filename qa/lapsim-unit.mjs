@@ -230,7 +230,7 @@ async function enzoSim() {
 test('Circuito Enzo: the lap passes over the deck at its over pass and under it at its under pass (heights along the lap)', async () => {
   const { sim, deck, restore } = await enzoSim();
   try {
-    const r = sim.runLap(() => 0, { look: 9, thrFn: (s) => (s >= 75 && s <= 110 ? 0 : 1), log: true }); // lifting for Turn 1 (qa/track-enzo-unit.mjs LIFTS)
+    const r = sim.runLap(() => 0, { look: 9, thrFn: (s) => ((s >= 55 && s <= 110) || (s >= 620 && s <= 675) ? 0 : 1), log: true }); // lifting for Turn 1 and the hairpin (qa/track-enzo-unit.mjs LIFTS)
     assert.ok(r.valid, r.reason);
     const near = (s0) => r.path.filter((p) => Math.abs(p[1] - s0) < 4);
     const over = near(deck.sOver), under = near(deck.sUnder);
@@ -278,4 +278,39 @@ test('opt.mjs climb: keepOn holds the throttle on there, whatever the moves', as
     assert.ok(keepOn.every((k) => r.thr[k] === 1), 'held on');
     assert.ok(lagoonLine.thr.slice(20, 29).some((v) => v === 0), 'the line lifts there');
   } finally { restore(); }
+});
+
+// Circuito Enzo's floor (Task 9): the recorded floor line replays to results/enzo.json's floorMs, clean, and the difficulty
+// targets recorded there (tools/lapsim/targets.mjs, design 7.3) are at least the Lagoon's (design 7.7). The Lagoon, measured
+// the same way, misses all three as the design words them (centrelineGap 2.868 s, 1 place, no ramp-and-lift:
+// results/targets.md), so by decision 1 of Task 9 its figures are the bar. Circuito Enzo's: centreline invalid, 2 places
+// (the hairpin and the south west corner), the ramp taken but no lift the centreline copes without.
+const enzoRes = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8'));
+const enzoLine = JSON.parse(readFileSync(`qa/fixtures/lapsim/line-enzo-${enzoRes.floorMs}.json`, 'utf8'));
+const enzoDef = (await import('../ecosystem/tracks/enzo.js')).default;
+test('Circuito Enzo: the floor line replays to results/enzo.json\'s floorMs, clean, and the module carries that floor', async () => {
+  const { sim, restore } = await enzoSim();
+  try {
+    const r = sim.runLap(sim.pathFrom(enzoLine.ctrl, enzoLine.DS), { look: enzoLine.look, thrFn: sim.throttleFrom(enzoLine.thr, enzoLine.DS), log: true });
+    assert.ok(r.valid, r.reason); assert.ok(Math.abs(r.ms - enzoRes.floorMs) <= 5, `${r.ms} vs ${enzoRes.floorMs}`);
+    assert.equal(r.wallHits, 0, 'a clean lap');
+    assert.equal(enzoDef.floorMs, enzoRes.floorMs);
+    assert.ok(enzoRes.floorMs >= 38000 && enzoRes.floorMs <= 47000, `floor ${enzoRes.floorMs}`);
+    // not tedious (decision 3): no corner under 12 m/s on the floor line, no lift longer than 2.5 s
+    assert.ok(Math.min(...r.path.map((p) => p[3])) >= 12, 'minimum speed 12 m/s');
+    let run = 0, longest = 0; for (const p of r.path) { run = p[9] ? 0 : run + 1; longest = Math.max(longest, run); }
+    assert.ok(longest / 60 <= 2.5, `longest lift ${(longest / 60).toFixed(2)} s`);
+    // the centreline at full throttle is no lap, or 3 s or more off the floor
+    const cl = sim.runLap(() => 0, { look: 9 });
+    assert.ok(!cl.valid || cl.ms - enzoRes.floorMs >= 3000, `centreline ${cl.valid ? cl.ms : cl.reason}`);
+  } finally { restore(); }
+});
+test('Circuito Enzo: the recorded targets are at least the Lagoon\'s: centreline invalid or 2.868 s off, more than one place, the ramp taken', () => {
+  const T = enzoRes.targets;
+  assert.ok(T, 'results/enzo.json records targets (analyse.mjs --targets --write)');
+  assert.equal(T.lineMs, enzoRes.floorMs); assert.equal(T.wallHits, 0);
+  assert.ok(T.centrelineGap === 'invalid' || T.centrelineGap >= 2.868, `centrelineGap ${T.centrelineGap}`);
+  assert.ok(T.liftPlaces >= 2, `liftPlaces ${T.liftPlaces} (the Lagoon 1)`);
+  assert.equal(T.ramp, enzoDef.ramps[0].s, 'the floor line flies off the ramp'); // usesRampAndLift: false, as the Lagoon's
+  assert.ok(T.minSpeed >= 12, `minSpeed ${T.minSpeed}`); assert.ok(T.longestLift <= 2.5, `longestLift ${T.longestLift}`);
 });

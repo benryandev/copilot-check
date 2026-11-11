@@ -16,16 +16,19 @@ import enzo from '../ecosystem/tracks/enzo.js';
 const t = resolveTrack(enzo); // in its own frame, as tracks.json resolves it
 // Each written s in enzo.js and the point it was computed from: [what, s, point]
 const NAMED = [
-  ['the ramp\'s lip, 20 m before', enzo.ramps[0].s + enzo.ramps[0].length + 20, [-50.5, -54.9]],
-  ['the hairpin\'s walls from', enzo.walls[0].from, [77.1, -83.8]], ['the hairpin\'s walls to', enzo.walls[0].to, [77.2, -141]],
-  ['tarmac from', enzo.surface[0].from, [-50.5, -54.9]], ['tarmac to', enzo.surface[0].to, [41, 265]],
-  ['the bridge\'s tarmac from', enzo.surface[1].from, [-41, 44.6]], ['the bridge\'s tarmac to', enzo.surface[1].to, [47.6, -51.7]],
+  ['the ramp\'s lip, 20 m before', enzo.ramps[0].s + enzo.ramps[0].length + 20, [-43.1, -47.1]],
+  ['the hairpin\'s walls from', enzo.walls[0].from, [81.2, -88.4]], ['the hairpin\'s walls to', enzo.walls[0].to, [63.9, -107]],
+  ['Turn 1\'s inside wall from', enzo.walls[1].from, [62, 243.1]], ['Turn 1\'s inside wall to', enzo.walls[1].to, [40, 265]],
+  ['tarmac from', enzo.surface[0].from, [-23.1, -25.2]], ['tarmac to', enzo.surface[0].to, [50, 265]],
+  ['the bridge\'s tarmac from', enzo.surface[1].from, [-24.3, 26.4]], ['the bridge\'s tarmac to', enzo.surface[1].to, [21.8, -23.8]],
+  ['the hairpin\'s tarmac from', enzo.surface[2].from, [81.2, -88.4]], ['the hairpin\'s tarmac to', enzo.surface[2].to, [63.9, -107]],
+  ['the south west corner\'s tarmac from', enzo.surface[3].from, [-47.1, -113]], ['the south west corner\'s tarmac to', enzo.surface[3].to, [-76.6, -83.5]],
 ];
 // The s each gate's comment gives (the gates themselves are placed by their points)
-const GATE_S = [135.5, 293.1, 390.5, 474.0, 649.2, 711.3, 794.9, 868.0, 977.5, 1149.4];
+const GATE_S = [131.5, 297.7, 393.7, 473.5, 639.3, 703.4, 801.5, 849.4, 953.5, 1115.3];
 // Where the drivable lap lifts (lap distance ranges): the centreline is not a racing line, so it coasts into the corners it
 // cannot take flat
-const LIFTS = [[75, 110]]; // Turn 1 (s 104 to 136): flat, the centreline runs wide of gate 1
+const LIFTS = [[55, 110], [620, 675]]; // Turn 1 and the hairpin: the centreline cannot take either flat (it runs wide of gate 1, and into the hairpin's wall)
 const lapDist = (a, b, len) => { const d = Math.abs(a - b) % len; return Math.min(d, len - d); };
 const ahead = (from, to, len) => (to - from + len) % len; // metres from `from` forward to `to` in lap order
 const segDist = (pts, x, z) => {
@@ -38,14 +41,14 @@ const segDist = (pts, x, z) => {
   return best;
 };
 
-test('the module: enzo-v1, hidden, no sponsor yet, the bridge as the design gives it, no floor yet', () => {
+test('the module: enzo-v1, hidden, no sponsor yet, the bridge as the design gives it, the floor the lap optimiser found', () => {
   assert.equal(enzo.id, 'enzo-v1'); assert.equal(enzo.name, 'Circuito Enzo');
   assert.equal(enzo.hidden, true);
   assert.equal(enzo.sponsor, null, 'a later task gives it enzoBTC (sponsor-math.js must learn a second sponsor first)');
   assert.equal(enzo.half, 6);
   assert.deepEqual(Object.keys(enzo.bridge).sort(), ['height', 'over', 'run']);
   assert.equal(enzo.bridge.height, 4.6); assert.equal(enzo.bridge.run, 46); assert.ok(['first', 'second'].includes(enzo.bridge.over));
-  assert.equal(enzo.floorMs, null);
+  assert.equal(enzo.floorMs, JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8')).floorMs, 'results/enzo.json (Task 9)');
   for (const k of ['points', 'start', 'gates', 'ramps', 'walls', 'surface', 'lifts', 'stands', 'board']) assert.ok(k in enzo, k);
 });
 
@@ -154,7 +157,7 @@ test('every written s is the named point\'s s on the resolved track (to 0.5 m)',
   for (const [what, written, point] of NAMED) near(written, sAt(...point), `${what} at [${point}]`);
   assert.deepEqual(t.gates.slice(1).map((g) => Math.round(g.s * 10) / 10), GATE_S, 'the gates\' comments');
   const c = findCrossing(t);
-  near(535.1, c.sOver, 'the over pass'); near(1051.5, c.sUnder, 'the under pass'); near(1215.4, t.len, 'the lap');
+  near(539.1, c.sOver, 'the over pass'); near(1017.4, c.sUnder, 'the under pass'); near(1181.3, t.len, 'the lap');
 });
 
 // No wall but the deck's own parapets stands on a raised arm: within the deck's reach a box that blocks both levels is off
@@ -214,10 +217,12 @@ test('no signpost names it while hidden: not on its road, not as an arm on Token
   assert.match(src, /if \(r\.kind !== "track-road" \|\| namesHidden\(r\.to\)\) return;/, 'no signpost on its road');
 });
 
-test('the registry: enzo-v1 with its checkpoints and length, and no floor or limits yet', async () => {
-  const reg = await generate(), e = reg['enzo-v1'];
-  assert.deepEqual(Object.keys(e).sort(), ['checkpoints', 'length', 'name']);
+test('the registry: enzo-v1 with its checkpoints and length, minMs 0.97 of its floor and the limits from results/enzo.json', async () => {
+  const reg = await generate(), e = reg['enzo-v1'], res = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8'));
+  assert.deepEqual(Object.keys(e).sort(), ['checkpoints', 'length', 'maxSpeed', 'minMs', 'name', 'segMaxSpeed']);
   assert.equal(e.name, 'Circuito Enzo'); assert.deepEqual(e.checkpoints, t.checkpoints); assert.equal(e.length, Math.floor(t.len));
+  assert.equal(e.minMs, Math.round(0.97 * res.floorMs)); assert.equal(e.maxSpeed, res.limits.maxSpeed); assert.equal(e.segMaxSpeed, res.limits.segMaxSpeed);
+  assert.deepEqual(JSON.parse(readFileSync('ecosystem/tracks/tracks.json', 'utf8'))['enzo-v1'], e, 'tracks.json regenerated');
 });
 
 // Drivable (design 7.3): a centreline lap with the lifts at the corners that need one completes, every gate in order, on the
