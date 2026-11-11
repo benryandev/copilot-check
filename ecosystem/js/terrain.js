@@ -469,11 +469,74 @@ export function bankLevel(x, z) {
   for (let i = 0; i < decks.length; i++) { const dk = decks[i]; if (inReach(dk, x, z) && embankmentShare(dk, x, z) > 0.5) return 1; }
   return 0;
 }
-// Each track's world deck, its top set from the ground under its centre (after everything else that shapes the ground)
+// Each track's world deck, its top set from the ground under its centre (after everything else that shapes the ground), and
+// `arms`: for the under arm [0] and the over arm [1], the indices of its road's segments within ARM_SPAN of the crossing
 function placeDecks() {
   const list = recs.flatMap((rec) => { const d = deckOf(rec.track); return d ? [{ ...d, track: rec.track.id, reach: Math.hypot(d.halfLen + d.run, d.halfW + 5) }] : []; });
+  for (const dk of list) dk.arms = [dk.sUnder, dk.sOver].map((s) => armSegments(recOf(dk.track), s));
   decks.splice(0, decks.length, ...list); // embankmentShare is 0 at a deck's own centre, so its height there is the ground's
   for (const dk of list) dk.deckY += groundHeight(dk.x, dk.z, 0);
+}
+
+// ── The right arm at a crossing ───────────────────────────────────────────
+// At a deck the nearest piece of track (roadInfo) may be either arm. trackInfo gives the one a car at (x, z) is on: on the
+// footprint by its level (1 the over arm, anything else the under arm), on an embankment the over arm (the car's level is 0
+// there, but the raised road is the over arm's), beside the deck (within its side slopes' 5 m) the under arm, whose ground it
+// is. Anywhere else, and where roadInfo's nearest road is another road or already the right arm, it is roadInfo's answer.
+// With no deck in the world it is roadInfo with one length check. On a deck the returned object may be a shared scratch
+// one (no allocation per frame): read it at once.
+const ARM_SPAN = 40; // metres of an arm's centreline either side of its pass that it is projected onto
+function armSegments(rec, sTrack) {
+  const r = roads[rec.road], from = roadS(rec, sTrack - ARM_SPAN), span = 2 * ARM_SPAN, out = [];
+  for (let i = 0; i < r.pts.length - 1; i++) {
+    const a = wrapLap(r.len, r.cum[i] - from), b = a + (r.cum[i + 1] - r.cum[i]);
+    if (a <= span || b >= r.len) out.push(i); // starts within the window, or wraps into it
+  }
+  return out;
+}
+const ARM = { d: Infinity, road: -1, t: 0, tx: 0, tz: 1, half: ROAD_HALF };
+// The nearest point of the deck's arm `arm` (0 under, 1 over), as roadInfo gives it, in ARM
+function armInfo(dk, arm, x, z) {
+  const rec = recOf(dk.track), r = roads[rec.road], segs = dk.arms[arm];
+  let bd = Infinity;
+  for (let k = 0; k < segs.length; k++) {
+    const i = segs[k], [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
+    const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz;
+    const u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2));
+    const d = Math.hypot(x - (ax + vx * u), z - (az + vz * u));
+    if (d < bd) { const l = Math.sqrt(l2); bd = d; ARM.d = d; ARM.road = rec.road; ARM.t = (r.cum[i] + l * u) / r.len; ARM.tx = vx / l; ARM.tz = vz / l; ARM.half = r.half; }
+  }
+  return ARM;
+}
+// Which arm of deck `dk` (x, z) belongs to (0 under, 1 over), or -1 when the point is not one a deck decides
+function armOf(dk, x, z, level) {
+  const dx = x - dk.x, dz = z - dk.z, fx = Math.sin(dk.yaw), fz = Math.cos(dk.yaw);
+  const u = Math.abs(dx * fx + dz * fz), v = Math.abs(-dx * fz + dz * fx);
+  if (u <= dk.halfLen) return v <= dk.halfW ? (level === 1 ? 1 : 0) : v <= dk.halfW + 5 ? 0 : -1; // the footprint; beside it
+  return u - dk.halfLen < dk.run && v < dk.halfW + 5 ? 1 : -1; // the embankment (embankmentShare > 0)
+}
+const lapGap = (a, b, len) => Math.abs(wrapLap(len, a - b + len / 2) - len / 2);
+export function trackInfo(x, z, level) {
+  const info = roadInfo(x, z);
+  if (decks.length === 0) return info;
+  for (let i = 0; i < decks.length; i++) {
+    const dk = decks[i];
+    if (!inReach(dk, x, z)) continue;
+    const rec = roadTrack[info.road];
+    if (!rec || rec.track.id !== dk.track) return info; // another road is nearer than either arm
+    const arm = armOf(dk, x, z, level);
+    if (arm < 0) return info;
+    const s = trackS(rec, info.t * roads[rec.road].len), len = rec.track.len;
+    const onArm = lapGap(s, dk.sOver, len) < lapGap(s, dk.sUnder, len) ? 1 : 0; // the arm roadInfo found
+    return onArm === arm ? info : armInfo(dk, arm, x, z);
+  }
+  return info;
+}
+/** Lap distance (metres from the start line) of the nearest point of the track nearest (x, z), on the arm a car on `level` is
+ * on at a crossing (trackInfo); null when the nearest road within roadInfo's reach is not a track's. */
+export function lapDistance(x, z, level) {
+  const info = trackInfo(x, z, level), rec = roadTrack[info.road];
+  return rec ? trackS(rec, info.t * roads[rec.road].len) : null;
 }
 
 // ── Height field ───────────────────────────────────────────────────────
@@ -600,25 +663,26 @@ export function groundHeight(x, z, level) {
   const base = Math.max(terrainHeight(x, z, info, true, dk) + jumpHeight(x, z), bridgeHeight(x, z, info));
   return dk && level !== 0 ? Math.max(base, dk.deckY) : base;
 }
-// Grass grows where the ground isn't road, plaza or river
-export function grassWeight(x, z) {
-  const info = roadInfo(x, z);
+// Grass grows where the ground isn't road, plaza or river. Here, in onDirt, besideTarmac and onTarmac, `level` is the car's
+// (car.js s.level): at a crossing it picks the arm (trackInfo); under a deck with none given it is the under arm's ground.
+export function grassWeight(x, z, level) {
+  const info = trackInfo(x, z, level);
   const w = waterInfo(x, z, 8);
   return flatMask(x, z, info.d, info.half) * smooth(w.half + 0.5, w.half + 3, w.d);
 }
-export const onDirt = (x, z) => { const info = roadInfo(x, z); return info.d < info.half + 0.3 || jumpHeight(x, z) > 0; };
+export const onDirt = (x, z, level) => { const info = trackInfo(x, z, level); return info.d < info.half + 0.3 || jumpHeight(x, z) > 0; };
 // Nearest a tarmac stretch of a track's road (within roadInfo's reach), on it or off it: grass there steers as tarmac
 // (car-math.js steerSurface). False by any track with no tarmac, as RealFi.
-export function besideTarmac(x, z) {
+export function besideTarmac(x, z, level) {
   if (!nearTarmac(x, z)) return false;
-  const info = roadInfo(x, z), rec = roadTrack[info.road];
+  const info = trackInfo(x, z, level), rec = roadTrack[info.road];
   if (!rec || !rec.tarmac) return false;
   return surfaceAt(rec.track, trackS(rec, info.t * roads[rec.road].len)) === "tarmac";
 }
 // Is the point on a track's own road, on a tarmac stretch of its surface list? (False on a track with none, as RealFi.)
-export function onTarmac(x, z) {
+export function onTarmac(x, z, level) {
   if (!nearTarmac(x, z)) return false;
-  const info = roadInfo(x, z), rec = roadTrack[info.road];
+  const info = trackInfo(x, z, level), rec = roadTrack[info.road];
   if (!rec || !rec.tarmac || info.d >= info.half + 0.3) return false;
   return surfaceAt(rec.track, trackS(rec, info.t * roads[rec.road].len)) === "tarmac";
 }

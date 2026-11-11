@@ -173,10 +173,10 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   // Across a bridge deck the ground has two levels (terrain.js groundHeight): s.level is the one the car is on, latched while it
   // is on the deck's footprint (a missing level is 0). With no deck in the world (the hub) the level is 0 and nothing reads it.
   const layered = decks.length !== 0;
-  let level = layered ? s.level || 0 : 0;
-  const dirt = onDirt(s.x, s.z), wet = !s.air && onWater(s.x, s.z); // the air over the river is not water
+  let level = layered ? s.level || 0 : 0; // the surface lookups read it too: at a crossing the arm under the car (terrain.js trackInfo)
+  const dirt = onDirt(s.x, s.z, level), wet = !s.air && onWater(s.x, s.z); // the air over the river is not water
   // The surface: wading is dirt whatever the ground under the water; then the track's tarmac, the road, grass
-  const surface = wet ? "dirt" : onTarmac(s.x, s.z) ? "tarmac" : dirt ? "dirt" : "grass";
+  const surface = wet ? "dirt" : onTarmac(s.x, s.z, level) ? "tarmac" : dirt ? "dirt" : "grass";
   const tarmac = surface === "tarmac", pull = tarmac ? P.tarmac.pull : P.dirt.pull;
   // A jump boost (boost-math.js) raises the top speed for a moment and drives the car there; the brake or the river ends it
   if (s.boost > 0 && (keys.down || wet)) s.boost = 0;
@@ -198,7 +198,7 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   s.steer += (steerIn - s.steer) * Math.min(1, dt * 10);
   const traction = Math.min(1, Math.abs(s.speed) / 8); // how much the wheels can turn the car: none at rest, all of it from 8 m/s
   const grip = s.air ? 0.15 : traction;
-  const steerAs = steerSurface(surface, surface === "grass" && besideTarmac(s.x, s.z)); // grass beside tarmac steers as the tarmac
+  const steerAs = steerSurface(surface, surface === "grass" && besideTarmac(s.x, s.z, level)); // grass beside tarmac steers as the tarmac
   s.heading += s.steer * turnRate(steerAs, Math.abs(s.speed), P) * grip * Math.sign(s.speed) * dt; // tarmac steers less at speed
 
   const fx = -Math.sin(s.heading), fz = -Math.cos(s.heading);
@@ -273,7 +273,7 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
       event = { hit: "ramp" };
     } else if (s.y <= g) {
       event = { landed: -s.vy, airTime: s.airTime };
-      const b = boostFor(s.airTime, onDirt(s.x, s.z) && !onWater(s.x, s.z), s.airHit); // a clean jump pays on landing; not into the river
+      const b = boostFor(s.airTime, onDirt(s.x, s.z, level) && !onWater(s.x, s.z), s.airHit); // a clean jump pays on landing; not into the river
       if (b > 0) { s.boost = b; event.boost = b; }
       s.airHit = false;
       s.squash = Math.min(0.35, -s.vy * 0.03);
