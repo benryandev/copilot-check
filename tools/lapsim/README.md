@@ -17,7 +17,7 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
     and the run stops at `maxT` s, 5 past it. The car starts on the level its start's lap distance puts it on at a bridge deck
     (terrain.js `placeLevel`, as race.js places a car), so a lap started on the deck starts on it.
     `log` records the path while the lap runs, `logAll` from the first frame; each row is
-    `[t, s, lat, speed, dirt, air, boost, x, z, up, wall, y, level]`.
+    `[t, s, lat, speed, dirt, air, boost, x, z, up, wall, y, level, heading]`.
     `wallHits` counts the wall contacts that begin during the lap; a floor is a clean lap (none).
   - `pathFrom(ctrl, DS)` makes a `latFn` from control offsets every `DS` m (Catmull-Rom). `throttleFrom(thr, DS)` makes a `thrFn`
     from one value per control point (a step: each holds for `DS` m around its point). `ghostPath(trace)` makes a `latFn` from a recorded lap.
@@ -76,8 +76,12 @@ A track with walls and an inlet also gets the exit sweep, `exitJump` from 0, 5, 
 recorded under `inlet.exit` with `from` (the walls' end), `lipDist` (the lip's distance past it) and each step's `wadesUpTo`
 (the highest start speed that lands wet).
 
-`--write` records `floorMs` (the analysed line's time), `limits.maxSpeed` (the lap's average centreline speed times 1.08, rounded to
-0.1) and `limits.segMaxSpeed` (the fastest sector's centreline speed times 1.15, rounded to 0.1). A sector's centreline speed is its
+`--write` records `floorMs` (the analysed line's time), `limits.maxSpeed` (the lap's average centreline speed times 1.08, or the
+floor lap's fastest second plus 0.5 m/s when that is higher, rounded to 0.1: `post-body.mjs` `maxSpeedFor`; the fastest second is
+`peakWindow` of the trace the page would post for the lap, `postedLap`, measured as the worker measures it; recorded under
+`speeds` with the average. The average alone set it until 12 Nov 2026, when Circuito Enzo's floor lap, whose ramp boost carries
+onto tarmac at 36 m/s for about 4 s, was refused by the worker for speed. On the Raceway's and the Lagoon's floor laps the rule
+gives the values they were recorded with: `qa/lapsim-limits-unit.mjs`) and `limits.segMaxSpeed` (the fastest sector's centreline speed times 1.15, rounded to 0.1). A sector's centreline speed is its
 centreline distance (the gaps between gate `s` values, and the lap length less the last gate's `s` for the final sector) over its time.
 
 The SVG is written as SVG only. To get a PNG, render it by hand:

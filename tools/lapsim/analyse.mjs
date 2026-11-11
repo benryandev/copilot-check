@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { makeSim, trackForCli } from "./sim.mjs";
 import { lapTargets } from "./targets.mjs";
+import { postedLap, peakWindow, maxSpeedFor } from "./post-body.mjs";
 
 const { values: a } = parseArgs({ options: { track: { type: "string", default: "realfi" }, line: { type: "string" }, ghost: { type: "string" }, svg: { type: "string" }, write: { type: "boolean", default: false }, targets: { type: "boolean", default: false }, physics: { type: "string" }, dt: { type: "string", default: "60" } } });
 if (!a.line) { console.error("usage: analyse.mjs --track realfi --line out.json [--ghost ghost.json] [--svg out.svg] [--write] [--physics file.json]"); process.exit(2); }
@@ -98,9 +99,9 @@ if (a.write) {
   // sector centreline distance / sector time, the lap's average, and the limits the race server may trust
   const ends = [...gates.map((g) => g.s).slice(1), LEN], starts = [0, ...gates.map((g) => g.s).slice(1)];
   const secSpeeds = seg(splits).map((ms, i) => (ends[i] - starts[i]) / (ms / 1000));
-  const avg = LEN / (r.ms / 1000);
-  const round1 = (v) => Math.round(v * 10) / 10;
-  const out = { track: a.track, floorMs: r.ms, splits, limits: { maxSpeed: round1(avg * 1.08), segMaxSpeed: round1(Math.max(...secSpeeds) * 1.15) }, physics: cleared.physics, ...(inlet ? { inlet } : {}), ...(targets ? { targets } : {}) };
+  const avg = LEN / (r.ms / 1000), peak = peakWindow(postedLap(cleared, r).trace); // the floor lap's fastest second, as posted
+  const round1 = (v) => Math.round(v * 10) / 10, round2 = (v) => Math.round(v * 100) / 100;
+  const out = { track: a.track, floorMs: r.ms, splits, limits: { maxSpeed: maxSpeedFor(avg, peak.speed), segMaxSpeed: round1(Math.max(...secSpeeds) * 1.15) }, speeds: { avg: round2(avg), peak1s: round2(peak.speed), peakAt: peak.at }, physics: cleared.physics, ...(inlet ? { inlet } : {}), ...(targets ? { targets } : {}) };
   const dir = fileURLToPath(new URL("./results/", import.meta.url));
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}${a.track}.json`, JSON.stringify(out, null, 2) + "\n");

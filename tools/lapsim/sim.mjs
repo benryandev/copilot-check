@@ -116,7 +116,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
    * Enzo's, about 45 s), with `maxT` 5 s past it.
    * The car starts on the level the start's lap distance puts it on at a bridge deck (terrain.js placeLevel), as race.js
    * places it, so a lap started on the deck starts on it and one started under it starts under it.
-   * Returns { ms, valid, reason, path: [[t,s,lat,speed,dirt,air,boost,x,z,up,wall,y,level]], crossings, hits, wallHits, missed };
+   * Returns { ms, valid, reason, path: [[t,s,lat,speed,dirt,air,boost,x,z,up,wall,y,level,heading]], crossings, hits, wallHits, missed };
    * the path is logged while the lap runs (`log`), or from the first frame (`logAll`).
    * wallHits counts the frames the car first meets a wall (the graze rule's hit frame), a clean lap has none. */
   const SLOW = LEN > 1000 ? 70 : 35;
@@ -169,7 +169,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
           else if (lap.running && !fwd && g.i === lap.next - 1) lap.next--;
         }
       }
-      if (logAll || (log && lap.running)) path.push([Math.round((clock - lap.start) * 1000), Math.round(sCar % LEN), +pr.lat.toFixed(2), +S.speed.toFixed(2), info.dirt ? 1 : 0, S.air ? 1 : 0, +S.boost.toFixed(2), S.x, S.z, up ? 1 : 0, S.wall ? 1 : 0, +S.y.toFixed(2), S.level || 0]);
+      if (logAll || (log && lap.running)) path.push([Math.round((clock - lap.start) * 1000), Math.round(sCar % LEN), +pr.lat.toFixed(2), +S.speed.toFixed(2), info.dirt ? 1 : 0, S.air ? 1 : 0, +S.boost.toFixed(2), S.x, S.z, up ? 1 : 0, S.wall ? 1 : 0, +S.y.toFixed(2), S.level || 0, +S.heading.toFixed(3)]);
       if (valid) break;
       if (lap.running && clock - lap.start > slowAfter) { reason = reason || "too slow"; break; }
     }

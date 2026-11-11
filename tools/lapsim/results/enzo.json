@@ -15,8 +15,13 @@
     39359
   ],
   "limits": {
-    "maxSpeed": 32.4,
+    "maxSpeed": 36.4,
     "segMaxSpeed": 42.4
+  },
+  "speeds": {
+    "avg": 30.01,
+    "peak1s": 35.88,
+    "peakAt": 34809
   },
   "physics": {
     "dirt": {
@@ -52,15 +57,15 @@
         "from": 105,
         "to": 123,
         "flat": 76,
-        "repaired": 68,
-        "costs": true,
+        "repaired": 50,
+        "costs": false,
         "centreline": false
       },
       {
         "from": 651,
         "to": 681,
         "flat": "+2 hits",
-        "repaired": 1877,
+        "repaired": 1596,
         "costs": true,
         "centreline": false
       },
@@ -68,12 +73,12 @@
         "from": 849,
         "to": 873,
         "flat": "invalid",
-        "repaired": 472,
-        "costs": true,
+        "repaired": -63,
+        "costs": false,
         "centreline": false
       }
     ],
-    "liftPlaces": 3,
+    "liftPlaces": 1,
     "ramp": 925.5,
     "usesRampAndLift": false,
     "minSpeed": 19.4,

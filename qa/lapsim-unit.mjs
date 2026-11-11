@@ -295,8 +295,8 @@ test('opt.mjs climb: clamp bounds every lateral offset (18 m unless a corridor i
 // Circuito Enzo's floor (Task 9): the recorded floor line replays to results/enzo.json's floorMs, clean, and the difficulty
 // targets recorded there (tools/lapsim/targets.mjs, design 7.3) are at least the Lagoon's (design 7.7). The Lagoon, measured
 // the same way, misses all three as the design words them (centrelineGap 2.868 s, 1 place, no ramp-and-lift:
-// results/targets.md), so by decision 1 of Task 9 its figures are the bar. Circuito Enzo's: centreline invalid, 3 places
-// (Turn 1, the hairpin and the south west corner), the ramp taken but no lift the centreline copes without.
+// results/targets.md), so by decision 1 of Task 9 its figures are the bar. Circuito Enzo's (results/enzo.json): centreline invalid,
+// the places that cost (the hairpin at least), the ramp taken but no lift the centreline copes without.
 const enzoRes = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8'));
 const enzoLine = JSON.parse(readFileSync(`qa/fixtures/lapsim/line-enzo-${enzoRes.floorMs}.json`, 'utf8'));
 const enzoDef = (await import('../ecosystem/tracks/enzo.js')).default;
@@ -317,12 +317,15 @@ test('Circuito Enzo: the floor line replays to results/enzo.json\'s floorMs, cle
     assert.ok(!cl.valid || cl.ms - enzoRes.floorMs >= 3000, `centreline ${cl.valid ? cl.ms : cl.reason}`);
   } finally { restore(); }
 });
-test('Circuito Enzo: the recorded targets are at least the Lagoon\'s: centreline invalid or 2.868 s off, more than one place, the ramp taken', () => {
+// The bar is decision 1's (results/targets.md): at least the Lagoon's figure on each target, liftPlaces 1 or more. This asserted
+// 2 or more while the floor line measured 3 places; re-measured with the optimiser's fixed generator (12 Nov 2026) the 39.359
+// line counts 1 (held flat and repaired, Turn 1 costs +50 ms and the south west corner -63 ms), so it holds the Lagoon's bar.
+test('Circuito Enzo: the recorded targets are at least the Lagoon\'s: centreline invalid or 2.868 s off, at least its one place, the ramp taken', () => {
   const T = enzoRes.targets;
   assert.ok(T, 'results/enzo.json records targets (analyse.mjs --targets --write)');
   assert.equal(T.lineMs, enzoRes.floorMs); assert.equal(T.wallHits, 0);
   assert.ok(T.centrelineGap === 'invalid' || T.centrelineGap >= 2.868, `centrelineGap ${T.centrelineGap}`);
-  assert.ok(T.liftPlaces >= 2, `liftPlaces ${T.liftPlaces} (the Lagoon 1)`);
+  assert.ok(T.liftPlaces >= 1, `liftPlaces ${T.liftPlaces} (the Lagoon 1)`);
   assert.equal(T.ramp, enzoDef.ramps[0].s, 'the floor line flies off the ramp'); // usesRampAndLift: false, as the Lagoon's
   assert.ok(T.minSpeed >= 12, `minSpeed ${T.minSpeed}`); assert.ok(T.longestLift <= 2.5, `longestLift ${T.longestLift}`);
 });
