@@ -98,7 +98,8 @@ ${byDistrict(stops, key).map((s) => renderStop(s, labels, guides)).join('\n')}
 function jsonLd(ctx) {
   const { stops, districts, generated } = ctx;
   // Name and link only: the summaries are already in the page, and repeating 69 of them doubled its size
-  const items = publicStops(stops).map((s, i) => ({ '@type': 'ListItem', position: i + 1, name: `${s.name} (${districts[s.district].name})`, url: `${WORLD_ORIGIN}${stopHref(s.key)}` }));
+  // A track's stop carries its district's name (Circuito Enzo in Circuito Enzo): said once. Other stops keep their bracket as before.
+  const items = publicStops(stops).map((s, i) => ({ '@type': 'ListItem', position: i + 1, name: s.track && s.name === districts[s.district].name ? s.name : `${s.name} (${districts[s.district].name})`, url: `${WORLD_ORIGIN}${stopHref(s.key)}` }));
   const data = {
     '@context': 'https://schema.org',
     '@graph': [

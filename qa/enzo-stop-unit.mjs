@@ -108,9 +108,14 @@ test('shown (the flag off in a copy): the stop, its page entry, its review entry
   assert.match(page, /id="district-enzo"/);
   const n = (c) => Number(/"numberOfItems":(\d+)/.exec(ldOf(c))[1]);
   assert.equal(n(page), n(hid) + 1, 'the ItemList grows by the one stop');
-  assert.match(ldOf(page), /Circuito Enzo \(Circuito Enzo\)/);
+  assert.match(ldOf(page), /"name":"Circuito Enzo"/);
+  assert.doesNotMatch(ldOf(page), /Circuito Enzo \(Circuito Enzo\)/, 'the name is not repeated in brackets');
   assert.match(find(files, 'docs/stops-review.md'), /### Circuito Enzo/);
-  assert.match(find(files, 'ecosystem/llms.txt'), /\[Circuito Enzo\]\(https:\/\/strikedrive\.xyz\/\?track=enzo\)/);
+  // It follows the Raceway: listed as its district's stop only, not again under Tracks (llms.txt and the stops page's Tracks section)
+  assert.doesNotMatch(find(files, 'ecosystem/llms.txt'), /Circuito Enzo/, 'no Tracks line once it has a stop');
+  assert.doesNotMatch(page, /id="track-enzo"/);
+  assert.match(page, /id="track-lagoon"/, 'the Lagoon, which has no stop, keeps its line');
+  assert.match(find(files, 'ecosystem/llms.txt'), /\[The Lagoon\]|Lagoon/);
   assert.ok(page.length > hid.length);
 });
 

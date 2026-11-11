@@ -57,7 +57,8 @@ export const stateKey = (host, path) => (host === 'check' ? path : WORLD_HOST + 
 // on its grid (deeplink-math.js). They are not pages: the old /ecosystem/tracks/<slug>/ pages redirect there (vercel.json),
 // so the sitemap and the state carry none. A hidden track (track-math.js isHidden: Circuito Enzo until it opens) is left out:
 // these pages are the public site, never localhost and never ?enzo=1.
-export const trackListings = (list = TRACKS) => list.filter((t) => t.line && !isHidden(t.track, { local: false, search: '' })).map((t) => ({ key: t.key, name: t.track.name, url: `/?track=${trackSlug(t.track.id)}`, line: t.line }));
+// A track that has a shown stop of its own (the Raceway's, Circuito Enzo's) is listed as that district's stop, not here as well.
+export const trackListings = (list = TRACKS, stops = []) => list.filter((t) => t.line && !isHidden(t.track, { local: false, search: '' }) && !stops.some((s) => s.track === t.key)).map((t) => ({ key: t.key, name: t.track.name, url: `/?track=${trackSlug(t.track.id)}`, line: t.line }));
 
 export function readState() {
   try { return JSON.parse(readFileSync(join(ROOT, STATE_PATH), 'utf8')); } catch { return {}; }
@@ -71,7 +72,7 @@ const isoToday = localToday;
 
 // `trackList` is content.js TRACKS (a test passes a copy with a hidden track's flag removed); the stops are those of the tracks
 // shown on the public site (never localhost, never ?enzo=1), so a hidden track's stop is on no page until `hidden` goes.
-export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), trackList = TRACKS, tracks = trackListings(trackList) } = {}) {
+export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), trackList = TRACKS, tracks = trackListings(trackList, shownStops(STOPS, trackList, { local: false, search: '' })) } = {}) {
   const stops = shownStops(STOPS, trackList, { local: false, search: '' });
   const guides = guidesFile.guides || {};
   const base = { stops, districts: DISTRICTS, order: orderFor(stops), labels: LABELS, guides, tracks };
