@@ -156,9 +156,11 @@ export function keepInWorld(o, r) {
 }
 
 // The latch's argument (car-math.js nextLevel), filled in place each frame so the step allocates nothing
-const LATCH = { level: 0, wasOn: false, on: false, y: 0, deckY: 0, air: false };
-function latch(level, wasOn, dk, s) {
+const LATCH = { level: 0, wasOn: false, on: false, y: 0, deckY: 0, air: false, fromBank: false };
+// (ox, oz) is where the frame started: entering a footprint from an embankment's upper level takes the deck (bankLevel)
+function latch(level, wasOn, dk, s, ox, oz) {
   LATCH.level = level; LATCH.wasOn = wasOn; LATCH.on = dk !== null; LATCH.y = s.y; LATCH.deckY = dk ? dk.deckY : 0; LATCH.air = s.air;
+  LATCH.fromBank = dk !== null && !wasOn && bankLevel(ox, oz) === 1;
   return nextLevel(LATCH);
 }
 
@@ -222,7 +224,7 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   if (layered) {
     wasOn = deckAt(ox, oz) !== null;
     const dk = deckAt(s.x, s.z);
-    meets = dk ? latch(level, wasOn, dk, s) : bankLevel(s.x, s.z);
+    meets = dk ? latch(level, wasOn, dk, s, ox, oz) : bankLevel(s.x, s.z);
   }
   const hit = pushOut(s.x, s.z, CAR_R, meets);
   if (hit) {
@@ -250,10 +252,10 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   s.wet = nowWet;
 
   if (layered) {
-    // Which level the car is on now: off the footprint 0; onto it from the embankment's top the deck, from below the ground;
+    // Which level the car is on now: off the footprint 0; onto it off the embankment's top the deck (in the air too), from below the ground;
     // on it the level it came on with. A car below a deck that flies up into it stops rising there (its roof under the deck).
     const dk = deckAt(s.x, s.z);
-    s.level = level = latch(level, wasOn, dk, s);
+    s.level = level = latch(level, wasOn, dk, s, ox, oz);
     if (dk && level === 0 && s.air && s.y + 1.4 > dk.deckY - 0.6) s.vy = Math.min(s.vy, 0);
   }
   const g = groundHeight(s.x, s.z, level);

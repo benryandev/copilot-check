@@ -3,8 +3,14 @@
 import { deckOf, deckBoxes, deckLocal, armLevel } from "./overpass-math.js";
 
 // Spots every `step` m: "auto" walls the outside of any turn tighter than a 34 m radius; a list walls
-// the listed sides between `from` and `to`. Returns [{ s, side, x, z, fx, fz }].
+// the listed sides between `from` and `to`. Returns [{ s, side, x, z, fx, fz }]. On a bridged track the over arm has no
+// spots within the deck's span (overpass-math.js deckBoxes' parapets are its walls there), so none are drawn or solid.
 export function wallSpots(track, step = 1) {
+  const spots = rawSpots(track, step), deck = spots.length ? deckOf(track) : null;
+  if (!deck) return spots;
+  return spots.filter((p) => armLevel(deck, p.s, track.len) !== 1 || Math.abs(deckLocal(deck, p.x, p.z).u) > deck.halfLen);
+}
+function rawSpots(track, step) {
   const spots = [];
   if (track.walls === "auto") {
     const off = track.half + 3;
@@ -51,19 +57,16 @@ export function wallBoxes(spots, turn = 0, levelOf = null) {
   return boxes;
 }
 
-// Every solid box a track brings, for the world (raceway.js) and the lap simulator alike: its tyre walls and, on a track with a
-// bridge, its deck's parapets and piers (overpass-math.js deckBoxes) last. With no deck the walls are wallBoxes' exactly.
-// Near a deck a wall blocks one level (build.js collidersNear): an over-arm wall beside the deck (its centre within the span)
-// stands over the under arm's ground, so level 1; an under-arm wall reaching under the deck (or within 2 m of its sides) is
-// beneath it, so level 0. Every other wall, the embankments' included, blocks both: off the footprint there is one ground.
+// Every solid box a track brings, for the world (raceway.js) and the lap simulator alike: its tyre walls (from the spots
+// raceway.js draws) and, on a track with a bridge, its deck's parapets and piers (overpass-math.js deckBoxes) last. With no
+// deck the walls are wallBoxes' exactly. The over arm has no walls in the span (wallSpots); an under-arm wall reaching under
+// the deck (or within 2 m of its sides) is beneath it, so it blocks level 0 only (build.js collidersNear). Every other wall,
+// the embankments' included, blocks both: off the footprint there is one ground.
 export function trackBoxes(track, spots = wallSpots(track)) {
   const deck = deckOf(track);
   if (!deck) return wallBoxes(spots, track.place?.turn);
   const levelOf = (run) => {
-    if (armLevel(deck, run[0].s, track.len) === 1) {
-      const cx = run.reduce((t, p) => t + p.x, 0) / run.length, cz = run.reduce((t, p) => t + p.z, 0) / run.length;
-      return Math.abs(deckLocal(deck, cx, cz).u) <= deck.halfLen ? 1 : undefined;
-    }
+    if (armLevel(deck, run[0].s, track.len) === 1) return undefined;
     for (const p of run) { const { u, v } = deckLocal(deck, p.x, p.z); if (Math.abs(u) <= deck.halfLen + 1 && Math.abs(v) <= deck.halfW + 2) return 0; }
     return undefined;
   };

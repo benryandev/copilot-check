@@ -63,6 +63,22 @@ test('the piers stand clear of the under arm (its half width plus 1 m) on the fi
       assert.ok(Math.abs(u) + b.hx <= d.halfLen && Math.abs(v) + b.hz <= d.halfW, 'still under the deck');
     }
   }
+  // Independent of the code's formula: the under arm's real road edges plus 1 m, sampled every metre, never inside a pier
+  const d = deckOf(FIG), piers = deckBoxes(d).slice(2);
+  const inside = (b, x, z) => { const dx = x - b.cx, dz = z - b.cz, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return Math.abs(dx * c - dz * s) <= b.hx && Math.abs(dx * s + dz * c) <= b.hz; };
+  let samples = 0;
+  for (let k = 0; k <= d.halfW + 6; k++) for (const sk of [-k, k]) {
+    const p = FIG.at(d.sUnder + sk);
+    for (const e of [-1, 1]) {
+      const x = p.x + p.rx * e * (FIG.half + 1), z = p.z + p.rz * e * (FIG.half + 1);
+      // a 0.1 m grid of points from the road's centre out to the edge plus 1 m: none inside a pier
+      for (let t = 0; t <= 1.0001; t += 0.02) {
+        const qx = p.x + (x - p.x) * t, qz = p.z + (z - p.z) * t; samples++;
+        for (const b of piers) assert.ok(!inside(b, qx, qz), `a pier over the under arm at s ${sk}, edge ${e}, t ${t.toFixed(2)}`);
+      }
+    }
+  }
+  assert.ok(samples > 1000);
   // On the fixture the corners' 0.6 m inset already clears the corridor: the piers sit at the corners
   for (const b of deckBoxes(deckOf(FIG)).slice(2)) {
     const d = deckOf(FIG), { u, v } = boxLocal(d, b);
@@ -94,18 +110,30 @@ async function walledWorld() {
   return figure8World({ walls: [span(deck.sUnder), span(deck.sOver)] });
 }
 
-test('trackBoxes on a bridged track: the deck boxes, over-arm walls beside the deck on level 1, under-arm walls beneath it on level 0', async () => {
+test('trackBoxes on a bridged track: the deck boxes last, no over-arm wall in the span, under-arm walls beneath it on level 0', async () => {
   const { track, deck } = await walledWorld();
   const boxes = trackBoxes(track), walls = boxes.slice(0, -6);
   assert.deepEqual(boxes.slice(-6), deckBoxes(deck));
-  assert.ok(walls.some((b) => b.level === 1) && walls.some((b) => b.level === 0) && walls.some((b) => b.level === undefined));
+  assert.ok(walls.some((b) => b.level === 0) && walls.some((b) => b.level === undefined) && !walls.some((b) => b.level === 1));
   for (const b of walls) {
     const { u, v } = deckLocal(deck, b.cx, b.cz);
-    if (b.level === 1) assert.ok(Math.abs(u) <= deck.halfLen, `a level 1 wall at u ${u}`);
     if (b.level === 0) assert.ok(Math.abs(u) <= deck.halfLen + 1 && Math.abs(v) <= deck.halfW + 2 + b.hx, `a level 0 wall at ${u}, ${v}`);
-    // Nothing unlevelled where a car on the other level could meet it: over the under arm's ground beside the deck, or under the deck
+    // Nothing unlevelled under the deck, where a car on it could meet it
     if (b.level === undefined) assert.ok(Math.abs(u) > deck.halfLen - b.hx || Math.abs(v) > deck.halfW + 2, `an unlevelled wall at ${u}, ${v}`);
   }
+});
+
+test('the drawn wall spots and the collider boxes agree: the same spots, none of the over arm\'s inside the span', async () => {
+  const { deck } = await figure8World();
+  const { track } = await figure8World({ walls: [{ from: deck.sOver - 40, to: deck.sOver + 40 }] }); // the over arm only
+  const spots = wallSpots(track); // what raceway.js buildTyreWalls draws
+  assert.ok(spots.length > 100);
+  for (const p of spots) assert.ok(Math.abs(deckLocal(deck, p.x, p.z).u) > deck.halfLen, `an over-arm spot in the span at s ${p.s}`);
+  assert.ok(spots.some((p) => Math.abs(deckLocal(deck, p.x, p.z).u) <= deck.halfLen + 3), 'the walls run up to the span');
+  // The colliders are made of exactly those spots: trackBoxes with the drawn spots equals trackBoxes from the track
+  assert.deepEqual(trackBoxes(track, spots), trackBoxes(track));
+  assert.deepEqual(trackBoxes(track).slice(0, -6), wallBoxes(spots, track.place?.turn));
+  for (const b of trackBoxes(track).slice(0, -6)) assert.ok(Math.abs(deckLocal(deck, b.cx, b.cz).u) > deck.halfLen - b.hx, 'no wall box in the span');
 });
 
 // ── stepCar on the fixture with every box the track brings ─────────────────
@@ -187,6 +215,34 @@ test('a 30 m/s graze at 10 degrees into either parapet does not pass it, at 60 a
     }
     assert.ok(hits > 0, `dt ${dt} side ${side}: met the parapet`);
   }
+});
+
+test('a car launched off the top of the embankment, in the air at deck height over the deck\'s end, lands on the deck and crosses on level 1', async () => {
+  const { track, deck } = await walledWorld(); solid(track);
+  // Light over the crest 4 m short of the deck's end, 3 m right of the centre and angled 6 degrees toward the right parapet
+  const [x, z] = world(deck, -deck.halfLen - 4, 3), car = carAt(x, z, deck.yaw - (6 * Math.PI) / 180, 24); // a smaller yaw turns toward +v
+  car.s.air = true; car.s.vy = 5; car.s.y += 0.3;
+  let airAtEnd = false, landedOn = false, frames = 0, hits = 0;
+  for (let i = 0; i < 600 && local(deck, car).u < deck.halfLen + deck.run + 5; i++) {
+    const span = local(deck, car).u <= deck.halfLen, back = local(deck, car).v > 0.5; // past the span, steer back to the centre
+    const r = stepCar(car, span ? { up: true } : { up: true, left: back }, DT);
+    const { u, v } = local(deck, car);
+    if (car.s.wall && Math.abs(u) <= deck.halfLen) hits++;
+    if (Math.abs(u) <= deck.halfLen) {
+      frames++;
+      if (frames === 1) airAtEnd = car.s.air && car.s.y > deck.deckY - 0.5;
+      assert.equal(car.s.level, 1, `frame ${i} at u ${u}: level ${car.s.level}, y ${car.s.y}`);
+      assert.ok(car.s.y >= deck.deckY - 1e-6, `frame ${i}: y ${car.s.y} under the deck at ${deck.deckY}`);
+      assert.ok(Math.abs(v) <= deck.halfW - 0.35 - CAR_R + 1e-6, `frame ${i}: v ${v}`);
+      if (r.event?.landed !== undefined) landedOn = true;
+    }
+  }
+  assert.ok(airAtEnd, 'airborne at deck height over the deck\'s end');
+  assert.ok(landedOn || !car.s.air, 'came down on the deck');
+  assert.ok(frames > 10);
+  assert.ok(hits > 0, 'held by a parapet on the span');
+  assert.ok(local(deck, car).u >= deck.halfLen + deck.run + 5, `down the far side (u ${local(deck, car).u})`);
+  assert.ok(car.s.y < 0.5 && car.s.level === 0, `on the ground at y ${car.s.y}, level ${car.s.level}`);
 });
 
 test('a car launched up under the deck from level 0 stays on level 0 and lands on the ground', async () => {

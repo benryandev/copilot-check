@@ -15,6 +15,13 @@ test('a car in the air under the deck stays below, however high it flies', () =>
   assert.equal(nextLevel({ level: 0, wasOn: false, on: true, y: 4.5, deckY: 4.6, air: true }), 0);
   assert.equal(nextLevel({ level: 0, wasOn: true, on: true, y: 4.59, deckY: 4.6, air: true }), 0);
 });
+test('off the top of the embankment the car enters on level 1, in the air or not, at any height', () => {
+  assert.equal(nextLevel({ level: 0, wasOn: false, on: true, y: 6.5, deckY: 4.6, air: true, fromBank: true }), 1);
+  assert.equal(nextLevel({ level: 0, wasOn: false, on: true, y: 4.2, deckY: 4.6, air: false, fromBank: true }), 1);
+  assert.equal(nextLevel({ level: 0, wasOn: false, on: true, y: 4.5, deckY: 4.6, air: true, fromBank: false }), 0, 'through the side in the air: below');
+  assert.equal(nextLevel({ level: 0, wasOn: true, on: true, y: 4.5, deckY: 4.6, air: true, fromBank: true }), 0, 'already under it: the latch holds');
+  assert.equal(nextLevel({ level: 1, wasOn: true, on: false, y: 4.6, deckY: 4.6, air: false, fromBank: true }), 0, 'off the footprint: 0');
+});
 test('leaving the footprint clears the latch', () => assert.equal(nextLevel({ level: 1, wasOn: true, on: false, y: 4.6, deckY: 4.6, air: false }), 0));
 test('while on the footprint the latched level holds', () => {
   assert.equal(nextLevel({ level: 1, wasOn: true, on: true, y: 0, deckY: 4.6, air: false }), 1);

@@ -55,7 +55,10 @@ export const slideShare = (k, G = GRAZE) => 1 - (1 - G.headOn) * k * k;
 /** Radians the car is turned away from the wall at a graze: 0.2 at a graze, 0 head-on. */
 export const grazeNudge = (k, G = GRAZE) => G.nudge * (1 - k);
 /** The level the car is on across a bridge deck (terrain.js groundHeight's `level`: 1 the deck, 0 the ground beneath). Off the
- * footprint it is 0 and the latch clears; on entering it the car takes the deck when it arrives on the ground within 0.6 m of
- * the deck's top (`deckY`, absolute, as the car's `y`), so up the embankment, and the ground below otherwise; a car arriving in
- * the air always goes below. While on the footprint the latched level holds. */
-export const nextLevel = ({ level, wasOn, on, y, deckY, air }) => (!on ? 0 : wasOn ? level : !air && y >= deckY - 0.6 ? 1 : 0);
+ * footprint it is 0 and the latch clears. On entering it the car takes the deck when it comes off the top of an embankment
+ * (`fromBank`: its previous position was on the upper level by terrain.js bankLevel), in the air or not, so a car light over
+ * the crest never falls through the deck; else when it arrives on the ground within 0.6 m of the deck's top (`deckY`,
+ * absolute, as the car's `y`); else the ground below, so a car in the air that enters through the deck's side goes below.
+ * While on the footprint the latched level holds. */
+export const nextLevel = ({ level, wasOn, on, y, deckY, air, fromBank }) =>
+  !on ? 0 : wasOn ? level : fromBank || (!air && y >= deckY - 0.6) ? 1 : 0;
