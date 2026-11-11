@@ -359,7 +359,8 @@ function setTop(id, b) {
   listeners.forEach((f) => f(b, id));
 }
 export async function fetchTop(id = trackId()) {
-  if (closed(id)) { if (boards.get(id)?.status !== "closed") setTop(id, { status: "closed", top: [], at: Date.now() }); return; }
+  // raceBoard seeds a closed track's entry (at: 0) without telling its sign, so the first ask here is what shows the note
+  if (closed(id)) { if (!boards.get(id)?.at) setTop(id, { status: "closed", top: [], at: Date.now() }); return; }
   if (fetching.has(id)) return;
   fetching.add(id);
   try {
