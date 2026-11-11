@@ -6,7 +6,8 @@
 // Usage: node qa/perf-eco.mjs [baseUrl] [--browser=chrome|webkit] [--width=390] [--dpr=3] [--cpu=1] [--seconds=6]
 //        [--tiers=high,medium,low] [--ab] [--scale=1] [--jitless] [--at=hq|<track id>]
 // --at=<track id> (realfi-v1, lagoon-v2) puts the car on that track's grid, 14 m behind its line, before the walk and the
-// samples, so a track's own build is measured where it is drawn; hq (the default) leaves it on the plaza.
+// samples, so a track's own build is measured where it is drawn; hq (the default) leaves it on the plaza. At Circuito Enzo's
+// grid (enzo-v1) the drive's circle starts 16 m past the line, where it meets nothing (DRIVE_FROM).
 // --ab runs the medium tier with one thing changed at a time (no bloom, no shadows, shadows 512, ratio 1, less grass),
 // through window.__eco.tiers and window.__eco.quality, the same path the Graphics setting takes. --cpu=4 slows the
 // page's main thread four times over (Chrome only), a stand-in for a phone's processor. --scale=2 doubles every tier's
@@ -64,6 +65,7 @@ const agg = list => list.length ? {
   calls: Math.round(mean(list.map(s => s.calls))), tris: Math.round(mean(list.map(s => s.triangles))), tier: list.at(-1).tier,
   car: mean(list.map(s => (s.sections || []).find(([n]) => n === 'car')?.[1] ?? 0)),
 } : null;
+const DRIVE_FROM = { 'enzo-v1': 16 }; // m past the line where the drive's circle starts, by --at track (see the drive below)
 const k = n => (n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n));
 const f = v => (v == null ? '—' : v.toFixed(1));
 
@@ -106,6 +108,14 @@ for (const [label, tier, patch] of runs) {
     };
     const still = agg(await sample(Math.max(3, Math.round(seconds / 2))));
     perSecond.push('|'); // still on the left of the bar, driving on the right
+    // The drive circles left from where the car stands. From Circuito Enzo's grid that circle meets its timing tower, 12 m off the
+    // infield 21 m behind the line (enzo.js dress), and the car would sit against it with the camera risen over it (Task 13 review
+    // I3): there the circle starts DRIVE_FROM m past the line instead, on the straight, clear of the tower, the gantry's legs, the
+    // board and its marker. The still figures above are the grid's; every other place drives as before
+    if (DRIVE_FROM[at] !== undefined) await page.evaluate(async ([id, s]) => {
+      const t = (await import('/ecosystem/js/terrain.js')).tracks().find((x) => x.id === id), p = t.at(s);
+      window.__eco.placeCar(p.x, p.z, Math.atan2(-p.fx, -p.fz), s);
+    }, [at, DRIVE_FROM[at]]);
     await page.keyboard.down('ArrowUp'); await page.keyboard.down('ArrowLeft'); // round the plaza
     await sleep(1000);
     const driving = agg(await sample(seconds));
