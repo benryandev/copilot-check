@@ -9,6 +9,7 @@ import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
 import { surfaceAt } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
+import { deckOf, onFootprint, embankment } from "./overpass-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
@@ -434,6 +435,24 @@ function trackLift(info) {
   // The road's t runs from points[0]; the crest is placed in the track's own arc length, which starts at its `start`
   return crest(rec.crest, trackS(rec, info.t * roads[rec.road].len)) * (1 - smooth(rec.track.half + 3, 22, info.d));
 }
+// Under a deck the ground is the under arm's: at the crossing roadInfo may find the over arm's centreline, so the lift there is
+// the deck track's crest at its under pass (the footprint lies within its half + 3.5 m, so unfaded); any other road's as usual
+function deckLift(dk, info) {
+  const rec = roadTrack[info.road];
+  if (!rec || rec.track.id !== dk.track) return trackLift(info);
+  return rec.crest.height ? crest(rec.crest, dk.sUnder) : 0;
+}
+
+// ── Bridge decks (a track that crosses itself, overpass-math.js) ─────────
+// Each configured track's deck in world coordinates (a resolved track's points are already in the world, its frame applied,
+// so deckOf gives a world deck that deckLocal, onFootprint and embankment read with world x, z), with `track` its track's id.
+// On a footprint the ground has two levels: 1 the deck (deckY, a world height), 0 the under arm's ground. Off every footprint
+// there is one, and with no deck (the hub) nothing here is ever reached.
+export const decks = [];
+export function deckAt(x, z) {
+  for (let i = 0; i < decks.length; i++) if (onFootprint(decks[i], x, z)) return decks[i];
+  return null;
+}
 
 // ── Height field ───────────────────────────────────────────────────────
 const plazas = [];
@@ -537,12 +556,22 @@ export function terrainHeight(x, z, info = roadInfo(x, z), lift = true) {
     if (e > waterReach) continue;
     flat = Math.min(flat, lakeFlat(e)); open = Math.min(open, rimOpen(e, 0)); cut = Math.max(cut, lakeBed(e, L.depth));
   }
-  return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + trackLift(info) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
+  if (!decks.length) return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + trackLift(info) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
+  // With decks: each one's embankment on top (0 on and beside its footprint), and under a footprint no lift from the over arm
+  const dk = deckAt(x, z);
+  let rise = 0;
+  for (let i = 0; i < decks.length; i++) rise += embankment(decks[i], x, z);
+  return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + (dk ? deckLift(dk, info) : trackLift(info)) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0) + rise;
 }
-// The one truth for where the ground is: terrain and jumps, or a bridge deck where one spans the river
-export function groundHeight(x, z) {
+// The one truth for where the ground is: terrain and jumps, or a bridge deck where one spans the river. On a track's deck
+// footprint `level` picks the layer: 1 the deck, 0 the ground beneath it, undefined the top surface (the deck). Off every
+// footprint all three are the same number.
+export function groundHeight(x, z, level) {
   const info = roadInfo(x, z);
-  return Math.max(terrainHeight(x, z, info) + jumpHeight(x, z), bridgeHeight(x, z, info));
+  const base = Math.max(terrainHeight(x, z, info) + jumpHeight(x, z), bridgeHeight(x, z, info));
+  if (level === 0 || !decks.length) return base;
+  const dk = deckAt(x, z);
+  return dk ? Math.max(base, dk.deckY) : base;
 }
 // Grass grows where the ground isn't road, plaza or river
 export function grassWeight(x, z) {
@@ -956,6 +985,7 @@ export function configureTerrain(cfg) {
   waterReach = Math.max(20, waterMaxHalf + 10);
   WATER_LEVEL = waters[0]?.level ?? 0;
   crossings.splice(0, crossings.length, ...findCrossings());
+  decks.splice(0, decks.length, ...recs.flatMap((rec) => { const d = deckOf(rec.track); return d ? [{ ...d, track: rec.track.id }] : []; }));
 
   // Each track's ramps are given in track s; placeJump measures road s from points[0]
   const ramps = recs.flatMap((rec) => (rec.road < 0 ? [] : (rec.track.ramps || []).map(({ s, side, length, height, width }) =>
