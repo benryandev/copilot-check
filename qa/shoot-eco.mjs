@@ -46,7 +46,12 @@ const SLUG = args.find(a => a.startsWith('--track='))?.slice(8) || null;
 const DECK_LIMIT = SLUG ? 0.08 : 0.06;
 if (args.some(a => a.startsWith('--page='))) { console.error('--page went with the venue page (tracks-in-world Task 8): use --track=<slug>'); process.exit(2); }
 const PAGE = SLUG ? `/?track=${SLUG}` : null; // a track link: lands on the track's grid with it active
-const VENUE_STATES = ['loading', 'grid', 'drive', 'peers', 'jump', 'map', 'race'];
+// Circuito Enzo's own frames (Task 13), on --track=enzo only: enzoGrid, the grid with the dressing in (the timing tower out of
+// the frame, the board in view); enzoBridgeUnder, the car on the under arm 38 m short of the crossing, heading for it, the deck
+// and its piers ahead; enzoBridgeOver, the car on the over arm's embankment 30 m short of the deck, the parapets ahead. Each
+// checks the car is on the level its arm puts it on
+const ENZO_STATES = SLUG === 'enzo' ? ['enzoGrid', 'enzoBridgeUnder', 'enzoBridgeOver'] : [];
+const VENUE_STATES = ['loading', 'grid', ...ENZO_STATES, 'drive', 'peers', 'jump', 'map', 'race'];
 // A track run's frames carry its slug (R30), so they sit beside the hub's instead of over them
 const PREFIX = SLUG ? `eco-${SLUG}-` : 'eco-';
 const pick = opt('states') || (PAGE ? VENUE_STATES : ALL);
@@ -488,6 +493,28 @@ for (const w of WIDTHS) for (const theme of THEMES) {
         if (grid.link?.kind !== 'track' || grid.active !== grid.link.key) errors.push(`the track link did not make its track active (${JSON.stringify(grid.link)}, active ${grid.active})`);
         await shot('grid', 2500);
         if (pick.includes('grid')) { const f = await gantryFit(page); console.log(`gantry ${tag} track worst margin ${f.worst}px`); if (f.bad.length) errors.push(`grid: the start gantry is clipped (${f.bad.join('; ')})`); }
+        if (pick.includes('enzoGrid')) { // put back on the grid (toStart) first: a later frame of a run can find the car moved
+          await page.evaluate(() => window.__eco.toStart());
+          const where = await page.evaluate(() => ({ active: window.__eco.activeTrack(), speed: window.__eco.car.s.speed }));
+          if (where.active !== 'enzo-v1') errors.push(`enzoGrid: the active track is ${where.active}`);
+          // and wait for the race HUD: the raceway zone (and its group's culling) is read every 16 frames, few in software
+          const hud = await page.waitForFunction(() => !document.getElementById('race-hud').hidden, null, { timeout: 60000 }).then(() => true, () => false);
+          if (!hud) errors.push('enzoGrid: the race HUD never showed on the grid');
+          await shot('enzoGrid', 2500); // as long as the grid's own frame: the track's group is culled in once the loop has run
+        }
+        for (const [state, arm, back] of [['enzoBridgeUnder', 'sUnder', 38], ['enzoBridgeOver', 'sOver', 30]]) {
+          if (!pick.includes(state)) continue;
+          const at = await page.evaluate(async ({ arm, back }) => {
+            const T = await import('/ecosystem/js/terrain.js');
+            const e = window.__eco, d = e.decks[0], t = T.tracks().find((x) => x.id === d.track), s = d[arm] - back, p = t.at(s);
+            e.placeCar(p.x + p.rx * 1.5, p.z + p.rz * 1.5, Math.atan2(-p.fx, -p.fz), s);
+            return { y: e.car.s.y, ground: e.groundHeight(e.car.s.x, e.car.s.z, 0), deckY: d.deckY }; // off the footprint the ground is the embankment's
+          }, { arm, back });
+          if (arm === 'sOver' && !(at.y > at.deckY - 3)) errors.push(`${state}: the car is not up the embankment (y ${at.y.toFixed(2)}, the deck's top ${at.deckY.toFixed(2)}, 4.6 m over the land)`); // 30 m out the embankment has risen over 1.6 m
+          if (arm === 'sUnder' && Math.abs(at.y - at.ground) > 0.5) errors.push(`${state}: the car is not on the ground (y ${at.y.toFixed(2)})`);
+          await shot(state, 1200);
+        }
+        if (ENZO_STATES.some((x) => pick.includes(x))) await page.evaluate(() => window.__eco.toStart());
         // Driving: up held until the car is over the line with the lap clock running (software frames are few, so wait on
         // the car, not the clock), then let go
         if (pick.includes('drive')) {
