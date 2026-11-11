@@ -16,7 +16,7 @@ export default {
   id: "enzo-v1",
   name: "Circuito Enzo",
   hidden: true,
-  sponsor: null, // a later task sets { name: "enzoBTC", logo: "lorenzo", colour } once sponsor-math.js knows a second sponsor
+  sponsor: { name: "enzoBTC", logo: "lorenzo", colour: 0x0095ab }, // colour: Lorenzo Protocol's primary, https://lorenzo-protocol.xyz/brand-kit (sponsor-math.js)
   half: 6,
   // Each corner is an exact arc (the points along it about 9 m apart), so the radius the lap is built round is the one driven.
   // They came from this polygon, corner by corner [x, y, radius] (a radius of 0 is the vertex itself), the arms crossing at
