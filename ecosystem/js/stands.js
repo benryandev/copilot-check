@@ -88,7 +88,7 @@ function prism(profile, x0, x1) {
 
 /** The track's colour for its seats, fascia and front band: the raceway's own rule (its district's colour on the hub, else its
  * sponsor's, else the neutral grey), read as a plain number, so the gantry and the stands always agree. */
-export const standColour = (track, key) => districts()[key]?.colour ?? track.sponsor?.colour ?? NEUTRAL;
+export const standColour = (track, key) => (track.sponsor?.logo === "lorenzo" ? track.sponsor.colour : districts()[key]?.colour) ?? track.sponsor?.colour ?? NEUTRAL; // the gantry's rule (raceway.js lookOf): a track in Lorenzo's colours wears them, any other its district's
 
 /** Builds every stand of `track` into one group added to `scene`; null (and nothing added) for a track with none. */
 export function buildStands(scene, track, palette, { reduceMotion = false } = {}) {

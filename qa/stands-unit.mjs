@@ -249,5 +249,6 @@ test('standColour: the raceway\'s rule, the district\'s colour, else the sponsor
   assert.equal(standColour({ sponsor: null }, 'nowhere'), 0x9aa4ad);
   // On the hub (configured here between tests) the district's colour wins, as it does on the raceway's gantry: the Lagoon's cyan
   assert.equal(standColour({ sponsor: { colour: 0x123456 } }, 'lagoon'), T.districts().lagoon.colour);
+  assert.equal(standColour({ sponsor: { colour: 0x0095ab, logo: 'lorenzo' } }, 'lagoon'), 0x0095ab, 'a track in Lorenzo\'s colours wears them over its district\'s, as its gantry does');
   assert.equal(T.districts().lagoon.colour, 0x2fa7c9);
 });
