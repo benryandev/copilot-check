@@ -77,6 +77,7 @@ function add(p) {
   peers.set(p.id, { id: p.id, name: p.name, colour: p.colour, zone: zoneOf(p.zone), design, samples, lastSeen: now, car: null, building: null, pinned: false, parkedAt: null });
 }
 function disposeCar(p) {
+  p.lv = null; // its level is decided afresh when it is next drawn (peerLevel: a first appearance)
   if (p.car) {
     hooks.scene?.remove(p.car.group);
     p.car.tag.dispose();
@@ -285,8 +286,11 @@ function buildCar(p) {
   return job;
 }
 
-// Out of the drawn set (too far, over the cap, or quiet too long): hide the car, and after a while let it go
+// Out of the drawn set (too far, over the cap, or quiet too long): hide the car, and after a while let it go. Its deck level
+// latch goes too: unseen, it may have driven anywhere, so it comes back as a first appearance (level 0 on a footprint unless
+// its pose carries l: 1)
 function park(p, now) {
+  p.lv = null;
   if (!p.car) { p.building = null; return; }
   p.car.group.visible = false;
   p.parkedAt ??= now;
@@ -323,7 +327,9 @@ export function peersTick(dt, camPos) {
     if (!p.car) { buildCar(p); continue; }
     p.parkedAt = null;
     p.car.group.visible = true;
-    // At a bridge deck, the level it is on (peers-math.js peerLevel): what its poses say, else the one it came on with
+    // At a bridge deck, the level it is on (peers-math.js peerLevel): what its poses say, else the one it came on with. Not
+    // handled: a drawn position slipping off the deck's side mid-span (re-entry from beside reads as level 0), which the
+    // parapets make unreachable for a real car
     const g = groundHeight(x, z, decks.length ? peerLevel(p.lv ||= { level: 0, on: false, x: 0, z: 0, seen: false }, x, z, sentLevel(p.samples, now - renderDelay(p.samples)), p.fly, TERRAIN) : undefined);
     p.fly ||= { y: g, vy: 0, air: false };
     p.car.group.position.set(x, flyY(p.fly, g, dt), z); // off a ramp the car flies rather than snapping to the ground
@@ -338,11 +344,11 @@ export function peersTick(dt, camPos) {
 // ── Test hook ──────────────────────────────────────────────────────────
 // Stand a few visitors in the world without a room (null takes them away again)
 // Move a stood-in visitor (clips): one more pose sample, as if the room had sent it
-export function movePeer(id, x, z, h) {
+export function movePeer(id, x, z, h, l) {
   const p = peers.get(id);
   if (!p) return;
   const now = performance.now();
-  p.samples.push({ at: now, x, z, h });
+  p.samples.push({ at: now, x, z, h, ...(l === 1 ? { l: 1 } : {}) }); // l: 1 as a pose on a bridge deck carries it
   if (p.samples.length > 12) p.samples.shift();
   p.lastSeen = now;
 }

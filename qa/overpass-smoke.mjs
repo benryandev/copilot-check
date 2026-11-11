@@ -9,7 +9,8 @@
 //   - Go to start (__eco.toStart) mid-crossing on the deck leaves the car on the grid on level 0, on the ground there;
 //     placeCar on the deck's centre with no lap distance puts it beneath (level 0), with the over arm's lap distance on top (1);
 //     a teleport from the deck lands on level 0
-// then drives under the deck once more in landscape (1280 by 800). There is no bridge model yet: it asserts numbers (the
+// then drives under the deck once more in landscape (1280 by 800), and stands in a visitor (peers.js) that is parked out of range
+// on one level and comes back on the other: back beneath the deck with no l it is drawn under it, back on it with l: 1 on it. There is no bridge model yet: it asserts numbers (the
 // camera's height against the deck's top, the car's level and height), not pixels. Exits 1 on any failure.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -149,11 +150,57 @@ function underChecks(log, label) {
   await ctx.close();
 }
 
-// Landscape: under the deck once more
+// A stood-in visitor (peers.js) drawn at the deck: it drives onto the footprint along `first` and waits there, drawn; the player
+// drives off out of range so its car is parked while it moves to the footprint on the `back` arm (its poses carrying l: 1 when
+// `backL`); the player comes back and every frame the visitor is drawn on the footprint is logged ({ x, y, z })
+const VISITOR_FAR = 300; // m: past peers-math.js DRAW_RANGE (250) from the camera
+const visitorRun = (page, id, first, back, backL) => page.evaluate(({ id, first, back, backL, near, far }) => new Promise((done) => {
+  const e = window.__eco, out = { first: [], back: [] };
+  e.keys.up = e.keys.down = false;
+  e.placeCar(near.x, near.z, near.heading);
+  e.peersInject([{ id, name: id, colour: '#facc15', ...first[0] }]);
+  let phase = 'first', i = 0, n = 0;
+  const g = () => e.peerGroup(id);
+  const tick = () => {
+    n++;
+    const grp = g();
+    if (phase === 'first') {
+      if (n % 2 === 0 && i < first.length - 1) { i++; e.peersMove(id, first[i].x, first[i].z, first[i].h); }
+      if (i === first.length - 1 && n % 3 === 0) e.peersMove(id, first[i].x, first[i].z, first[i].h); // waiting on the footprint
+      if (grp?.visible) out.first.push({ x: grp.position.x, y: grp.position.y, z: grp.position.z });
+      if (i === first.length - 1 && out.first.length > 20) { phase = 'away'; n = 0; e.placeCar(far.x, far.z, near.heading); }
+    } else if (phase === 'away') {
+      if (n % 3 === 0) e.peersMove(id, back.x, back.z, back.h, backL ? 1 : undefined); // unseen, it drives round to the other arm
+      if (n > 30 && !grp?.visible) { phase = 'back'; n = 0; e.placeCar(near.x, near.z, near.heading); }
+      if (n > 600) return done({ ...out, stuck: true });
+    } else {
+      if (n % 3 === 0) e.peersMove(id, back.x, back.z, back.h, backL ? 1 : undefined);
+      if (grp?.visible) out.back.push({ x: grp.position.x, y: grp.position.y, z: grp.position.z });
+      if (out.back.length > 30 || n > 600) { e.peersInject(null); return done(out); }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}), { id, first, back, backL, near: pose(deck.sOver - 40), far: { x: deck.x + VISITOR_FAR, z: deck.z } });
+const armPath = (s0) => Array.from({ length: 21 }, (_, i) => { const p = pose(s0 - 20 + i); return { x: p.x, z: p.z, h: p.heading }; });
+const centreOf = (s0) => { const p = pose(s0); return { x: p.x, z: p.z, h: p.heading }; };
+const onDeckRows = (rows) => rows.filter((r) => T.deckAt(r.x, r.z) === deck);
+
+// Landscape: under the deck once more, then a visitor parked on one level and back on the other
 {
   const { ctx, page, errs } = await open({ width: 1280, height: 800 }, false);
   const log = await drive(page, pose(deck.sUnder - 25), 8, [{ keys: { up: true }, until: 'past' }, { keys: { down: true }, until: 'reversing' }], -5); // braking 5 m short of the centre: it stops beneath
   underChecks(log, 'landscape, under arm');
+  // Drawn on the deck (no l: it climbed the embankment), parked, back beneath it with no l: level 0 on every frame
+  const a = await visitorRun(page, 'A', armPath(deck.sOver), centreOf(deck.sUnder), false);
+  const aOn = onDeckRows(a.first), aBack = onDeckRows(a.back);
+  check(!a.stuck && aOn.length > 0 && aOn.every((r) => Math.abs(r.y - deck.deckY) < 0.15), `visitor A drawn on the deck before it was parked (${aOn.length} frames)`);
+  check(aBack.length > 0 && aBack.every((r) => r.y < deck.deckY - 3), `visitor A back from parked beneath the deck with no l: drawn under it on every frame (${aBack.length} frames, highest ${Math.max(...aBack.map((r) => r.y)).toFixed(2)})`);
+  // Drawn beneath it, parked, back on the deck with l: 1: level 1 on every frame
+  const b = await visitorRun(page, 'B', armPath(deck.sUnder), centreOf(deck.sOver), true);
+  const bOn = onDeckRows(b.first), bBack = onDeckRows(b.back);
+  check(!b.stuck && bOn.length > 0 && bOn.every((r) => r.y < deck.deckY - 3), `visitor B drawn beneath the deck before it was parked (${bOn.length} frames)`);
+  check(bBack.length > 0 && bBack.every((r) => Math.abs(r.y - deck.deckY) < 0.15), `visitor B back from parked on the deck with l: 1: drawn on it on every frame (${bBack.length} frames, lowest ${Math.min(...bBack.map((r) => r.y)).toFixed(2)})`);
   check(errs.length === 0, `landscape: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
 }
