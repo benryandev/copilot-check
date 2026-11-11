@@ -150,8 +150,10 @@ export function buildStands(scene, track, palette, { reduceMotion = false } = {}
     // and over each stairway (standing on the back wall), an arm along the top over each column, a fascia along the front
     const { z0: rz0, z1: rz1, yBack, yFront } = lay.roof;
     const under = (z) => yBack + ((yFront - yBack) * (rz1 - z)) / (rz1 - rz0); // the underside's height at z
-    add(prism([[rz0, yFront], [rz1, yBack], [rz1, yBack + ROOF.t], [rz0, yFront + ROOF.t]], -hx, hx), mats.concrete, "roof");
-    add(prism([[rz0, yFront - ROOF.fascia], [rz0 + 0.18, yFront - ROOF.fascia], [rz0 + 0.18, yFront + ROOF.t + 0.08], [rz0, yFront + ROOF.t + 0.08]], -hx, hx), mats.accent, "fascia");
+    add(prism([[rz0, yFront], [rz1, yBack], [rz1, yBack + ROOF.t], [rz0, yFront + ROOF.t]], -hx + 0.02, hx - 0.02), mats.concrete, "roof");
+    // The fascia's front stands 4 cm proud of the roof's front face and the roof's ends 2 cm inside the fascia's: coplanar, the two faces
+    // fought and the roof speckled through the band
+    add(prism([[rz0 - 0.04, yFront - ROOF.fascia], [rz0 + 0.18, yFront - ROOF.fascia], [rz0 + 0.18, yFront + ROOF.t + 0.08], [rz0 - 0.04, yFront + ROOF.t + 0.08]], -hx, hx), mats.accent, "fascia");
     const cz = D - WALL / 2;
     for (const x of lay.columns) {
       box(x - ROOF.col / 2, x + ROOF.col / 2, backTop - 0.2, under(cz) + 0.01, cz - ROOF.col / 2 + 0.03, cz + ROOF.col / 2 - 0.03, mats.steel, "column");
