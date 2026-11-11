@@ -117,6 +117,7 @@ test('gridPlacement: a Lagoon race makes the Lagoon the active track and puts th
       const g = gridSlot(k), p = T.trackAt(T.trackLen - g.back);
       assert.ok(Math.hypot(at.x - (p.x + p.rx * g.v), at.z - (p.z + p.rz * g.v)) < 1e-9, `${track}: on slot ${k}`);
       assert.equal(at.heading, Math.atan2(-p.fx, -p.fz));
+      assert.equal(at.s, T.trackLen - g.back, `${track}: the slot's lap distance, for its level at a bridge deck (terrain.js placeLevel)`);
       const line = T.gatesOf(track)[0];
       assert.ok(Math.hypot(at.x - line.x, at.z - line.z) < 30, `${track}: behind its own start line`);
       assert.equal(T.racewayOf(at.x, at.z), track, `${track}: inside its own raceway`);

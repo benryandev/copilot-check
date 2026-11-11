@@ -11,7 +11,7 @@ import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
 const TERRAIN = { activeId: () => trackDef()?.id ?? null, setActive: setActiveTrack, at: trackAt, len: () => trackLen };
 
 const $ = (id) => document.getElementById(id);
-let hooks = {}; // { place(x, z, heading), note(text, ms), closeSheets(), sound, cancelLap(), raceTrack: () => id | null }
+let hooks = {}; // { place(x, z, heading, s), note(text, ms), closeSheets(), sound, cancelLap(), raceTrack: () => id | null }
 let race = null; // { id, host, name, track, startsAt, grid, state, order, dnf }
 let entered = false, locked = false, onGrid = false, lastCount = null, lastGoIn = null;
 
@@ -132,7 +132,7 @@ function toGrid() {
   const at = gridPlacement(race.track, k, TERRAIN); // the race's track becomes the active one, then its slot k
   if (!at) { hooks.note?.("That race is on a track this page does not have. Reload to join", 5000); leave(); return; }
   if (at.switched) onTrackChange(race.track);
-  hooks.place?.(at.x, at.z, at.heading);
+  hooks.place?.(at.x, at.z, at.heading, at.s);
   locked = true; onGrid = true; lastCount = null; lastGoIn = null;
   setGhostHidden(true);
   setRacers(others());

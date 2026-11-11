@@ -17,3 +17,18 @@ export function behindLine(car, line, max = 24, half = 8) {
   const ahead = dx * line.fx + dz * line.fz, side = dx * -line.fz + dz * line.fx;
   return ahead >= 0 && ahead <= max && Math.abs(side) <= half;
 }
+
+// Under a bridge deck (a track that crosses itself, Circuito Enzo): the chase camera normally stands 6.5 m over the car,
+// which beneath a deck 4.6 m up puts it in or over the deck. Within `reach` m of the deck's footprint side (halfW + reach of
+// its centre: the camera stands 11 to 14 m behind a moving car, so it is still under the deck as the car leaves) a car on
+// level 0 has the camera come down to `above` m over it, and never higher than `clear` m under the deck's top.
+export const UNDER_DECK = { reach: 16, above: 2.7, clear: 0.9 };
+
+/** The chase camera's height `wantY` near a deck { halfW, deckY (absolute top) } for a car at height carY on `level` (1 the deck,
+ * else the ground beneath it) `dist` m from the deck's centre. Unchanged on the deck or farther than halfW + reach; otherwise
+ * min(wantY, carY + above), and never above deckY - clear. The same in portrait (`portrait`, the 390 by 844 phone): the portrait
+ * frame (chaseFrame) changes how far back the camera stands and where it looks, not how high it may go under a deck. */
+export function underDeckCamera({ wantY, carY, level, deck, dist, portrait }) {
+  if (level === 1 || dist > deck.halfW + UNDER_DECK.reach) return wantY;
+  return Math.min(wantY, carY + UNDER_DECK.above, deck.deckY - UNDER_DECK.clear);
+}

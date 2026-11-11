@@ -39,7 +39,7 @@ test('runner.js checks the track in its 16-frame block with one racewayOf; race-
   const grid = live.slice(live.indexOf('function toGrid() {'), live.indexOf('function offGrid() {'));
   assert.ok(grid.indexOf('hooks.cancelLap?.()') > 0 && grid.indexOf('hooks.cancelLap?.()') < grid.indexOf('gridPlacement(race.track, k, TERRAIN)'));
   assert.match(grid, /if \(at\.switched\) onTrackChange\(race\.track\);/);
-  assert.ok(grid.indexOf('onTrackChange(race.track)') < grid.indexOf('hooks.place?.(at.x, at.z, at.heading)'));
+  assert.ok(grid.indexOf('onTrackChange(race.track)') < grid.indexOf('hooks.place?.(at.x, at.z, at.heading, at.s)'));
   assert.doesNotMatch(live, /LIVE_TRACK = "realfi-v1"/, 'no track is assumed any more');
 });
 

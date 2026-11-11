@@ -7,8 +7,9 @@ import { guidesForStop } from "./guides.js";
 import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from "./guide-sheet.js";
 import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
-import { chaseFrame, behindLine } from "./camera-math.js";
-import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, trackName } from "./terrain.js";
+import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
+import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
+import { deckBoxes } from "./overpass-math.js";
 import { activeFor } from "./track-switch-math.js";
 import { buildWater, buildRiverBed, buildBridges, waterRing } from "./water.js";
 import { stuntPose, stuntLook, stuntStep, stuntTakeoff, stuntEase } from "./stunt-math.js";
@@ -213,7 +214,7 @@ export async function runWorld(entry) {
     save: new URLSearchParams(location.hash.slice(1)).has("owner") });
   const car = createCar(entry.carColour, myCar); // the hub green (entries.js)
   scene.add(car.group);
-  Object.assign(car.s, { x: entry.spawn.x, z: entry.spawn.z, heading: entry.spawn.heading, y: groundHeight(entry.spawn.x, entry.spawn.z) });
+  { const { x, z } = entry.spawn, level = placeLevel(x, z); Object.assign(car.s, { x, z, heading: entry.spawn.heading, level, y: groundHeight(x, z, level) }); } // on level 0 under any deck
 
   // ── Theme ─────────────────────────────────────────────────────────────
   function applyTheme() {
@@ -502,28 +503,53 @@ export async function runWorld(entry) {
   // ── Camera ────────────────────────────────────────────────────────────
   // How far along the sightline from (x, y, z) to `to` (0–1) the first building taller than the line
   // starts. Only colliders with a height count: signposts and tyre walls sit below the camera.
-  function cameraBlock(x, y, z, to) {
+  // A bridge deck's parapets and piers are colliders with no height (walls-math.js trackBoxes), so the deck never counts; under
+  // a deck the caller passes that deck's piers (`piers`, with the deck's top as theirs), so the camera stops short of one.
+  function cameraBlock(x, y, z, to, piers = null) {
     let best = 1;
     const minX = Math.min(x, to.x), maxX = Math.max(x, to.x), minZ = Math.min(z, to.z), maxZ = Math.max(z, to.z);
     for (const k of collidersNear((minX + maxX) / 2, (minZ + maxZ) / 2, Math.max(maxX - minX, maxZ - minZ) / 2)) {
       if (k.top === undefined || k.maxX < minX || k.minX > maxX || k.maxZ < minZ || k.minZ > maxZ) continue;
-      // Into the box's own frame, then a slab test on the segment
-      const ax = x - k.cx, az = z - k.cz, bx = to.x - k.cx, bz = to.z - k.cz;
-      const p = [ax * k.c - az * k.s, ax * k.s + az * k.c], q = [bx * k.c - bz * k.s, bx * k.s + bz * k.c];
-      const h = [k.hx + 0.5, k.hz + 0.5];
-      if (Math.abs(p[0]) <= h[0] && Math.abs(p[1]) <= h[1]) continue; // parked against it: not in the way
-      let t0 = 0, t1 = 1;
-      for (let i = 0; i < 2 && t0 <= t1; i++) {
-        const d = q[i] - p[i];
-        if (Math.abs(d) < 1e-9) { if (Math.abs(p[i]) > h[i]) t0 = 2; continue; }
-        let ta = (-h[i] - p[i]) / d, tb = (h[i] - p[i]) / d;
-        if (ta > tb) [ta, tb] = [tb, ta];
-        t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-      }
-      if (t0 > t1 || t0 >= best) continue;
-      if (y + (to.y - y) * t0 < k.top) best = t0; // the line passes under the roof there
+      best = blockAlong(k, x, y, z, to, best);
     }
+    if (piers) for (const k of piers) if (!(k.maxX < minX || k.minX > maxX || k.maxZ < minZ || k.minZ > maxZ)) best = blockAlong(k, x, y, z, to, best);
     return best;
+  }
+  // Where along the sightline (0–1) box k starts, when that is before `best` and the line passes under its top there; else best
+  function blockAlong(k, x, y, z, to, best) {
+    // Into the box's own frame, then a slab test on the segment
+    const ax = x - k.cx, az = z - k.cz, bx = to.x - k.cx, bz = to.z - k.cz;
+    const p = [ax * k.c - az * k.s, ax * k.s + az * k.c], q = [bx * k.c - bz * k.s, bx * k.s + bz * k.c];
+    const h = [k.hx + 0.5, k.hz + 0.5];
+    if (Math.abs(p[0]) <= h[0] && Math.abs(p[1]) <= h[1]) return best; // parked against it: not in the way
+    let t0 = 0, t1 = 1;
+    for (let i = 0; i < 2 && t0 <= t1; i++) {
+      const d = q[i] - p[i];
+      if (Math.abs(d) < 1e-9) { if (Math.abs(p[i]) > h[i]) t0 = 2; continue; }
+      let ta = (-h[i] - p[i]) / d, tb = (h[i] - p[i]) / d;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    }
+    if (t0 > t1 || t0 >= best) return best;
+    return y + (to.y - y) * t0 < k.top ? t0 : best; // the line passes under the roof there
+  }
+  // Each deck's four piers as camera blockers (cameraBlock), as tall as the deck's top; none in a world with no deck
+  const deckPiers = new Map(decks.map((d) => [d, deckBoxes(d).filter((b) => b.level === 0).map((b) => ({ ...orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), top: d.deckY }))]));
+  // The deck the chase camera keeps under (camera-math.js underDeckCamera): the nearest whose centre is within halfW + reach of
+  // the car or of the camera's spot (so it stays low until it is out from under too), when the car is not on it: its level on a
+  // footprint, off one the upper half of an embankment counts as the deck's (terrain.js bankLevel). Else null.
+  const UNDER = { deck: null, dist: 0, level: 0 };
+  function deckOver(s, want) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < decks.length; i++) {
+      const d = decks[i], dist = Math.min(Math.hypot(s.x - d.x, s.z - d.z), Math.hypot(want.x - d.x, want.z - d.z));
+      if (dist <= d.halfW + UNDER_DECK.reach && dist < bd) { best = d; bd = dist; }
+    }
+    if (!best) return null;
+    const level = deckAt(s.x, s.z) ? s.level : bankLevel(s.x, s.z);
+    if (level === 1) return null;
+    UNDER.deck = best; UNDER.dist = bd; UNDER.level = level || 0;
+    return UNDER;
   }
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   let foot = { driving: false, t: 0 }; // the footer's driving state (hud-math.js)
@@ -538,16 +564,20 @@ export async function runWorld(entry) {
     const grid = !lapRunning() && Math.abs(s.speed) < 0.5 && !!raceGates[0] && behindLine(s, raceGates[0]);
     const { back, ahead, lift: baseLift } = chaseFrame({ aspect: camera.aspect, speed: s.speed, grid });
     const want = new THREE.Vector3(s.x - fx * back, s.y + 6.5, s.z - fz * back);
-    // Never dip under a hill behind the car
-    want.y = Math.max(want.y, groundHeight(want.x, want.z) + 2);
-    // Reversing up to a building: pull in to this side of it rather than sit inside it
-    const t = cameraBlock(s.x, s.y + 2.2, s.z, want);
+    // Under a bridge deck (or about to be, or just out) the camera comes down below it; with no deck, one length check
+    const under = decks.length ? deckOver(s, want) : null;
+    if (under) want.y = underDeckCamera({ wantY: want.y, carY: s.y, level: under.level, deck: under.deck, dist: under.dist, portrait: camera.aspect < 1 });
+    // Never dip under a hill behind the car (under a deck: the ground beneath it, not the deck)
+    want.y = Math.max(want.y, groundHeight(want.x, want.z, under ? 0 : undefined) + 2);
+    // Reversing up to a building (or a deck's pier): pull in to this side of it rather than sit inside it
+    const t = cameraBlock(s.x, s.y + 2.2, s.z, want, under ? deckPiers.get(under.deck) : null);
     if (t < 1) {
-      // With the car's back to the wall there's no room behind: rise over the car instead
+      // With the car's back to the wall there's no room behind: rise over the car instead (under a deck, no higher than it lets)
       const keep = Math.max(t - 0.8 / back, 0.05);
       want.x = s.x + (want.x - s.x) * keep;
       want.z = s.z + (want.z - s.z) * keep;
       want.y += (1 - keep) * 6;
+      if (under) want.y = underDeckCamera({ wantY: want.y, carY: s.y, level: under.level, deck: under.deck, dist: under.dist, portrait: camera.aspect < 1 });
     }
     // Portrait: aim nearer and lower so the car sits above the driving buttons, not under them
     // While fireworks are up the camera looks up a little to take them in (the look target eases, so it tilts gently)
@@ -894,7 +924,8 @@ export async function runWorld(entry) {
     jumped = true;
     const pad = pads.find((p) => p.stop === stop);
     const dx = stop.pos[0] - pad.pos.x, dz = stop.pos[1] - pad.pos.z;
-    Object.assign(car.s, { x: pad.pos.x, z: pad.pos.z, y: groundHeight(pad.pos.x, pad.pos.z), heading: Math.atan2(-dx, -dz), speed: 0, steer: 0, vy: 0, air: false });
+    const level = placeLevel(pad.pos.x, pad.pos.z); // 0: no level from wherever the car was survives the jump
+    Object.assign(car.s, { x: pad.pos.x, z: pad.pos.z, level, y: groundHeight(pad.pos.x, pad.pos.z, level), heading: Math.atan2(-dx, -dz), speed: 0, steer: 0, vy: 0, air: false });
     dialogs.forEach((d) => d.open && d.close());
     stepCar(car, keys, 0);
     placeCamera(0, true);
@@ -913,7 +944,8 @@ export async function runWorld(entry) {
     if (!r) return placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); // no arch road to land on: HQ, never a throw
     const t = Math.max(0, 1 - 16 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t);
-    Object.assign(car.s, { x: p.x, z: p.z, y: groundHeight(p.x, p.z), heading: Math.atan2(-tan.x, -tan.z), speed: 0, steer: 0, vy: 0, air: false });
+    const level = placeLevel(p.x, p.z);
+    Object.assign(car.s, { x: p.x, z: p.z, level, y: groundHeight(p.x, p.z, level), heading: Math.atan2(-tan.x, -tan.z), speed: 0, steer: 0, vy: 0, air: false });
     dialogs.forEach((d) => d.open && d.close());
     stepCar(car, keys, 0);
     placeCamera(0, true);
@@ -921,10 +953,12 @@ export async function runWorld(entry) {
     updateWhere();
   }
 
-  // Put the car down somewhere, stopped (the raceway's start)
-  function placeCar(x, z, heading) {
+  // Put the car down somewhere, stopped (the raceway's start). `s`, the lap distance of a grid or start-line placement, picks
+  // the arm on a bridge deck's footprint (terrain.js placeLevel: the deck on its over pass); with none the car is on level 0
+  function placeCar(x, z, heading, s) {
     jumped = true;
-    Object.assign(car.s, { x, z, y: groundHeight(x, z), heading, speed: 0, steer: 0, vy: 0, air: false });
+    const level = placeLevel(x, z, s);
+    Object.assign(car.s, { x, z, level, y: groundHeight(x, z, level), heading, speed: 0, steer: 0, vy: 0, air: false });
     dialogs.forEach((d) => d.open && d.close());
     stepCar(car, keys, 0);
     placeCamera(0, true);
@@ -1502,9 +1536,9 @@ export async function runWorld(entry) {
   setTimeout(() => $("loader").remove(), 450);
 
   // Test hook for automated checks (no effect on play)
-  window.__eco = { monuments: { state: monumentsState, injectSlpFills }, car, teleport: (key) => teleport(stops().find((s) => s.key === key)), keys, stick, focusBoard, focusEnd, focus, boardPose, boardMarker, camera, project: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }, jumps, groundHeight, placeCamera, placeCar, colliders, pads, deepLink, paused: () => paused,
+  window.__eco = { monuments: { state: monumentsState, injectSlpFills }, car, teleport: (key) => teleport(stops().find((s) => s.key === key)), keys, stick, focusBoard, focusEnd, focus, boardPose, boardMarker, camera, project: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }, jumps, groundHeight, placeCamera, placeCar, decks, colliders, pads, deepLink, paused: () => paused,
     blimp: { setAngle: (deg) => blimp?.userData.setAngle(deg == null ? null : (deg * Math.PI) / 180), pose: () => blimp?.userData.pose(), setLivery: (n) => blimp?.userData.setLivery(n), liveries: () => blimp?.userData.liveries }, // no blimp on a venue
-    stunt: () => { const j = jumps.find((o) => o.stunt && o.fx < 0) || jumps.find((o) => o.stunt); /* the hub's east ramp, or a venue's lone one */ const lip = { x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length }; Object.assign(car.s, { x: lip.x + j.fx * 6, z: lip.z, heading: Math.atan2(-j.fx, -j.fz), speed: 24, air: true, vy: 2, airTime: 0.3 }); car.s.y = groundHeight(lip.x, lip.z) + j.height + 1.2; placeCamera(0, true); stuntStart(j); stunt.k = 1; stuntTick(0); } /* the snap first: it resets the stunt */, stuntState: () => ({ k: stunt.k, on: stunt.on }), // QA: mid-flight over the river with the side-on camera up
+    stunt: () => { const j = jumps.find((o) => o.stunt && o.fx < 0) || jumps.find((o) => o.stunt); /* the hub's east ramp, or a venue's lone one */ const lip = { x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length }; Object.assign(car.s, { x: lip.x + j.fx * 6, z: lip.z, level: placeLevel(lip.x + j.fx * 6, lip.z), heading: Math.atan2(-j.fx, -j.fz), speed: 24, air: true, vy: 2, airTime: 0.3 }); car.s.y = groundHeight(lip.x, lip.z) + j.height + 1.2; placeCamera(0, true); stuntStart(j); stunt.k = 1; stuntTick(0); } /* the snap first: it resets the stunt */, stuntState: () => ({ k: stunt.k, on: stunt.on }), // QA: mid-flight over the river with the side-on camera up
     splash: (age = 0.35) => { sprayBurst(car.s.x, Math.max(car.s.y, WATER_LEVEL), car.s.z, 40); spray?.userData.step(age); } /* pre-aged, so a still catches the burst spread rather than under the car */, sprayCount: () => sprayCount, // river QA: an entry burst on demand, and how many puffs have flown
     overview: (x, y, z, lx = 0, lz = 0) => { debugCam = true; camera.far = 2000; camera.updateProjectionMatrix(); scene.fog = null; camera.position.set(x, y, z); camera.lookAt(lx, 0, lz); Object.values(districtGroups).forEach((g) => (g.visible = true)); },
     info: () => renderer.info.render, arrival: () => arrival, post, raceGates, toStart, inRaceway, activeTrack: () => trackDef()?.id ?? null, renderer, scene, camera, yardInject: injectFills, ghostPreview, peersInject: injectPeers, peersMove: movePeer, peersState, peersClose: closePeers, peersConnects,

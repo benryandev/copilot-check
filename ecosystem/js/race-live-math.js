@@ -62,13 +62,14 @@ export const hintTrack = (race, open) => (race && race.state !== "done" ? race.t
 /** The note when the car lands on the grid. */
 export const gridNote = (slot, goIn, trackName) => `On the grid at ${placeName(trackName)}, slot ${slot}. Go in ${goIn} s`;
 /** Where grid slot `k` of `track` is: makes `track` the active one first (switched says whether it changed, so the caller runs
- *  onTrackChange), then `k`'s spot behind its line, facing up the track. `t` is the terrain: { activeId(), setActive(id),
- *  at(s), len() }. Null, with nothing changed, for a track this world does not have. */
+ *  onTrackChange), then `k`'s spot behind its line, facing up the track, and its lap distance `s` (the level the car is set
+ *  down on at a bridge deck). `t` is the terrain: { activeId(), setActive(id), at(s), len() }. Null, with nothing changed, for
+ *  a track this world does not have. */
 export function gridPlacement(track, k, t) {
   let switched = false;
   if (t.activeId() !== track) { if (!t.setActive(track)) return null; switched = true; }
-  const g = gridSlot(k), p = t.at(t.len() - g.back);
-  return { switched, x: p.x + p.rx * g.v, z: p.z + p.rz * g.v, heading: Math.atan2(-p.fx, -p.fz) };
+  const g = gridSlot(k), s = t.len() - g.back, p = t.at(s);
+  return { switched, x: p.x + p.rx * g.v, z: p.z + p.rz * g.v, heading: Math.atan2(-p.fx, -p.fz), s };
 }
 
 /** The note when a new #1 lands. `time` is the record already formatted. `venueName` is the name of the track the record

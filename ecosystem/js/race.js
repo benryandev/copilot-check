@@ -528,7 +528,7 @@ export function ghostPreview(sec, stub) {
 export function toStart() {
   lap.running = false;
   const p = trackAt(trackLen - 14);
-  hooks.place(p.x, p.z, Math.atan2(-p.fx, -p.fz));
+  hooks.place(p.x, p.z, Math.atan2(-p.fx, -p.fz), trackLen - 14); // its lap distance: the grid's level at a bridge deck
 }
 
 export const refreshGhost = (id = trackId()) => fetchGhost(id); // the board's leader changed (a record announced by the room)
