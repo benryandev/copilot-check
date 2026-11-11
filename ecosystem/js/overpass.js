@@ -6,7 +6,8 @@
 //   - the structure, one merged mesh in one plain material: each embankment's end as a vertical abutment face, from the
 //     level-0 ground to the embankment's top, across the deck and its side slopes; the slab, the parapets and the piers
 //     (bridgeParts, on the boxes the colliders use). The road itself is the track's own ribbon, drawn on the deck (terrain.js
-//     ribbonShape), so its tarmac and edge lines run on across the bridge.
+//     ribbonShape), so its tarmac runs on across the bridge; along the parapets it stops at their inner faces and the edge lines
+//     stop (ribbonShape bare), since a road layer drawn inside a parapet showed through it seen side on (Task 13 fix round 1).
 //   - the band (Task 13): the deck's track's sponsor's band colour (sponsor-math.js brandFor) along both faces of both parapets,
 //     a thin plate on each: outside from just under the deck's top to near the parapet's cap, where the under arm reads it as it
 //     comes up to the bridge; inside above the road, where a car on the deck sees it. The same colour in both themes.

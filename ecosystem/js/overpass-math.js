@@ -83,11 +83,12 @@ export const embankment = (deck, x, z) => deck.deckY * embankmentShare(deck, x, 
 // half width less the parapet and its own radius, with no gap at the ends or corners; then four 0.9 m square piers on level 0
 // under the corners, 0.6 m in from both edges, or slid in along the deck's end until they stand clear of the under arm's road
 // plus 1 m (at a sharp corner of a skewed crossing the road runs close to it).
+export const PARAPET_T = 0.35, PARAPET_REACH = 6; // a parapet's thickness, and how far past the footprint's ends it runs
 export function deckBoxes(deck) {
   const fx = Math.sin(deck.yaw), fz = Math.cos(deck.yaw), yaw = deck.yaw - Math.PI / 2; // local x along (fx, fz)
   const at = (u, v, hx, hz, level) => ({ cx: deck.x + fx * u - fz * v, cz: deck.z + fz * u + fx * v, hx, hz, yaw, level });
-  const T = 0.35, P = 0.45;
-  const boxes = [-1, 1].map((side) => at(0, side * (deck.halfW - T / 2), deck.halfLen + 6, T / 2, 1));
+  const T = PARAPET_T, P = 0.45;
+  const boxes = [-1, 1].map((side) => at(0, side * (deck.halfW - T / 2), deck.halfLen + PARAPET_REACH, T / 2, 1));
   // The under arm's centreline in the deck's frame runs along (du, dv) through the centre; a pier's nearest point to it
   const r = deck.yawUnder - deck.yaw, du = Math.cos(r), dv = -Math.sin(r), need = deck.halfW + 1 + P * (Math.abs(du) + Math.abs(dv));
   const u0 = deck.halfLen - 0.6 - P, v0 = deck.halfW - 0.6 - P;
