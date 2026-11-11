@@ -8,3 +8,4 @@ node_modules
 .secrets
 .playwright-mcp
 package.json
+docs/OPENING-CIRCUITO-ENZO.md
