@@ -6,7 +6,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { trackDef, terrainHeight, districts } from "./terrain.js";
 import { boardHeader, brandFor } from "./sponsor-math.js";
-import { wallSpots, wallBoxes } from "./walls-math.js";
+import { wallSpots, trackBoxes } from "./walls-math.js";
 import { checkpointFlags, FLAG_W, FLAG_H, FLAG_BASE } from "./flags-math.js";
 import { MARKER, markerPos, drapedRing, drapedDisc } from "./focus-math.js";
 import { yawOf, propSpots, boardSpot, BOARD_LIFT, GANTRY_TOP } from "./raceway-math.js";
@@ -163,8 +163,9 @@ function buildTyreWalls(L, parent) {
     }
   });
   parent.add(tyres);
-  // Solid in pieces of four tyres, each turned along the track
-  for (const w of wallBoxes(spots, L.track.place?.turn)) colliders.push(orientedBox(w.cx, w.cz, w.hx, w.hz, w.yaw));
+  // Solid in pieces of four tyres, each turned along the track; with them a bridged track's deck parapets and piers, each box
+  // on the level it blocks (walls-math.js trackBoxes, as the lap simulator builds them)
+  for (const w of trackBoxes(L.track, spots)) colliders.push(orientedBox(w.cx, w.cz, w.hx, w.hz, w.yaw, w.level));
   return spots.length;
 }
 

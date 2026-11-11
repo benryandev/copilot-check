@@ -4,6 +4,8 @@
 // the caller must call changed(). A rebuild indexes each box by its bounds at that moment: a box with empty (Infinity)
 // bounds lands in no cell, so restore its bounds and call changed() to bring it back.
 // near() returns candidates in list order, so a first-hit loop picks the same box a full loop would.
+// A box may carry `level` (0 or 1, the two levels across a bridge deck): asked with a level, near() leaves out the boxes on the
+// other one; a box with no level is always returned, and so is every box when no level is asked.
 
 export const CELL = 16; // metres
 
@@ -29,8 +31,8 @@ export function createColliderGrid(list, cell = CELL) {
 
   return {
     changed() { dirty = true; },
-    /** Colliders whose cells overlap the square x±r, z±r, in list order. */
-    near(x, z, r) {
+    /** Colliders whose cells overlap the square x±r, z±r, in list order; with `level`, only those on it or on none. */
+    near(x, z, r, level) {
       if (dirty || built !== list.length) rebuild();
       const i0 = Math.floor((x - r) / cell), i1 = Math.floor((x + r) / cell), j0 = Math.floor((z - r) / cell), j1 = Math.floor((z + r) / cell);
       if (++mark > 4294967000) { stamp.fill(0); mark = 1; }
@@ -44,7 +46,10 @@ export function createColliderGrid(list, cell = CELL) {
         }
       }
       if (hits.length > 1) hits.sort((p, q) => p - q);
-      for (let n = 0; n < hits.length; n++) hits[n] = list[hits[n]];
+      if (level === undefined) { for (let n = 0; n < hits.length; n++) hits[n] = list[hits[n]]; return hits; }
+      let m = 0;
+      for (let n = 0; n < hits.length; n++) { const k = list[hits[n]]; if (k.level === undefined || k.level === level) hits[m++] = k; }
+      hits.length = m;
       return hits;
     },
   };

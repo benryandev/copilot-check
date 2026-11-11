@@ -38,8 +38,8 @@ export function findCrossing(track) {
   };
 }
 
-// The bridge deck of a track: { x, z, yaw, halfLen, halfW, deckY, run, sOver, sUnder }, or null when the track has no
-// bridge or never crosses itself. `yaw` is the over arm's direction; halfLen runs along it, halfW across. The span is the under
+// The bridge deck of a track: { x, z, yaw, yawUnder, halfLen, halfW, deckY, run, sOver, sUnder }, or null when the track has no
+// bridge or never crosses itself. `yaw` is the over arm's direction (yawUnder the under arm's); halfLen runs along it, halfW across. The span is the under
 // road's width plus 3.5 m each side, measured along the over arm, so it grows as 1 / sin(angle); arms crossing under 60° throw.
 // Here deckY is the bridge's height over the ground (terrain.js makes it a world height on its world decks).
 export function deckOf(track) {
@@ -48,7 +48,7 @@ export function deckOf(track) {
   if (!c) return null;
   if (c.angle < 60) throw new Error(`the arms must cross at 60° or more (${track.id ?? "a track"} crosses at ${c.angle.toFixed(1)}°)`);
   return {
-    x: c.x, z: c.z, yaw: c.yawOver, halfLen: (track.half + 3.5) / Math.sin((c.angle * Math.PI) / 180), halfW: track.half,
+    x: c.x, z: c.z, yaw: c.yawOver, yawUnder: c.yawUnder, halfLen: (track.half + 3.5) / Math.sin((c.angle * Math.PI) / 180), halfW: track.half,
     deckY: track.bridge.height, run: track.bridge.run, sOver: c.sOver, sUnder: c.sUnder,
   };
 }
@@ -76,6 +76,31 @@ export function embankmentShare(deck, x, z) {
 }
 // Metres of embankment rise at (x, z) over flat ground: deckY of the share
 export const embankment = (deck, x, z) => deck.deckY * embankmentShare(deck, x, z);
+
+// A deck's solid boxes, as walls-math.js wallBoxes gives them ({ cx, cz, hx, hz, yaw }, local x along the over arm), each with
+// the level it blocks (build.js collidersNear): two parapets on level 1, 0.35 m thick with their outer faces on the deck's
+// edges, one piece each from 6 m up one embankment to 6 m up the other, so a car on the deck keeps its centre inside the
+// half width less the parapet and its own radius, with no gap at the ends or corners; then four 0.9 m square piers on level 0
+// under the corners, 0.6 m in from both edges, or slid in along the deck's end until they stand clear of the under arm's road
+// plus 1 m (at a sharp corner of a skewed crossing the road runs close to it).
+export function deckBoxes(deck) {
+  const fx = Math.sin(deck.yaw), fz = Math.cos(deck.yaw), yaw = deck.yaw - Math.PI / 2; // local x along (fx, fz)
+  const at = (u, v, hx, hz, level) => ({ cx: deck.x + fx * u - fz * v, cz: deck.z + fz * u + fx * v, hx, hz, yaw, level });
+  const T = 0.35, P = 0.45;
+  const boxes = [-1, 1].map((side) => at(0, side * (deck.halfW - T / 2), deck.halfLen + 6, T / 2, 1));
+  // The under arm's centreline in the deck's frame runs along (du, dv) through the centre; a pier's nearest point to it
+  const r = deck.yawUnder - deck.yaw, du = Math.cos(r), dv = -Math.sin(r), need = deck.halfW + 1 + P * (Math.abs(du) + Math.abs(dv));
+  const u0 = deck.halfLen - 0.6 - P, v0 = deck.halfW - 0.6 - P;
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+    let v = sv * v0;
+    while (Math.abs(su * u0 * dv - v * du) < need) {
+      v -= sv * 0.05;
+      if (sv * v < -v0) throw new Error("no room for a pier clear of the under arm");
+    }
+    boxes.push(at(su * u0, v, P, P, 0));
+  }
+  return boxes;
+}
 
 // 1 when lap distance `s` is within halfLen + run of the deck's over pass (wrapped round a lap of `len`), else 0.
 export function armLevel(deck, s, len) {

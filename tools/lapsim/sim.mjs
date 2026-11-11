@@ -1,15 +1,18 @@
 // Lap simulator: the real stepCar on the real terrain, a pursuit controller following a lateral-offset path,
 // gate timing copied from race.js raceTick. Works on any resolved Track (default: the configured one).
 import { trackDef, configureTerrain, onWater, terrainConfig, hubConfig, tracks, setActiveTrack } from "../../ecosystem/js/terrain.js";
-import { wallSpots, wallBoxes } from "../../ecosystem/js/walls-math.js";
+import { trackBoxes } from "../../ecosystem/js/walls-math.js";
 import { loadStepCar } from "./car-node.mjs";
 import { resolvePhysics } from "../../ecosystem/js/car-math.js";
 
 const STEP = 0.25;
-function orientedBox(cx, cz, hx, hz, yaw) {
+// As build.js orientedBox: `level` only on a box that blocks one level of a bridge deck
+function orientedBox(cx, cz, hx, hz, yaw, level) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c);
-  return { cx, cz, hx, hz, c, s, minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez };
+  const o = { cx, cz, hx, hz, c, s, minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez };
+  if (level !== undefined) o.level = level;
+  return o;
 }
 const FULL = () => 1; // full throttle everywhere: every line recorded before the throttle channel (5 Nov 2026)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -47,7 +50,8 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
   for (let s = 0; s < LEN; s += STEP) tab.push({ s, ...track.at(s) });
 
   colliders.length = 0;
-  for (const b of wallBoxes(wallSpots(track), track.place?.turn)) colliders.push(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw));
+  // The walls and, on a bridged track, the deck's parapets and piers: walls-math.js trackBoxes, as the world builds them
+  for (const b of trackBoxes(track)) colliders.push(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw, b.level));
   { // gantry posts at the start line, 1.2 m square
     const g0 = gates[0], gh = half + 2.2, yaw = Math.atan2(-g0.fx, -g0.fz);
     for (const v of [-gh, gh]) colliders.push(orientedBox(g0.x + g0.rx * v, g0.z + g0.rz * v, 0.6, 0.6, yaw));

@@ -8,12 +8,13 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 
 const JS_DIR = fileURLToPath(new URL("../../ecosystem/js/", import.meta.url));
 
-// grid: back collidersNear with the real collider grid (collider-grid.js) instead of the lapsim's plain list walk.
+// grid: back collidersNear with the real collider grid (collider-grid.js) instead of the lapsim's plain list walk. Either way a
+// level given skips the colliders on the other level (build.js collidersNear).
 export function stubbedCarSource(src = readFileSync(join(JS_DIR, "car.js"), "utf8"), { grid = false } = {}) {
   const gridUrl = pathToFileURL(join(JS_DIR, "collider-grid.js")).href;
   const buildStub = grid
-    ? `import { createColliderGrid } from "${gridUrl}"; export const colliders = []; const g = createColliderGrid(colliders); export const collidersNear = (x, z, r) => g.near(x, z, r); export const collidersChanged = () => g.changed();`
-    : "export const colliders = []; export const collidersNear = () => colliders;";
+    ? `import { createColliderGrid } from "${gridUrl}"; export const colliders = []; const g = createColliderGrid(colliders); export const collidersNear = (x, z, r, level) => g.near(x, z, r, level); export const collidersChanged = () => g.changed();`
+    : "export const colliders = []; export const collidersNear = (x, z, r, level) => level === undefined ? colliders : colliders.filter((k) => k.level === undefined || k.level === level);";
   const stubs = [
     [/^import \* as THREE from .*$/m, "const THREE = {};"],
     [/^import \{[^}]*\} from "\.\/build\.js";$/m, buildStub],

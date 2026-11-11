@@ -1,5 +1,6 @@
 // Where the tyre walls stand and how they group into solid pieces. Pure: the world (raceway.js) and the
 // lap simulator both read it, so the tool and the world agree on the walls.
+import { deckOf, deckBoxes, deckLocal, armLevel } from "./overpass-math.js";
 
 // Spots every `step` m: "auto" walls the outside of any turn tighter than a 34 m radius; a list walls
 // the listed sides between `from` and `to`. Returns [{ s, side, x, z, fx, fz }].
@@ -33,17 +34,38 @@ export function wallSpots(track, step = 1) {
 
 // Pieces of four tyres, each turned along the track; a run longer than 6 m or shorter than two is one box per tyre, square to
 // the track's own frame: `turn` is a placed track's (track.place.turn, track-math.js placeTrack), so its lone tyres turn with it.
-export function wallBoxes(spots, turn = 0) {
+// levelOf(spots), when given, is the level (0 or 1) the box made of those spots blocks, or undefined for both (trackBoxes).
+export function wallBoxes(spots, turn = 0, levelOf = null) {
   const boxes = [], yaw0 = turn ? -turn : 0;
+  const add = (b, run) => { const level = levelOf ? levelOf(run) : undefined; if (level !== undefined) b.level = level; boxes.push(b); };
   for (let i = 0; i < spots.length; i += 4) {
     const run = spots.slice(i, i + 4);
     if (run.length < 2 || Math.abs(run.at(-1).s - run[0].s) > 6) {
-      for (const p of run) boxes.push({ cx: p.x, cz: p.z, hx: 0.5, hz: 0.5, yaw: yaw0 });
+      for (const p of run) add({ cx: p.x, cz: p.z, hx: 0.5, hz: 0.5, yaw: yaw0 }, [p]);
       continue;
     }
     const cx = run.reduce((t, p) => t + p.x, 0) / run.length, cz = run.reduce((t, p) => t + p.z, 0) / run.length;
     const dx = run.at(-1).x - run[0].x, dz = run.at(-1).z - run[0].z;
-    boxes.push({ cx, cz, hx: Math.hypot(dx, dz) / 2 + 0.5, hz: 0.5, yaw: Math.atan2(-dz, dx) });
+    add({ cx, cz, hx: Math.hypot(dx, dz) / 2 + 0.5, hz: 0.5, yaw: Math.atan2(-dz, dx) }, run);
   }
   return boxes;
+}
+
+// Every solid box a track brings, for the world (raceway.js) and the lap simulator alike: its tyre walls and, on a track with a
+// bridge, its deck's parapets and piers (overpass-math.js deckBoxes) last. With no deck the walls are wallBoxes' exactly.
+// Near a deck a wall blocks one level (build.js collidersNear): an over-arm wall beside the deck (its centre within the span)
+// stands over the under arm's ground, so level 1; an under-arm wall reaching under the deck (or within 2 m of its sides) is
+// beneath it, so level 0. Every other wall, the embankments' included, blocks both: off the footprint there is one ground.
+export function trackBoxes(track, spots = wallSpots(track)) {
+  const deck = deckOf(track);
+  if (!deck) return wallBoxes(spots, track.place?.turn);
+  const levelOf = (run) => {
+    if (armLevel(deck, run[0].s, track.len) === 1) {
+      const cx = run.reduce((t, p) => t + p.x, 0) / run.length, cz = run.reduce((t, p) => t + p.z, 0) / run.length;
+      return Math.abs(deckLocal(deck, cx, cz).u) <= deck.halfLen ? 1 : undefined;
+    }
+    for (const p of run) { const { u, v } = deckLocal(deck, p.x, p.z); if (Math.abs(u) <= deck.halfLen + 1 && Math.abs(v) <= deck.halfW + 2) return 0; }
+    return undefined;
+  };
+  return [...wallBoxes(spots, track.place?.turn, levelOf), ...deckBoxes(deck)];
 }

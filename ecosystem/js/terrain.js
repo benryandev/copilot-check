@@ -463,6 +463,12 @@ export function placeLevel(x, z, s) {
   const dk = decks.length ? deckAt(x, z) : null;
   return dk && s !== undefined ? armLevel(dk, s, recOf(dk.track).track.len) : 0;
 }
+// The level a car off every footprint meets colliders on (build.js collidersNear): 1 on the upper half of an embankment, where
+// a deck's parapets run on past it and its piers stand just below its end, else 0. On a footprint it is the car's own level.
+export function bankLevel(x, z) {
+  for (let i = 0; i < decks.length; i++) { const dk = decks[i]; if (inReach(dk, x, z) && embankmentShare(dk, x, z) > 0.5) return 1; }
+  return 0;
+}
 // Each track's world deck, its top set from the ground under its centre (after everything else that shapes the ground)
 function placeDecks() {
   const list = recs.flatMap((rec) => { const d = deckOf(rec.track); return d ? [{ ...d, track: rec.track.id, reach: Math.hypot(d.halfLen + d.run, d.halfW + 5) }] : []; });

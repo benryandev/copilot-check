@@ -24,7 +24,7 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
     (`track.walls[0].to`), heading along the track at `v0`, full throttle on the car's own physics, stepped to the landing or
     6 s. It returns `{ lip, past, wet, boost }`: `lip` the speed on the take-off frame, `past` metres past the lip at landing,
     `wet` and `boost` as `inletJump`'s. A track without an inlet or walls throws.
-  - Colliders are `wallBoxes(wallSpots(track))` from `walls-math.js` plus the gantry posts, so the tool and the world agree on the walls.
+  - Colliders are `trackBoxes(track)` from `walls-math.js` (the tyre walls and, on a bridged track, the deck's parapets and piers, each on the level it blocks) plus the gantry posts, so the tool and the world agree on them.
   - `props: "cleared"` removes the bales, crate stacks and cones. This is the floor's convention: the record holders' laps
     were driven with the props knocked out of the way, and the floor must be a time a clean lap can approach. `props: "placed"` puts
     the Raceway's props back (the Raceway only: no other track has props) (they cost about 1.3 s on the leader's line, and a bale hit can break the line outright).

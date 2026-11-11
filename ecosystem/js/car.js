@@ -6,7 +6,7 @@ import { M, paint, box, mesh, collidersNear } from "./build.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive } from "./freeze.js";
 import { CAR_FILES, designLoader, parseCar } from "./car-design.js";
-import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD, decks, deckAt } from "./terrain.js";
+import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD, decks, deckAt, bankLevel } from "./terrain.js";
 
 import { glowIntensity } from "./post.js";
 import { boostFor, boostedTop } from "./boost-math.js";
@@ -114,8 +114,9 @@ export function brakeLights(car, on, glow, boosting = false) {
   m.emissiveIntensity += (want - m.emissiveIntensity) * 0.5;
 }
 
-function pushOut(px, pz, r) {
-  for (const k of collidersNear(px, pz, r)) {
+// level: the level the mover is on across a bridge deck (colliders on the other one let it through); undefined meets them all
+function pushOut(px, pz, r, level) {
+  for (const k of collidersNear(px, pz, r, level)) {
     if (px < k.minX - r || px > k.maxX + r || pz < k.minZ - r || pz > k.maxZ + r) continue;
     // Into the box's own frame
     const dx = px - k.cx, dz = pz - k.cz;
@@ -156,6 +157,10 @@ export function keepInWorld(o, r) {
 
 // The latch's argument (car-math.js nextLevel), filled in place each frame so the step allocates nothing
 const LATCH = { level: 0, wasOn: false, on: false, y: 0, deckY: 0, air: false };
+function latch(level, wasOn, dk, s) {
+  LATCH.level = level; LATCH.wasOn = wasOn; LATCH.on = dk !== null; LATCH.y = s.y; LATCH.deckY = dk ? dk.deckY : 0; LATCH.air = s.air;
+  return nextLevel(LATCH);
+}
 
 // Returns events for effects: { landed: impact speed } or null, and the surface the step used ("dirt" while wet).
 // physics: resolved (car-math.js resolvePhysics, `resolved: true`) is used as is, the per-frame path with no allocation;
@@ -211,7 +216,15 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
     s.z = nz;
   }
 
-  const hit = pushOut(s.x, s.z, CAR_R);
+  // The level the car meets colliders on (deck parapets, piers, walls by a deck): on a footprint the level it would latch here,
+  // so it is the deck's from its first frame on it; off one, an embankment's upper half is level 1. With no deck, every collider.
+  let wasOn = false, meets;
+  if (layered) {
+    wasOn = deckAt(ox, oz) !== null;
+    const dk = deckAt(s.x, s.z);
+    meets = dk ? latch(level, wasOn, dk, s) : bankLevel(s.x, s.z);
+  }
+  const hit = pushOut(s.x, s.z, CAR_R, meets);
   if (hit) {
     // The graze rule (car-math.js): k is how square-on the car meets the wall (0 along it, 1 head-on, either way round).
     // The first frame of contact keeps 0.8 of the speed at a graze down to 0.35 head-on; rubbing along afterwards
@@ -240,8 +253,7 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
     // Which level the car is on now: off the footprint 0; onto it from the embankment's top the deck, from below the ground;
     // on it the level it came on with. A car below a deck that flies up into it stops rising there (its roof under the deck).
     const dk = deckAt(s.x, s.z);
-    LATCH.level = level; LATCH.wasOn = deckAt(ox, oz) !== null; LATCH.on = dk !== null; LATCH.y = s.y; LATCH.deckY = dk ? dk.deckY : 0; LATCH.air = s.air;
-    s.level = level = nextLevel(LATCH);
+    s.level = level = latch(level, wasOn, dk, s);
     if (dk && level === 0 && s.air && s.y + 1.4 > dk.deckY - 0.6) s.vy = Math.min(s.vy, 0);
   }
   const g = groundHeight(s.x, s.z, level);

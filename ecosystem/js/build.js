@@ -28,8 +28,10 @@ export const colliders = []; // axis-aligned boxes in x/z: { minX, maxX, minZ, m
 const colliderGrid = createColliderGrid(colliders);
 // Call after replacing or editing an entry in place; pushes and removals are noticed by the length change anyway.
 export const collidersChanged = () => colliderGrid.changed();
-// Colliders near (x, z) within r, in list order: loop these, not all of `colliders`, every frame.
-export const collidersNear = (x, z, r) => colliderGrid.near(x, z, r);
+// Colliders near (x, z) within r, in list order: loop these, not all of `colliders`, every frame. A collider may carry
+// `level` (0 or 1, across a bridge deck: overpass-math.js deckBoxes, walls-math.js trackBoxes): given a level, those on the
+// other one are skipped; one with no level blocks both, and with no level given every collider is returned.
+export const collidersNear = (x, z, r, level) => colliderGrid.near(x, z, r, level);
 export const animated = []; // (t) => void
 export const redraws = []; // re-paint canvas textures on theme change
 
@@ -87,11 +89,14 @@ export function obbOf(o, inset = 0.3) {
   const top = w.y + (box.max.y - box.min.y) / 2; // the camera keeps out of anything this tall
   return { cx: w.x, cz: w.z, hx, hz, c, s, minX: w.x - ex, maxX: w.x + ex, minZ: w.z - ez, maxZ: w.z + ez, box, top };
 }
-// A box turned to yaw about the vertical (local x runs along (cos yaw, −sin yaw)), as obbOf makes
-export function orientedBox(cx, cz, hx, hz, yaw) {
+// A box turned to yaw about the vertical (local x runs along (cos yaw, −sin yaw)), as obbOf makes; `level` (0 or 1) when it
+// blocks one level of a bridge deck only (collidersNear), left off for a box that blocks both
+export function orientedBox(cx, cz, hx, hz, yaw, level) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c);
-  return { cx, cz, hx, hz, c, s, minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez };
+  const o = { cx, cz, hx, hz, c, s, minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez };
+  if (level !== undefined) o.level = level;
+  return o;
 }
 export const aabb = (minX, maxX, minZ, maxZ) => ({
   cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, hx: (maxX - minX) / 2, hz: (maxZ - minZ) / 2, c: 1, s: 0, minX, maxX, minZ, maxZ,

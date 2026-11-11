@@ -97,3 +97,28 @@ test('runner.js tells the grid when a tier change moves the tree trunks', async 
   assert.ok(line > 0, 'setDensity call found');
   assert.match(src.split('\n').slice(line, line + 2).join('\n'), /collidersChanged\(\)/);
 });
+
+test('near() with a level leaves out the boxes on the other level, keeps unlevelled ones, in list order', () => {
+  const rand = rng(19), list = fixture(rand, 600, 200);
+  list.forEach((b, i) => { if (i % 3) b.level = i % 3 === 1 ? 0 : 1; }); // a third unlevelled, a third on each level
+  const g = createColliderGrid(list);
+  for (let i = 0; i < 300; i++) {
+    const x = (rand() - 0.5) * 220, z = (rand() - 0.5) * 220, r = 0.5 + rand() * 4, all = g.near(x, z, r);
+    assert.deepEqual(g.near(x, z, r, undefined), all);
+    for (const level of [0, 1]) assert.deepEqual(g.near(x, z, r, level), all.filter((b) => b.level === undefined || b.level === level), `point ${i} level ${level}`);
+  }
+});
+
+test('pushOut with a level is the same over the grid and over the plain list', async () => {
+  const plain = await loadStepCar(), grid = await loadStepCar({ grid: true });
+  const rand = rng(23), list = fixture(rand, 2000);
+  list.forEach((b, i) => { if (i % 3) b.level = i % 3 === 1 ? 0 : 1; });
+  plain.colliders.push(...list); grid.colliders.push(...list);
+  let differs = 0;
+  for (let i = 0; i < 2000; i++) {
+    const x = (rand() - 0.5) * 640, z = (rand() - 0.5) * 640, r = 0.5 + rand() * 2.5;
+    for (const level of [undefined, 0, 1]) assert.deepEqual(grid.pushOut(x, z, r, level), plain.pushOut(x, z, r, level), `point ${i} level ${level}`);
+    if (JSON.stringify(grid.pushOut(x, z, r, 0)) !== JSON.stringify(grid.pushOut(x, z, r, 1))) differs++;
+  }
+  assert.ok(differs > 20, `the levels change some push-outs (${differs})`);
+});
