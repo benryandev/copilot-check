@@ -9,7 +9,7 @@ import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
 import { surfaceAt } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
-import { deckOf, onFootprint, embankmentShare } from "./overpass-math.js";
+import { deckOf, onFootprint, embankmentShare, armLevel } from "./overpass-math.js";
 
 export const ROAD_HALF = 3.6;
 // Everything per world below is filled by configureTerrain(cfg), in place: other modules hold these objects from import.
@@ -456,6 +456,12 @@ const inReach = (dk, x, z) => { const dx = x - dk.x, dz = z - dk.z; return dx * 
 export function deckAt(x, z) {
   for (let i = 0; i < decks.length; i++) { const dk = decks[i]; if (inReach(dk, x, z) && onFootprint(dk, x, z)) return dk; }
   return null;
+}
+// The level for a car set down at (x, z) (car.js s.level): 0 off every footprint; on one, the arm the lap distance `s` is on
+// (armLevel: 1 within the deck's span plus run of its over pass), or 0 when the caller gives no lap distance.
+export function placeLevel(x, z, s) {
+  const dk = decks.length ? deckAt(x, z) : null;
+  return dk && s !== undefined ? armLevel(dk, s, recOf(dk.track).track.len) : 0;
 }
 // Each track's world deck, its top set from the ground under its centre (after everything else that shapes the ground)
 function placeDecks() {

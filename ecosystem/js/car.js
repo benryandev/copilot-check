@@ -6,11 +6,11 @@ import { M, paint, box, mesh, collidersNear } from "./build.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive } from "./freeze.js";
 import { CAR_FILES, designLoader, parseCar } from "./car-design.js";
-import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD } from "./terrain.js";
+import { groundHeight, onDirt, onWater, onTarmac, besideTarmac, racewayWeight, jumpAt, WORLD, decks, deckAt } from "./terrain.js";
 
 import { glowIntensity } from "./post.js";
 import { boostFor, boostedTop } from "./boost-math.js";
-import { topShare, accelShare, easeRate, blocksClimb, CLIMB_PROBE, GRAVITY, resolvePhysics, DEFAULT_PHYSICS, turnRate, steerSurface, hitSpeedShare, slideShare, grazeNudge } from "./car-math.js";
+import { topShare, accelShare, easeRate, blocksClimb, CLIMB_PROBE, GRAVITY, resolvePhysics, DEFAULT_PHYSICS, turnRate, steerSurface, hitSpeedShare, slideShare, grazeNudge, nextLevel } from "./car-math.js";
 import { steerInput } from "./stick-math.js";
 
 export const CAR_R = 1.6;
@@ -53,7 +53,7 @@ export function createCar(colour, design = 0) {
     tilt.add(hub);
     wheels.push({ hub, w, front: z < 0 });
   }
-  const s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, wall: false };
+  const s = { x: 0, y: 0, z: 0, heading: 0, speed: 0, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, wall: false, level: 0 };
   const out = { group: car, tilt, body, wheels, s };
   out.colour = colour;
   out.design = parseCar(design) ?? 0; // what is really loaded (loadDesign maps junk to the original)
@@ -154,12 +154,19 @@ export function keepInWorld(o, r) {
   return false;
 }
 
+// The latch's argument (car-math.js nextLevel), filled in place each frame so the step allocates nothing
+const LATCH = { level: 0, wasOn: false, on: false, y: 0, deckY: 0, air: false };
+
 // Returns events for effects: { landed: impact speed } or null, and the surface the step used ("dirt" while wet).
 // physics: resolved (car-math.js resolvePhysics, `resolved: true`) is used as is, the per-frame path with no allocation;
 // a raw override object is resolved on the spot (allocating: the tools' path). {} is the defaults.
 export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   const P = physics.resolved === true ? physics : resolvePhysics(physics);
   const s = car.s;
+  // Across a bridge deck the ground has two levels (terrain.js groundHeight): s.level is the one the car is on, latched while it
+  // is on the deck's footprint (a missing level is 0). With no deck in the world (the hub) the level is 0 and nothing reads it.
+  const layered = decks.length !== 0;
+  let level = layered ? s.level || 0 : 0;
   const dirt = onDirt(s.x, s.z), wet = !s.air && onWater(s.x, s.z); // the air over the river is not water
   // The surface: wading is dirt whatever the ground under the water; then the track's tarmac, the road, grass
   const surface = wet ? "dirt" : onTarmac(s.x, s.z) ? "tarmac" : dirt ? "dirt" : "grass";
@@ -196,7 +203,7 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   // Too steep to drive up (the back of a kicker, a gorge wall, the world's edge): stop like a wall. The ground is read
   // a fixed distance ahead (the frame's step when longer), so the rule holds at a crawl as well as at full speed.
   const dir = Math.sign(s.speed) || 1, probe = Math.max(step, step > 1e-4 ? CLIMB_PROBE : 0);
-  const gProbe = groundHeight(s.x + fx * dir * probe, s.z + fz * dir * probe);
+  const gProbe = groundHeight(s.x + fx * dir * probe, s.z + fz * dir * probe, level);
   if (!s.air && blocksClimb(gProbe - s.y, probe)) {
     s.speed *= -0.25;
   } else {
@@ -229,7 +236,15 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
   if (nowWet && !s.wet && Math.abs(s.speed) > 3) event = { ...(event || {}), splash: Math.abs(s.speed) };
   s.wet = nowWet;
 
-  const g = groundHeight(s.x, s.z);
+  if (layered) {
+    // Which level the car is on now: off the footprint 0; onto it from the embankment's top the deck, from below the ground;
+    // on it the level it came on with. A car below a deck that flies up into it stops rising there (its roof under the deck).
+    const dk = deckAt(s.x, s.z);
+    LATCH.level = level; LATCH.wasOn = deckAt(ox, oz) !== null; LATCH.on = dk !== null; LATCH.y = s.y; LATCH.deckY = dk ? dk.deckY : 0; LATCH.air = s.air;
+    s.level = level = nextLevel(LATCH);
+    if (dk && level === 0 && s.air && s.y + 1.4 > dk.deckY - 0.6) s.vy = Math.min(s.vy, 0);
+  }
+  const g = groundHeight(s.x, s.z, level);
   if (s.air) {
     s.vy -= GRAVITY * dt;
     s.y += s.vy * dt;
@@ -271,9 +286,9 @@ export function stepCar(car, keys, dt, physics = DEFAULT_PHYSICS) {
 
   // Pitch and roll to the ground's slope; nose dips slowly in the air
   if (!s.air) {
-    const ahead = groundHeight(s.x + fx * 1.6, s.z + fz * 1.6) - groundHeight(s.x - fx * 1.6, s.z - fz * 1.6);
+    const ahead = groundHeight(s.x + fx * 1.6, s.z + fz * 1.6, level) - groundHeight(s.x - fx * 1.6, s.z - fz * 1.6, level);
     const rx = -fz, rz = fx;
-    const side = groundHeight(s.x + rx, s.z + rz) - groundHeight(s.x - rx, s.z - rz);
+    const side = groundHeight(s.x + rx, s.z + rz, level) - groundHeight(s.x - rx, s.z - rz, level);
     s.pitch += (Math.atan2(ahead, 3.2) - s.pitch) * Math.min(1, dt * 12);
     s.roll += (Math.atan2(side, 2) - s.roll) * Math.min(1, dt * 12);
   } else {
