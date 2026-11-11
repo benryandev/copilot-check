@@ -3,6 +3,9 @@
 import { climb } from "./opt.mjs";
 
 const REPAIR_ITERS = 400; // the climb that tries to make a place flat: lateral moves and lifts elsewhere, that place held on
+// Two such climbs from the same converged line differ by tens of ms (Circuito Enzo's floor line: places repaired to +8 and
+// +12 ms), so a place counts only when holding it flat costs more than this
+export const NOISE_MS = 50;
 
 /** The targets for `line` ({ ctrl, DS, look, thr }) on `sim`'s track, at 1/60 (the floor's convention):
  * - centrelineGap: seconds between the centreline at full throttle (look 9) and the line, or "invalid";
@@ -11,7 +14,8 @@ const REPAIR_ITERS = 400; // the climb that tries to make a place flat: lateral 
  *   short climb (REPAIR_ITERS, rng 1) from that flat line with the place held on, against the same climb from the line
  *   itself (`control`, so a line that is not fully converged gains the same elsewhere in both): ms more than the control,
  *   or "invalid". A lift the line only keeps because its offsets were tuned round it (a knife-edge gate) is found out this
- *   way. `costs` is true when the repaired line scores worse than the control (slower, a wall hit or no valid lap).
+ *   way. `costs` is true when the repaired line scores more than NOISE_MS worse than the control (slower, a wall hit or no
+ *   valid lap).
  *   `centreline` is true when the centreline at full throttle copes there: on the road and off the walls from 10 m before
  *   the lift to 60 m past it;
  * - liftPlaces: the places that cost;
@@ -51,7 +55,7 @@ export function lapTargets(sim, line, { repairIters = REPAIR_ITERS } = {}) {
     const rows = cl.path.filter((p) => inWin(p[1], from - 10, to + 60));
     return {
       from: Math.round(from), to: Math.round(to), flat, repaired: rep.ms >= 1e9 ? "invalid" : rep.ms - control,
-      costs: rep.ms > control, centreline: rows.length > 0 && rows.every((p) => !p[10] && Math.abs(p[2]) <= half),
+      costs: rep.ms > control + NOISE_MS, centreline: rows.length > 0 && rows.every((p) => !p[10] && Math.abs(p[2]) <= half),
     };
   });
   const P = best.path;
