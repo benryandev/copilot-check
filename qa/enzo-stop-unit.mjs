@@ -1,0 +1,121 @@
+// Circuito Enzo's stop, sheet and listings (Task 14; design 2026-11-11 sections 4 and 7): node --test qa/enzo-stop-unit.mjs
+// The content is written now and gated: while the track carries `hidden: true` nothing public names it (the world's stop list
+// for an ordinary visitor, the stops page, llms.txt, the review markdown, the JSON-LD); where the track is shown (localhost,
+// ?enzo=1, or the flag removed) the stop and its listings appear with no further content work.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { STOPS, TRACKS, DISTRICTS, ENZO } from '../ecosystem/js/content.js';
+import { shownStops } from '../ecosystem/js/track-math.js';
+import { dressSpots } from '../ecosystem/js/enzo-dress-math.js';
+import * as T from '../ecosystem/js/terrain.js';
+import { buildAll } from '../tools/site-pages.mjs';
+
+const stop = STOPS.find((s) => s.key === 'circuito-enzo');
+const fields = () => [stop.name, stop.summary, ...stop.points, stop.docsLabel].join('\n');
+const PUBLIC = { local: false, search: '' };
+const openTracks = TRACKS.map((t) => (t.key === 'enzo' ? { ...t, track: { ...t.track, hidden: false } } : t));
+const find = (files, path) => files.find((f) => f.path === path).content;
+const ldOf = (page) => page.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)[1];
+const PUBLIC_FILES = ['ecosystem/stops/index.html', 'ecosystem/llms.txt', 'llms.txt', 'docs/stops-review.md', 'ecosystem/sitemap.xml', 'sitemap.xml'];
+
+test('the stop exists in the track\'s district, on the track\'s own key, with the sheet schema', () => {
+  assert.ok(stop, 'circuito-enzo is in STOPS');
+  assert.equal(stop.district, 'enzo');
+  assert.equal(stop.track, 'enzo', 'tied to its TRACKS key, which is how the listings gate it');
+  assert.ok(TRACKS.some((t) => t.key === stop.track));
+  assert.equal(stop.name, 'Circuito Enzo');
+  assert.ok(stop.points.length >= 2 && stop.points.length <= 4);
+  assert.equal(stop.live, null);
+  assert.equal(stop.docs, '/?track=enzo', 'the link into the world that lands on its grid');
+});
+
+test('the sheet words enzoBTC as the existing stop does, and says the track is independent and not affiliated', () => {
+  const enzobtc = STOPS.find((s) => s.key === 'enzobtc');
+  assert.ok(enzobtc);
+  assert.match(fields(), /a bitcoin-backed token from Lorenzo Protocol that Strike accepts as Borrow & Earn collateral/);
+  assert.match(enzobtc.summary, /a bitcoin-backed token from Lorenzo Protocol\. Strike accepts it as Borrow & Earn collateral/, 'the source wording is unchanged');
+  assert.match(fields(), /independent/i);
+  assert.match(fields(), /not affiliated with Strike or Lorenzo/);
+});
+
+test('the sheet states only the verified facts of the track', () => {
+  const t = fields();
+  assert.match(t, /figure 8/);
+  assert.match(t, /1,181 m/);
+  assert.equal(Math.round(ENZO.len), 1181, 'the length is the track\'s');
+  assert.match(t, /ten checkpoints/);
+  assert.equal(ENZO.checkpoints.length, 10);
+  assert.match(t, /bridge/);
+  assert.match(t, /tarmac and dirt/);
+  assert.match(t, /walled hairpin/);
+  assert.match(t, /boost ramp/);
+  assert.match(t, /west of the river/);
+});
+
+test('the sheet claims nothing about a sponsor, a record, a prize, a date, a competition or a yield', () => {
+  const bad = /sponsor|official|partner|endors|ferrari|scuderia|\bAPR\b|\bAPY\b|yield|record|prize|\bwin\b|reward|compet|tournament|\b20\d\d\b|launch|opens? on/i;
+  assert.doesNotMatch(fields(), bad);
+  assert.doesNotMatch(fields(), /[;–—:]| - /, 'Ben\'s copy rule (stops-unit.mjs checks it for every sheet too)');
+});
+
+test('the pad stands in the north lobe\'s infield, in the district, clear of the road and the dressing', () => {
+  assert.ok(stop.pos && stop.face, 'placed by hand like race control');
+  const d = DISTRICTS.enzo, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  assert.ok(dist(stop.pos, d.centre) < d.radius - 12, 'inside the district with room for its pad');
+  assert.ok(Math.min(...ENZO.pts.map((p) => dist(stop.pos, p))) >= 18, 'well off every piece of road');
+  const sp = dressSpots(ENZO);
+  for (const [name, p] of [['tower', [sp.tower.x, sp.tower.z]], ...sp.cypress.map((c, i) => [`cypress ${i}`, [c.x, c.z]]), ['board', ENZO.toWorld(...ENZO.board.at)]]) assert.ok(dist(stop.pos, p) >= 15, `${name}`);
+  assert.ok(dist(stop.pos, ENZO.toWorld(0, 140)) < 100, 'in the north lobe');
+});
+
+test('the gate: the world\'s stop list names it only where the track is shown', () => {
+  const keys = (flags) => shownStops(STOPS, TRACKS, flags).map((s) => s.key);
+  assert.ok(!keys(PUBLIC).includes('circuito-enzo'), 'an ordinary visitor');
+  assert.ok(!keys({ local: false, search: '?track=enzo' }).includes('circuito-enzo'), 'the deep link alone does not list it');
+  assert.ok(!keys({ local: false, search: '?enzo=0' }).includes('circuito-enzo'));
+  assert.ok(keys({ local: false, search: '?enzo=1' }).includes('circuito-enzo'), '?enzo=1');
+  assert.ok(keys({ local: true, search: '' }).includes('circuito-enzo'), 'localhost');
+  assert.deepEqual(keys(PUBLIC), STOPS.filter((s) => s.key !== 'circuito-enzo').map((s) => s.key), 'every other stop stays, in order');
+  assert.ok(shownStops(STOPS, openTracks, PUBLIC).some((s) => s.key === 'circuito-enzo'), 'the flag removed');
+});
+
+test('terrain configures the hub with the gated list: a plain visitor\'s stops() lacks it (this test runs with no location)', () => {
+  assert.ok(!T.stops().some((s) => s.key === 'circuito-enzo'));
+  assert.equal(T.stops().length, STOPS.length - 1);
+  assert.match(readFileSync('ecosystem/js/terrain.js', 'utf8'), /shownStops\(STOPS, TRACKS, /, 'built by the rule the signs and the Map use');
+});
+
+test('hidden: no generated output names the track\'s stop, and the outputs are the committed ones', () => {
+  const files = buildAll();
+  for (const p of PUBLIC_FILES.filter((x) => x !== 'ecosystem/llms.txt')) {
+    const c = find(files, p);
+    assert.doesNotMatch(c, /circuito-enzo|Circuito Enzo|\?track=enzo|district-enzo/i, p);
+  }
+  assert.doesNotMatch(find(files, 'ecosystem/llms.txt'), /Enzo|track=enzo/i, 'the world\'s llms.txt either');
+  // The state file is the one output that moves: it hashes the world's own scripts (ecosystem/js), which this task edits. The
+  // stops page's own hash, and so every public page, is unchanged.
+  for (const { path, content } of files) assert.equal(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), content, `${path} is stale`);
+  assert.ok(!ldOf(find(files, 'ecosystem/stops/index.html')).includes('Enzo'));
+});
+
+test('shown (the flag off in a copy): the stop, its page entry, its review entry, the JSON-LD and the listings appear', () => {
+  const hiddenFiles = buildAll(), files = buildAll({ trackList: openTracks });
+  const page = find(files, 'ecosystem/stops/index.html'), hid = find(hiddenFiles, 'ecosystem/stops/index.html');
+  assert.match(page, /id="stop-circuito-enzo"/);
+  assert.match(page, /<h3>Circuito Enzo<\/h3>/);
+  assert.match(page, /href="\/\?stop=circuito-enzo"/, 'Drive there');
+  assert.match(page, /href="#district-enzo">Circuito Enzo<\/a>/, 'the district nav');
+  assert.match(page, /id="district-enzo"/);
+  const n = (c) => Number(/"numberOfItems":(\d+)/.exec(ldOf(c))[1]);
+  assert.equal(n(page), n(hid) + 1, 'the ItemList grows by the one stop');
+  assert.match(ldOf(page), /Circuito Enzo \(Circuito Enzo\)/);
+  assert.match(find(files, 'docs/stops-review.md'), /### Circuito Enzo/);
+  assert.match(find(files, 'ecosystem/llms.txt'), /\[Circuito Enzo\]\(https:\/\/strikedrive\.xyz\/\?track=enzo\)/);
+  assert.ok(page.length > hid.length);
+});
+
+test('shown: every other stop is listed exactly as before', () => {
+  const page = find(buildAll({ trackList: openTracks }), 'ecosystem/stops/index.html'), hid = find(buildAll(), 'ecosystem/stops/index.html');
+  for (const key of STOPS.map((s) => s.key).filter((k) => k !== 'circuito-enzo')) assert.equal(page.includes(`id="stop-${key}"`), hid.includes(`id="stop-${key}"`), key);
+  assert.match(page, /id="track-lagoon"/);
+});

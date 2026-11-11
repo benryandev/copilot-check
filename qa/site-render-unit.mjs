@@ -1,9 +1,12 @@
 // The stops page, sitemap and review markdown renderers (no DOM): node --test qa/site-render-unit.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { STOPS, DISTRICTS, RING_KEYS } from '../ecosystem/js/content.js';
+import { STOPS as ALL_STOPS, TRACKS, DISTRICTS, RING_KEYS } from '../ecosystem/js/content.js';
+import { shownStops } from '../ecosystem/js/track-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
 import { renderStopsPage, renderSitemap, renderReview, publicStops, stopHref, ORDER } from '../tools/lib/site-render.mjs';
 
+// The stops the public site lists: a hidden track's stop (Circuito Enzo's) is left out until the track opens (tools/site-pages.mjs)
+const STOPS = shownStops(ALL_STOPS, TRACKS, { local: false, search: '' });
 const guides = { 'what-is-strike': { slug: 'what-is-strike', title: 'What is Strike? A plain-English guide', stop: 'strike', series: 'start-here', order: 0 } };
 const ctx = { stops: STOPS, districts: DISTRICTS, order: ORDER, labels: LABELS, generated: '2026-11-03', guides };
 

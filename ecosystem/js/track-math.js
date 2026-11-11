@@ -33,6 +33,18 @@ export function isHidden(track, { local = false, search = "" } = {}) {
   return new URLSearchParams(search).get(trackSlug(track.id)) !== "1";
 }
 
+/** The stops a visitor may see: every stop, less those tied to a track (`stop.track` is a TRACKS key) that isHidden for `flags`
+ * ({ local, search }, as isHidden takes them). A stop naming a track the list does not hold is left out. The world's stop list
+ * (terrain.js) and the static pages (tools/site-pages.mjs) both read stops through this, so Circuito Enzo's stop appears exactly
+ * where the track is shown. `tracks` is content.js TRACKS: [{ key, track }]. */
+export function shownStops(stops, tracks, flags) {
+  return stops.filter((s) => {
+    if (!s.track) return true;
+    const t = tracks.find((x) => x.key === s.track)?.track;
+    return !!t && !isHidden(t, flags);
+  });
+}
+
 /** Whether the leaderboard has a board for `track`. A track still flagged `hidden: true` is closed on the worker (it answers 404
  * unknown_track), so race.js makes no board, ghost, event or lap request for it, whoever may see it; removing the flag opens it.
  * A track this world does not hold (null) keeps the old behaviour. */

@@ -394,6 +394,25 @@ export const STOPS = [
     docs: "https://realfi.co",
     docsLabel: "Visit RealFi",
   },
+  // ── Circuito Enzo, west of the river: a stop in the north lobe's infield (placed in content.js). Tied to its TRACKS key, so it is
+  // listed and drawn only where the track is shown (track-math.js shownStops): while the track is hidden nothing public names it.
+  {
+    key: "circuito-enzo",
+    district: "enzo",
+    track: "enzo",
+    name: "Circuito Enzo",
+    shape: "pitbox",
+    summary:
+      "A time-trial track west of the river, dressed in the colours of enzoBTC, a bitcoin-backed token from Lorenzo Protocol that Strike accepts as Borrow & Earn collateral. It is a figure 8 of 1,181 m where the track crosses itself on a bridge.",
+    points: [
+      "The lap has ten checkpoints. Take them in order and cross the start line again to finish. You drive over the bridge once and under it once.",
+      "It runs on tarmac and dirt, with a walled hairpin and a boost ramp. A road from Token & Governance leads to it.",
+      "enzoBTC has its own pad in Collateral & Stablecoins. This track is independent and not affiliated with Strike or Lorenzo.",
+    ],
+    live: null,
+    docs: "/?track=enzo",
+    docsLabel: "Drive Circuito Enzo",
+  },
   // ── Fill Yard, off the road to Perpetuals: the matching engine's loading dock (placed in content.js)
   {
     key: "fillyard",

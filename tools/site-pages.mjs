@@ -12,10 +12,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STOPS, DISTRICTS, TRACKS } from '../ecosystem/js/content.js';
 import { trackSlug } from '../ecosystem/js/deeplink-math.js';
-import { isHidden } from '../ecosystem/js/track-math.js';
+import { isHidden, shownStops } from '../ecosystem/js/track-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
 import { WORLD_ORIGIN, CHECK_ORIGIN, WORLD_HOST } from './lib/routes.mjs';
-import { ORDER, renderLlmsTxt, renderWorldLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
+import { ORDER, orderFor, renderLlmsTxt, renderWorldLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
 import { guidePath, renderGuidePage, renderGuidesIndex, renderGuidesModule, renderStillsCss } from './lib/guide-render.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -69,9 +69,12 @@ export function readGuides() {
 export const localToday = (ms = Date.now()) => new Date(ms + 10 * 3600 * 1000).toISOString().slice(0, 10);
 const isoToday = localToday;
 
-export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), tracks = trackListings() } = {}) {
+// `trackList` is content.js TRACKS (a test passes a copy with a hidden track's flag removed); the stops are those of the tracks
+// shown on the public site (never localhost, never ?enzo=1), so a hidden track's stop is on no page until `hidden` goes.
+export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), trackList = TRACKS, tracks = trackListings(trackList) } = {}) {
+  const stops = shownStops(STOPS, trackList, { local: false, search: '' });
   const guides = guidesFile.guides || {};
-  const base = { stops: STOPS, districts: DISTRICTS, order: ORDER, labels: LABELS, guides, tracks };
+  const base = { stops, districts: DISTRICTS, order: orderFor(stops), labels: LABELS, guides, tracks };
   const renders = {
     stops: () => renderStopsPage({ ...base, generated: DATE_MARK }),
     'guides-index': () => renderGuidesIndex(guidesFile, base),

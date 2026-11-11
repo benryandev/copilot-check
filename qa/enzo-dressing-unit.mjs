@@ -43,6 +43,15 @@ test('no reader-facing string names Ferrari, a sponsorship or an endorsement', (
   assert.doesNotMatch(enzo.name + enzo.sponsor.name + boardHeader(enzo) , bad);
 });
 
+// The track's own stop (Task 14) is read field by field, since the rest of stops.js legitimately says "partner" of Strike.
+test('the track\'s stop (stops.js circuito-enzo) carries no sponsor, official or partner wording in any reader-facing field', async () => {
+  const { STOPS } = await import('../ecosystem/js/content.js');
+  const s = STOPS.find((x) => x.key === 'circuito-enzo');
+  assert.ok(s, 'the stop exists');
+  const bad = /ferrari|scuderia|sponsor(ed)?|official|partner|endors/i;
+  for (const t of [s.name, s.summary, ...s.points, s.docsLabel, s.siteLabel].filter(Boolean)) assert.doesNotMatch(t, bad, t);
+});
+
 test('lorenzo-logo.svg is Lorenzo\'s own mark as plain shapes: no script, no references, no raster', () => {
   const f = 'ecosystem/img/lorenzo-logo.svg';
   assert.ok(existsSync(f));

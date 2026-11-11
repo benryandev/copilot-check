@@ -202,6 +202,11 @@ export const ENZO_PLACE = { at: [-385, 0], turn: 0, hills: false, lateWoods: tru
 export const ENZO = placeTrack(enzo, ENZO_PLACE);
 // Its colour is a placeholder (the look's task gives it the sponsor's); its radius holds the track (239 m at the farthest), as the Lagoon's does
 DISTRICTS.enzo = { key: "enzo", name: ENZO.name, colour: 0xd9a441, board: null, ring: -1, centre: ENZO_PLACE.at, radius: 245, plaza: false };
+// Circuito Enzo's stop stands in the north lobe's infield, 40 m in from the start straight and past the timing tower, clear of the
+// board, the cypresses and the road, facing the straight (the pad lands between it and the road). It is in STOPS but listed only
+// where the track is shown (stops.js, track-math.js shownStops).
+const enzoStop = STOPS.find((s) => s.key === "circuito-enzo");
+if (enzoStop) Object.assign(enzoStop, { pos: ENZO.toWorld(22, 128), face: ENZO.toWorld(62, 128) });
 // Token & Governance's third exit, on its rim straight out from HQ: the layout's pads stand at 100, 153 and 207 and 260
 // degrees from the HQ direction, so the road leaves through the 53 degree gap behind the monument (layoutStops keeps 22
 // degrees clear of a road's mouth: the pads stay where they were)

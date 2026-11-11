@@ -7,7 +7,7 @@ import { DISTRICTS, ROADS, JUMPS, STOPS, TRACKS, RIVER as HUB_RIVER, WATERS } fr
 import { tint } from "./colours.js";
 import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
-import { surfaceAt } from "./track-math.js";
+import { surfaceAt, shownStops } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
 import { deckOf, onFootprint, embankmentShare, armLevel, COARSE_SINK, PARAPET_T, PARAPET_REACH } from "./overpass-math.js";
 
@@ -1213,6 +1213,9 @@ export function worldRadiusFor(tracks) {
   return r;
 }
 // The hub, from content.js: one config object, so terrainConfig() === hubConfig() says the hub is what is configured
-const HUB = { world: { cx: 0, cz: 0, radius: worldRadiusFor(TRACKS.map((t) => t.track)) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, stops: STOPS };
+// A track's stop is in the world's list only where the track is shown: localhost, or ?<slug>=1 (track-math.js isHidden; the signs and
+// the Map read the same flags). Read once at load, as the world is built once.
+const shownFlags = () => ({ local: typeof location !== "undefined" && location.hostname === "localhost", search: typeof location !== "undefined" ? location.search : "" });
+const HUB = { world: { cx: 0, cz: 0, radius: worldRadiusFor(TRACKS.map((t) => t.track)) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, stops: shownStops(STOPS, TRACKS, shownFlags()) };
 export const hubConfig = () => HUB;
 configureTerrain(HUB);

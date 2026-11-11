@@ -13,6 +13,13 @@ const trackList = (ctx) => ctx.tracks || [];
 
 // Page order: the hub, the ring clockwise from north (content.js ORDER), then the two off-ring places.
 export const ORDER = ['hub', 'perps', 'earn', 'collateral', 'partners', 'developers', 'analytics', 'community', 'token', 'chains', 'raceway', 'yard'];
+// The districts of a track that can be hidden (Circuito Enzo): in the page order, after the Raceway, only while a stop of theirs is
+// shown, so a hidden track leaves the page, its district count and its nav exactly as they were.
+export const orderFor = (stops, order = ORDER) => {
+  const i = order.indexOf('raceway') + 1;
+  return [...order.slice(0, i), ...TRACK_DISTRICTS.filter((k) => stops.some((s) => s.district === k)), ...order.slice(i)];
+};
+const TRACK_DISTRICTS = ['enzo'];
 
 // One line per district, in the same voice as the sheets (Ben reads these with the review markdown).
 const DISTRICT_LINES = {
@@ -27,6 +34,7 @@ const DISTRICT_LINES = {
   token: 'The STRIKE token, staking and revenue share.',
   chains: 'The chains Strike settles on, the custody contracts, validators and the backstop.',
   raceway: 'A time-trial track with a shared leaderboard and the leader\'s ghost.',
+  enzo: 'A figure 8 time-trial track with a bridge, west of the river.',
   yard: 'Every fill on Strike\'s order books, arriving as crates on a conveyor.',
 };
 
