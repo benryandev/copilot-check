@@ -5,7 +5,8 @@
 // as the venue frame's reference, which the tests and the lap optimiser compare a placed track with.
 
 import { SPAWN, MULTIPLAYER, HUB_COLOUR } from "./content.js";
-import { resolveTrack, venueFrame } from "./track-math.js";
+import { resolveTrack, venueFrame, placeTrack } from "./track-math.js";
+import { hubConfig, worldRadiusFor } from "./terrain.js";
 
 const BUILDERS = ["districts", "stops", "boards", "monuments", "yard", "ridge", "windsocks", "blimp", "furniture", "signs", "props", "bridges", "raceway", "stands"];
 const builders = (on) => Object.fromEntries(BUILDERS.map((k) => [k, on(k)]));
@@ -17,6 +18,31 @@ export function hubEntry() {
     kind: "hub", zone: "hub", url: HOME, title: "Strike ecosystem", terrain: null, builders: builders(() => true),
     spawn: { ...SPAWN }, arrival: "flight", flight: null, track: null, home: HOME, multiplayer: MULTIPLAYER, carColour: HUB_COLOUR,
   };
+}
+
+// ── A test track in the hub (dev only; Circuito Enzo Task 6) ──────────────
+// ?fixture=<key> on localhost adds a fixture track from qa/fixtures/ (never deployed) to the hub, placed where the node tests
+// place it (qa/fixtures/figure8-world.mjs), so a Playwright smoke can drive it (qa/overpass-smoke.mjs). Anywhere but
+// localhost the parameter does nothing: main.js asks fixtureWanted first and only then imports anything.
+export const FIXTURES = { figure8: { url: "../../qa/fixtures/figure8.js", at: [-385, 0] } };
+/** The fixture key to load, or null: only on localhost and only a key FIXTURES has. */
+export function fixtureWanted(hostname, search) {
+  if (hostname !== "localhost") return null;
+  const key = new URLSearchParams(search).get("fixture");
+  return key && Object.hasOwn(FIXTURES, key) ? key : null;
+}
+/** The hub's terrain config with track definition `def` placed at FIXTURES[key].at, added as content.js adds a real track:
+ * the track in the list (after the hub's) and one road of kind "track" naming it; the world radius grows to fit if need be. */
+export function fixtureTerrain(def, key) {
+  const hub = hubConfig(), track = placeTrack(def, { at: FIXTURES[key].at, turn: 0 }), tracks = [...hub.tracks, track];
+  const road = { kind: "track", track: track.id, from: key, to: key, closed: true, half: track.half, points: track.worldPoints };
+  return { ...hub, world: { ...hub.world, radius: Math.max(hub.world.radius, worldRadiusFor(tracks)) }, roads: [...hub.roads, road], tracks };
+}
+/** The hub entry with fixture `key` in its world; the hub entry as it is today when the fixture fails to load or resolve.
+ * `load` imports a module (the browser's import; the tests pass their own). */
+export async function fixtureEntry(key, load = (url) => import(url)) {
+  try { return { ...hubEntry(), terrain: fixtureTerrain((await load(FIXTURES[key].url)).default, key) }; }
+  catch (e) { console.warn(`[eco] fixture ${key} not loaded: ${e?.message ?? e}`); return hubEntry(); }
 }
 
 // A track's opening flight (arrive.js flightPath): from high over the track, FLIGHT.back m out from its centre on the

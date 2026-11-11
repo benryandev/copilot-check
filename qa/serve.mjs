@@ -17,6 +17,11 @@ const devHeaders = (h) => {
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  // Dev only: the world's test tracks (qa/fixtures/*.js, never deployed), which ?fixture= imports on localhost (entries.js)
+  if (/^\/qa\/fixtures\/[a-z0-9-]+\.js$/.test(url.pathname)) {
+    try { res.writeHead(200, { 'content-type': types['.js'] }).end(await readFile(join(root, url.pathname))); } catch { res.writeHead(404).end('not found'); }
+    return;
+  }
   const r = resolve({ host, path: url.pathname, query: url.search });
   if (r.location) { const { Location, ...rest } = r.headers; res.writeHead(r.status, { ...devHeaders(rest), location: local(r.location) }).end(); return; }
   if (!r.file || r.file.includes('..')) { res.writeHead(r.status === 200 ? 404 : r.status).end('not found'); return; }

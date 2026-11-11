@@ -2,7 +2,9 @@
 // The venue test uses a tiny fixture track (controller ruling R1); the Lagoon's own test comes with its module (Task 3).
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { hubEntry, venueEntry, trackFlight } from '../ecosystem/js/entries.js';
+import { hubEntry, venueEntry, trackFlight, FIXTURES, fixtureWanted, fixtureEntry } from '../ecosystem/js/entries.js';
+import * as T from '../ecosystem/js/terrain.js';
+import fig8 from './fixtures/figure8.js';
 
 const BUILDERS = ['districts', 'stops', 'boards', 'monuments', 'yard', 'ridge', 'windsocks', 'blimp', 'furniture', 'signs', 'props', 'bridges', 'raceway', 'stands'];
 // A rectangle 80 by 40 whose centre sits at (100, 50), so centring has work to do
@@ -79,7 +81,7 @@ const ECO_KEYS = ["monuments","car","teleport","keys","stick","focusBoard","focu
 
 test('main.js is the hub entry and runner.js holds the body: every __eco key survives the move', () => {
   const main = readFileSync('ecosystem/js/main.js', 'utf8').replace(/^\/\/[^\n]*\n/gm, '').trim();
-  assert.equal(main, 'import { runWorld } from "./runner.js";\nimport { hubEntry } from "./entries.js";\nrunWorld(hubEntry());');
+  assert.equal(main, 'import { runWorld } from "./runner.js";\nimport { hubEntry, fixtureWanted, fixtureEntry } from "./entries.js";\nconst fixture = fixtureWanted(location.hostname, location.search);\nrunWorld(fixture ? await fixtureEntry(fixture) : hubEntry());');
   const runner = readFileSync('ecosystem/js/runner.js', 'utf8');
   assert.match(runner, /export async function runWorld\(entry\)/);
   assert.doesNotMatch(runner, /from "\.\/content\.js"/, 'the runner reads the world through the entry and the terrain accessors');
@@ -163,4 +165,39 @@ test('trackFlight: the placed Lagoon\'s flight is the venue flight moved and tur
   assert.ok((r.at[0] - cx) * (g.x - cx) + (r.at[1] - cz) * (g.z - cz) > 0, 'on the grid\'s side');
   const far = Math.max(...realfi.pts.map(([x, z]) => Math.hypot(x - r.at[0], z - r.at[1])));
   assert.ok(r.fog.far > Math.hypot(far, r.height) + 20);
+});
+
+// The dev-only fixture switch (Circuito Enzo Task 6): ?fixture=figure8 adds the figure 8 test track to the hub on localhost only
+test('fixtureWanted: only localhost and only a known fixture; in production the parameter does nothing', () => {
+  assert.equal(fixtureWanted('localhost', '?mp=0&fixture=figure8'), 'figure8');
+  for (const host of ['strikedrive.xyz', 'www.strikedrive.xyz', 'strike.benryan.com.au', '127.0.0.1', 'localhost.strikedrive.xyz', '']) {
+    assert.equal(fixtureWanted(host, '?fixture=figure8'), null, host);
+  }
+  for (const q of ['', '?fixture=', '?fixture=nope', '?fixture=toString', '?fixture=__proto__', '?fixtures=figure8']) assert.equal(fixtureWanted('localhost', q), null, q);
+});
+
+test('fixtureEntry: the hub with the fixture track added as content.js adds a real one, where the node fixture world puts it', async () => {
+  const e = await fixtureEntry('figure8', async () => ({ default: fig8 }));
+  const hub = T.hubConfig(), hubE = hubEntry();
+  assert.deepEqual({ ...e, terrain: null }, hubE, 'otherwise the hub entry');
+  assert.deepEqual(e.terrain.tracks.slice(0, -1), hub.tracks, 'the hub\'s tracks first, in order');
+  const t = e.terrain.tracks.at(-1);
+  assert.equal(t.id, 'figure8-test'); assert.deepEqual(t.place.at, FIXTURES.figure8.at); assert.deepEqual(FIXTURES.figure8.at, [-385, 0]);
+  assert.deepEqual(e.terrain.roads.slice(0, -1), hub.roads);
+  const r = e.terrain.roads.at(-1);
+  assert.deepEqual({ kind: r.kind, track: r.track, closed: r.closed, half: r.half }, { kind: 'track', track: t.id, closed: true, half: t.half });
+  assert.deepEqual(r.points, t.worldPoints);
+  assert.ok(e.terrain.world.radius >= hub.world.radius);
+  try {
+    T.configureTerrain(e.terrain);
+    assert.equal(T.decks.length, 1); assert.equal(T.decks[0].track, t.id);
+  } finally { T.configureTerrain(hub); }
+});
+
+test('fixtureEntry: a fixture that fails to load leaves the hub as it is today', async () => {
+  const warn = console.warn; console.warn = () => {};
+  try {
+    assert.deepEqual(await fixtureEntry('figure8', async () => { throw new TypeError('Failed to fetch dynamically imported module'); }), hubEntry());
+    assert.deepEqual(await fixtureEntry('figure8', async () => ({ default: { id: 'broken' } })), hubEntry(), 'a definition that does not resolve');
+  } finally { console.warn = warn; }
 });

@@ -12,4 +12,5 @@ export default {
   start: [120, 0],
   gates: [{ at: [85, 60] }, { at: [85, -60] }, { at: [-85, 60] }, { at: [-85, -60] }],
   bridge: { height: 4.6, run: 46, over: "second" },
+  board: { at: [95, 0], face: [120, 0] }, // in the east lobe facing the grid, 95 m from the crossing: the world builds every track's board
 };
