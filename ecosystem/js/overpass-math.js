@@ -39,13 +39,16 @@ export function findCrossing(track) {
 }
 
 // The bridge deck of a track: { x, z, yaw, halfLen, halfW, deckY, run, sOver, sUnder }, or null when the track has no
-// bridge or never crosses itself. `yaw` is the over arm's direction; halfLen runs along it, halfW across.
+// bridge or never crosses itself. `yaw` is the over arm's direction; halfLen runs along it, halfW across. The span is the under
+// road's width plus 3.5 m each side, measured along the over arm, so it grows as 1 / sin(angle); arms crossing under 60° throw.
+// Here deckY is the bridge's height over the ground (terrain.js makes it a world height on its world decks).
 export function deckOf(track) {
   if (!track.bridge) return null;
   const c = findCrossing(track);
   if (!c) return null;
+  if (c.angle < 60) throw new Error(`the arms must cross at 60° or more (${track.id ?? "a track"} crosses at ${c.angle.toFixed(1)}°)`);
   return {
-    x: c.x, z: c.z, yaw: c.yawOver, halfLen: track.half + 3.5, halfW: track.half,
+    x: c.x, z: c.z, yaw: c.yawOver, halfLen: (track.half + 3.5) / Math.sin((c.angle * Math.PI) / 180), halfW: track.half,
     deckY: track.bridge.height, run: track.bridge.run, sOver: c.sOver, sUnder: c.sUnder,
   };
 }
@@ -62,15 +65,17 @@ export function onFootprint(deck, x, z) {
   return Math.abs(u) <= deck.halfLen && Math.abs(v) <= deck.halfW;
 }
 
-// Metres of embankment rise at (x, z), outside the footprint: a smoothstep over `run` along the over arm from full height
-// at the abutment, and a 5 m smoothstep side slope past halfW. 0 inside the footprint and beyond the run, and 0 beside the
+// How far up the embankment (x, z) is, 0 to 1, outside the footprint: a smoothstep over `run` along the over arm from 1 at
+// the abutment, and a 5 m smoothstep side slope past halfW. 0 inside the footprint and beyond the run, and 0 beside the
 // deck (|u| within halfLen), where the under arm runs out from beneath it.
-export function embankment(deck, x, z) {
+export function embankmentShare(deck, x, z) {
   const { u, v } = deckLocal(deck, x, z);
   if (Math.abs(u) <= deck.halfLen) return 0;
   const along = Math.abs(u) - deck.halfLen, side = Math.max(0, Math.abs(v) - deck.halfW);
-  return deck.deckY * (1 - smooth(along / deck.run)) * (1 - smooth(side / 5));
+  return (1 - smooth(along / deck.run)) * (1 - smooth(side / 5));
 }
+// Metres of embankment rise at (x, z) over flat ground: deckY of the share
+export const embankment = (deck, x, z) => deck.deckY * embankmentShare(deck, x, z);
 
 // 1 when lap distance `s` is within halfLen + run of the deck's over pass (wrapped round a lap of `len`), else 0.
 export function armLevel(deck, s, len) {

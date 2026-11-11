@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { resolveTrack } from '../ecosystem/js/track-math.js';
 import fig8 from './fixtures/figure8.js';
 import lagoon from '../ecosystem/tracks/lagoon.js';
-import { findCrossing, deckOf, onFootprint, embankment, armLevel } from '../ecosystem/js/overpass-math.js';
+import { findCrossing, deckOf, onFootprint, embankment, embankmentShare, armLevel } from '../ecosystem/js/overpass-math.js';
 const T = resolveTrack(fig8);
 test('a figure 8 has one crossing, near the origin, close to square', () => {
   const c = findCrossing(T);
@@ -12,7 +12,7 @@ test('a figure 8 has one crossing, near the origin, close to square', () => {
 test('a track that never crosses itself has no deck', () => { assert.equal(deckOf(resolveTrack(lagoon)), null); });
 test('the deck spans the under arm and carries the data', () => {
   const d = deckOf(T);
-  assert.equal(d.deckY, 4.6); assert.equal(d.run, 46); assert.equal(d.halfLen, T.half + 3.5); assert.equal(d.halfW, T.half);
+  assert.equal(d.deckY, 4.6); assert.equal(d.run, 46); assert.equal(d.halfLen, (T.half + 3.5) / Math.sin((findCrossing(T).angle * Math.PI) / 180)); assert.ok(d.halfLen >= T.half + 3.5 && d.halfLen < T.half + 3.6); assert.equal(d.halfW, T.half);
   assert.ok(onFootprint(d, d.x, d.z)); assert.ok(!onFootprint(d, d.x + Math.sin(d.yaw) * (d.halfLen + 1), d.z + Math.cos(d.yaw) * (d.halfLen + 1)));
 });
 test('the embankment is full height at the abutment, zero under the deck and zero past the run', () => {
@@ -44,4 +44,19 @@ test('beside the deck, where the under arm runs, there is no embankment; past th
   const at = (u, v) => embankment(d, d.x + fx * u + fz * v, d.z + fz * u - fx * v);
   for (const u of [0, 3, d.halfLen - 0.01]) for (const v of [d.halfW + 0.5, d.halfW + 2, d.halfW + 8]) { assert.equal(at(u, v), 0); assert.equal(at(-u, -v), 0); }
   assert.ok(Math.abs(at(d.halfLen + 0.01, d.halfW + 2.5) - 2.3) < 0.05); assert.equal(at(d.halfLen + 0.01, d.halfW + 5), 0);
+});
+test('the span covers the under road at any angle, and arms crossing under 60 degrees throw', () => {
+  const flat = { ...fig8, points: fig8.points.map(([x, z]) => [x, z * 0.35]) }, c = findCrossing(resolveTrack(flat)); // a flattened 8: shallow crossing
+  assert.ok(c.angle < 60, `${c.angle}`);
+  assert.throws(() => deckOf(resolveTrack(flat)), /the arms must cross at 60° or more/);
+  const mid = { ...fig8, points: fig8.points.map(([x, z]) => [x, z * 0.75]) }, m = resolveTrack(mid), cm = findCrossing(m), d = deckOf(m);
+  assert.ok(cm.angle >= 60 && cm.angle < 80, `${cm.angle}`);
+  assert.ok(Math.abs(d.halfLen - (m.half + 3.5) / Math.sin((cm.angle * Math.PI) / 180)) < 1e-12);
+});
+test('the embankment is its share of the deck height: deckY times embankmentShare, a 0 to 1 factor', () => {
+  const d = deckOf(T), fx = Math.sin(d.yaw), fz = Math.cos(d.yaw);
+  for (const [u, v] of [[0, 0], [d.halfLen + 0.01, 0], [d.halfLen + 20, 3], [d.halfLen + 5, d.halfW + 2], [-d.halfLen - 30, -1]]) {
+    const x = d.x + fx * u + fz * v, z = d.z + fz * u - fx * v, k = embankmentShare(d, x, z);
+    assert.ok(k >= 0 && k <= 1); assert.equal(embankment(d, x, z), d.deckY * k);
+  }
 });
