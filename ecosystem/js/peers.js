@@ -3,7 +3,7 @@
 // the game when the room can't be reached: the world is single-player exactly as before.
 
 import * as THREE from "../vendor/three.module.min.js";
-import { groundHeight, racewayName, onWater, districts } from "./terrain.js";
+import { groundHeight, racewayName, onWater, districts, decks, deckAt, bankLevel } from "./terrain.js";
 import { paint as carPaint } from "./build.js";
 import { designBody, preloadDesign } from "./car.js";
 import { peerDesign, bodyWithFallback } from "./car-design.js";
@@ -11,7 +11,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage } from "./peers-math.js";
+import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel } from "./peers-math.js";
 
 const WS_DEFAULT = "wss://copilot-world.benryan.workers.dev/ws";
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
@@ -25,7 +25,7 @@ let ws = null, status = "off", me = null, attempt = 0, retry = null, everOn = fa
 let zone = "hub", roomZones = null, dupSeen = false, connects = 0; // my zone (a track id or hub); the room's per-zone counts; the room said this device is in another tab
 // A zone the room may send: a track id or hub; anything else (an old room sends none) is the hub
 const zoneOf = (z) => (typeof z === "string" && /^[a-z0-9-]{1,40}$/.test(z) ? z : "hub");
-const peers = new Map(); // id → { id, name, colour, samples, lastSeen, car, building, pinned }
+const peers = new Map(); // id → { id, name, colour, samples, lastSeen, car, building, pinned, fly, lv }
 const listeners = new Set();
 let lastSent = -Infinity;
 
@@ -71,7 +71,7 @@ const emit = (event = null) => { const s = peersState(); listeners.forEach((f) =
 function add(p) {
   if (!me || p.id === me.id || peers.has(p.id)) return;
   const now = performance.now();
-  const samples = Number.isFinite(p.x) ? [{ at: now, x: p.x, z: p.z, h: p.h || 0 }] : [];
+  const samples = Number.isFinite(p.x) ? [{ at: now, x: p.x, z: p.z, h: p.h || 0, ...(p.l === 1 ? { l: 1 } : {}) }] : [];
   const design = peerDesign(p);
   preloadDesign(design); // fetched and parsed now, while the player is still far off, not in the frame it comes into view
   peers.set(p.id, { id: p.id, name: p.name, colour: p.colour, zone: zoneOf(p.zone), design, samples, lastSeen: now, car: null, building: null, pinned: false, parkedAt: null });
@@ -114,11 +114,12 @@ function handle(m) {
     case "named": if (me) { me.name = m.name; emit({ type: "named", name: m.name, reason: m.reason, asked: m.asked }); } break; // the typed name stays in storage; the room's rendering ("Aveli (2)") is shown, not kept
     case "s": {
       const now = performance.now();
-      for (const [id, x, z, h, , j] of m.p || []) {
+      for (const [id, x, z, h, , j, l] of m.p || []) {
         const p = peers.get(id);
         if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
         const sample = { at: now, x, z, h };
-        if (j) { p.samples = [sample]; p.fly = null; } // a teleport: snap, don't slide across the map
+        if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
+        if (j) { p.samples = [sample]; p.fly = null; p.lv = null; } // a teleport: snap, don't slide across the map
         else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
         p.lastSeen = now;
       }
@@ -225,6 +226,7 @@ export function sendPose(s, jumped, now) {
   lastSent = now;
   const m = { t: "p", x: round1(s.x), z: round1(s.z), h: round2(s.heading), s: round1(Math.min(40, Math.abs(s.speed))) };
   if (jumped) m.j = 1;
+  if (s.level === 1) m.l = 1; // on a bridge deck; left out on level 0, so almost every pose is the size it always was
   ws.send(JSON.stringify(m));
 }
 
@@ -300,6 +302,7 @@ function fade(p, quiet) {
 }
 
 let rank = 0, drawn = new Set();
+const TERRAIN = { deckAt, bankLevel }; // peerLevel's lookups
 export function peersTick(dt, camPos) {
   if (!peers.size) return;
   const now = performance.now();
@@ -320,7 +323,8 @@ export function peersTick(dt, camPos) {
     if (!p.car) { buildCar(p); continue; }
     p.parkedAt = null;
     p.car.group.visible = true;
-    const g = groundHeight(x, z);
+    // At a bridge deck, the level it is on (peers-math.js peerLevel): what its poses say, else the one it came on with
+    const g = groundHeight(x, z, decks.length ? peerLevel(p.lv ||= { level: 0, on: false, x: 0, z: 0, seen: false }, x, z, sentLevel(p.samples, now - renderDelay(p.samples)), p.fly, TERRAIN) : undefined);
     p.fly ||= { y: g, vy: 0, air: false };
     p.car.group.position.set(x, flyY(p.fly, g, dt), z); // off a ramp the car flies rather than snapping to the ground
     p.car.group.rotation.y = h;

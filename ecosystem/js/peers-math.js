@@ -1,5 +1,6 @@
 // The arithmetic of the multiplayer client, kept free of three.js and the DOM so it can be tested in Node.
 import { parseCar } from "./car-design.js";
+import { nextLevel } from "./car-math.js";
 
 export const SEND_MS = 100; // pose interval while moving (10 Hz)
 export const IDLE_MS = 1000; // heartbeat while stopped
@@ -43,6 +44,32 @@ export function poseAt(samples, t) {
     if (t >= a.at && t < b.at) return interp(a, b, (t - a.at) / (b.at - a.at));
   }
   return pick(last);
+}
+
+// ── At a bridge deck ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// A pose carries `l: 1` while its car is on a deck (a page from before decks never sends it, and no page sends 0), and a sample
+// keeps it as `l: 1`. The level to draw at the moment `t` the car is drawn: 1 when either sample about it carries it (onto
+// the deck the later one does, off it the earlier), else 0.
+export function sentLevel(samples, t) {
+  const n = samples.length;
+  if (!n) return 0;
+  if (t <= samples[0].at) return samples[0].l === 1 ? 1 : 0;
+  for (let i = 0; i < n - 1; i++) if (t < samples[i + 1].at) return samples[i].l === 1 || samples[i + 1].l === 1 ? 1 : 0;
+  return samples[n - 1].l === 1 || (n > 1 && samples[n - 2].l === 1) ? 1 : 0; // held or carried on past the last
+}
+
+/** The level to draw another visitor's car on at (x, z), the way the player's own car latches it (car-math.js nextLevel): 0
+ * off every footprint; on one, 1 when its poses say so (`sent`, sentLevel), else the level it came on with, kept while it
+ * stays on: 1 when the frame before it was drawn on the upper half of an embankment (bankLevel) or level with the deck,
+ * otherwise 0, and 0 when it is first drawn there. `lv` is the peer's latch { level, on, x, z, seen } (its drawn position
+ * last frame), updated in place; `fly` its flyY state from the frame before (null before its first); `T` terrain.js's
+ * { deckAt, bankLevel }. Only called in a world with decks. */
+export function peerLevel(lv, x, z, sent, fly, T) {
+  const dk = T.deckAt(x, z), wasOn = lv.seen && lv.on;
+  let level = 0;
+  if (dk) level = sent === 1 ? 1 : !lv.seen ? 0 : nextLevel({ level: lv.level, wasOn, on: true, y: fly ? fly.y : -Infinity, deckY: dk.deckY, air: fly ? fly.air : false, fromBank: !wasOn && T.bankLevel(lv.x, lv.z) === 1 });
+  lv.level = level; lv.on = dk !== null; lv.x = x; lv.z = z; lv.seen = true;
+  return level;
 }
 
 /** How far behind the latest sample to draw a car: 1.3 × the median gap between its recent samples, so a sender

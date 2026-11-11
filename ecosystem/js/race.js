@@ -4,10 +4,11 @@
 // each track's own frame (track-math.js traceSample). The game works the same when the worker can't be reached; the
 // board just says so and there's no ghost.
 
-import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible } from "./ghost-math.js";
+import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
-import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight } from "./terrain.js";
+import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
+import { armLevel } from "./overpass-math.js";
 import { traceSample, ghostTrace } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
 import { nameTag } from "./tags.js";
@@ -76,7 +77,8 @@ export const lapRunning = () => lap.running;
 let finished = null; // { track, ms, splits, trace, prevBest } for the finish sheet
 let hooks = {};
 // The lap's path, for the ghost: [t ms, x, z, heading] in the track's frame ten times a second, thinned to the worker's cap
-const TRACE_MS = 100, TRACE_MAX = 400;
+// (600 since 11 Nov 2026, so a lap up to 60 s keeps every sample; 400 before, and older ghosts may be thinned to 200 ms)
+const TRACE_MS = 100, TRACE_MAX = 600;
 let trace = [];
 let here = { x: 0, z: 0, h: 0 };
 
@@ -408,7 +410,7 @@ export function topList(b = raceBoard()) {
 // leader's name over it. A lap posted with a trace replays exactly. A lap from before traces (or
 // one that failed to record) has only its checkpoint times, so its ghost follows the track's
 // centreline and reaches each checkpoint when they did: their pace, not their line.
-let ghostData = null; // the active track's: { name, ms, splits, trace|null (world coordinates), synth }
+let ghostData = null; // the active track's: { name, ms, splits, trace|null (world coordinates), synth, deck, len, lapS }
 const ghosts = new Map(); // each track's last ghost reply, by id
 const ghostFor = (id) => (id === trackId() ? ghostData : ghosts.get(id) ?? null);
 let ghost = null; // { group, draw }
@@ -425,7 +427,12 @@ function readGhost(body, id) {
   const splits = Array.isArray(g.splits) && g.splits.length === t.checkpoints.length && g.splits.every((v) => Number.isFinite(v)) ? g.splits.map(Number) : null;
   const tr = Array.isArray(g.trace) && g.trace.length >= 2 && g.trace.every((s) => Array.isArray(s) && s.length === 4 && s.every(Number.isFinite)) ? g.trace : null;
   if (!tr && !splits) return null;
-  return { name, ms, splits, trace: tr && ghostTrace(t, tr), synth: !tr };
+  // A track that crosses itself on a bridge deck: the ghost's level comes from its lap distance (overpass-math.js armLevel),
+  // each sample's found once here (ghost-math.js traceLapDistances); with no deck none of this is kept or read
+  let deck = null;
+  for (let i = 0; i < decks.length; i++) if (decks[i].track === t.id) deck = decks[i];
+  const trace = tr && ghostTrace(t, tr);
+  return { name, ms, splits, trace, synth: !tr, deck, len: t.len, lapS: deck && trace ? traceLapDistances(t, trace) : null };
 }
 async function fetchGhost(id = trackId()) {
   if (fetchingGhost.has(id)) return;
@@ -451,28 +458,18 @@ function setGhost(g) {
   else if (ghost) ghost.group.visible = false;
 }
 
-// Where the ghost is `e` ms into its lap: a recorded path interpolated, or the centreline at the
-// splits' pace
+// Where the ghost is `e` ms into its lap, { x, z, h, s }: a recorded path interpolated (s its lap distance where the track has
+// a deck), or the centreline at the splits' pace (s where it is on the centreline)
 function ghostPose(e) {
   const g = ghostData;
-  if (g.trace) {
-    const tr = g.trace;
-    if (e <= tr[0][0]) return { x: tr[0][1], z: tr[0][2], h: tr[0][3] };
-    let lo = 0, hi = tr.length - 1;
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (tr[mid][0] <= e) lo = mid; else hi = mid; }
-    const a = tr[lo], b = tr[hi];
-    const u = b[0] > a[0] ? Math.min(1, (e - a[0]) / (b[0] - a[0])) : 1;
-    let dh = b[3] - a[3];
-    dh = Math.atan2(Math.sin(dh), Math.cos(dh)); // the short way round
-    return { x: a[1] + (b[1] - a[1]) * u, z: a[2] + (b[2] - a[2]) * u, h: a[3] + dh * u };
-  }
+  if (g.trace) return tracePose(g.trace, g.lapS, e);
   const times = [0, ...g.splits, g.ms], dist = [0, ...(trackDef()?.checkpoints ?? []), trackLen];
   let i = 1;
   while (i < times.length - 1 && e > times[i]) i++;
   const u = Math.max(0, Math.min(1, (e - times[i - 1]) / (times[i] - times[i - 1])));
   const s = dist[i - 1] + (dist[i] - dist[i - 1]) * u;
   const p = trackAt(s);
-  return { x: p.x, z: p.z, h: Math.atan2(-p.fx, -p.fz) };
+  return { x: p.x, z: p.z, h: Math.atan2(-p.fx, -p.fz), s };
 }
 
 // A see-through original car (design 0, whatever we drive, so it never shows a stale design), with a name tag
@@ -508,7 +505,7 @@ function ghostTick(dt = 0) {
   ghost.group.visible = on;
   if (!on) return;
   const p = ghostPose(Math.min(e, ghostData.ms));
-  const g = groundHeight(p.x, p.z);
+  const g = groundHeight(p.x, p.z, ghostData.deck ? armLevel(ghostData.deck, p.s, ghostData.len) : undefined); // at a deck, the arm it is on
   ghostFly ||= { y: g, vy: 0, air: false };
   ghost.group.position.set(p.x, flyY(ghostFly, g, dt), p.z); // the ghost takes the jumps in the air, as its driver did
   ghost.group.rotation.y = p.h;

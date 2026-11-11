@@ -140,3 +140,81 @@ test('hi says this page knows about race tracks (raceTracks: true), so the room 
   const big = hiMessage({ name: 'x'.repeat(20), zone: 'lagoon-v2', owner: 'o'.repeat(48), device: 'd'.repeat(32), car: 3 });
   assert.ok(JSON.stringify(big).length < 256, `a full hi fits the room's 256-byte frame (${JSON.stringify(big).length})`);
 });
+
+// ── Other visitors at a bridge deck (Circuito Enzo Task 7) ──────────────────────────────────────────────────────────────
+// A visitor's car is drawn as peers.js peersTick draws it: the samples it has heard so far (the last 12, stamped on arrival),
+// the pose renderDelay behind now, its level (peerLevel, from the `l` its poses carry, else by continuity), its ground and
+// flyY, at 60 Hz. The stream runs along one arm of the figure 8 fixture through the crossing.
+const PEER_SPEED = 24;
+async function peerRun({ arm, from = -70, to = 70, gap = null, jitter = null, sendL = false, start = null }) {
+  const T = await import('../ecosystem/js/terrain.js');
+  const { figure8World } = await import('./fixtures/figure8-world.mjs');
+  const { onFootprint } = await import('../ecosystem/js/overpass-math.js');
+  const { peerLevel, sentLevel, poseAt, renderDelay, flyY } = await import('../ecosystem/js/peers-math.js');
+  const { track, deck } = await figure8World();
+  const s0 = arm === 'over' ? deck.sOver : deck.sUnder;
+  // What the room sends: a pose every 100 ms from `from` to `to` m about the crossing, none inside `gap` [a, b] (m), the pair
+  // of samples at `jitter` m knocked 0.8 m either side of the line and arriving 10 ms apart
+  const sent = [];
+  for (let t = 0, d = start ?? from; d <= to; t += 100, d += PEER_SPEED * 0.1) {
+    if (gap && d > gap[0] && d < gap[1]) continue;
+    const p = track.at(s0 + d), h = Math.atan2(-p.fx, -p.fz);
+    let x = p.x, z = p.z, at = t;
+    const k = jitter === null ? -1 : Math.round((d - jitter) / (PEER_SPEED * 0.1));
+    if (k === 0 || k === 1) { const side = k ? -0.8 : 0.8; x += p.rx * side; z += p.rz * side; at = k ? t - 90 : t; }
+    const sample = { at, x, z, h };
+    if (sendL && onFootprint(deck, x, z) && arm === 'over') sample.l = 1; // a new page sends l only when it is 1, on the deck
+    sent.push(sample);
+  }
+  const lookups = { deckAt: T.deckAt, bankLevel: T.bankLevel };
+  const peer = { samples: [], fly: null, lv: null }, frames = [];
+  let next = 0;
+  const end = sent.at(-1).at + 600;
+  for (let now = 0; now <= end; now += 1000 / 60) {
+    while (next < sent.length && sent[next].at <= now) { peer.samples.push(sent[next++]); if (peer.samples.length > 12) peer.samples.shift(); }
+    const t = now - renderDelay(peer.samples), pose = poseAt(peer.samples, t);
+    if (!pose) continue;
+    peer.lv ||= { level: 0, on: false, x: 0, z: 0, seen: false };
+    const level = peerLevel(peer.lv, pose.x, pose.z, sentLevel(peer.samples, t), peer.fly, lookups);
+    const g = T.groundHeight(pose.x, pose.z, level);
+    peer.fly ||= { y: g, vy: 0, air: false };
+    frames.push({ now, x: pose.x, z: pose.z, level, on: onFootprint(deck, pose.x, pose.z), y: flyY(peer.fly, g, 1 / 60) });
+  }
+  const { restoreHub } = await import('./fixtures/figure8-world.mjs');
+  restoreHub();
+  return { frames, deck };
+}
+const levelsOnDeck = (frames) => frames.filter((f) => f.on).map((f) => f.level);
+
+test('a visitor with no l who climbed the embankment stays on level 1 for every frame over the deck, through a quiet gap and a jittery pair', async () => {
+  const { frames, deck } = await peerRun({ arm: 'over', gap: [-20, 5], jitter: 7 });
+  const on = levelsOnDeck(frames);
+  assert.ok(on.length >= 8, `${on.length} frames on the footprint`);
+  assert.deepEqual([...new Set(on)], [1], 'level 1 on every frame on the footprint');
+  for (const f of frames.filter((f) => f.on)) assert.ok(Math.abs(f.y - deck.deckY) < 0.15, `drawn on the deck: y ${f.y.toFixed(2)}`);
+});
+
+test('a visitor with no l crossing under the deck stays on level 0 for every frame, through a quiet gap and a jittery pair', async () => {
+  const { frames, deck } = await peerRun({ arm: 'under', gap: [-12, 2], jitter: 3 });
+  const on = levelsOnDeck(frames);
+  assert.ok(on.length >= 8, `${on.length} frames on the footprint`);
+  assert.deepEqual([...new Set(on)], [0], 'level 0 on every frame on the footprint');
+  for (const f of frames.filter((f) => f.on)) assert.ok(f.y < deck.deckY - 3, `drawn under the deck: y ${f.y.toFixed(2)}`);
+});
+
+test('a visitor with no l first seen on the footprint is on level 0; one whose poses carry l: 1 is on the deck from its first frame', async () => {
+  const quiet = await peerRun({ arm: 'over', start: 0 });
+  assert.equal(quiet.frames[0].on, true, 'first drawn on the footprint');
+  assert.deepEqual([...new Set(levelsOnDeck(quiet.frames))], [0]);
+  const told = await peerRun({ arm: 'over', start: 0, sendL: true });
+  assert.deepEqual([...new Set(levelsOnDeck(told.frames))], [1]);
+  const climbed = await peerRun({ arm: 'over', sendL: true, gap: [-20, 5], jitter: 7 });
+  assert.deepEqual([...new Set(levelsOnDeck(climbed.frames))], [1]);
+});
+
+test('sentLevel: 1 when either sample about the drawn moment carries l: 1, else 0', async () => {
+  const { sentLevel } = await import('../ecosystem/js/peers-math.js');
+  const s = [{ at: 0, x: 0, z: 0, h: 0 }, { at: 100, x: 1, z: 0, h: 0, l: 1 }, { at: 200, x: 2, z: 0, h: 0, l: 1 }, { at: 300, x: 3, z: 0, h: 0 }];
+  assert.deepEqual([-10, 50, 150, 250, 400].map((t) => sentLevel(s, t)), [0, 1, 1, 1, 1]);
+  assert.equal(sentLevel(s.slice(3), 400), 0); assert.equal(sentLevel([], 0), 0);
+});
