@@ -8,7 +8,7 @@ import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, traceP
 import * as THREE from "../vendor/three.module.min.js";
 import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
-import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE } from "./track-math.js";
+import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE, trackLabel, visitorFlags } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
 import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
@@ -540,7 +540,7 @@ export const refreshGhost = (id = trackId()) => fetchGhost(id); // the board's l
  * its sheet is open: it posts with its own track id), so the HUD never shows it on the new one. */
 export function onTrackChange(id) {
   const t = trackOf(id);
-  if (t) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = t.name; });
+  if (t) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackLabel(t.id, tracks(), visitorFlags()); });
   if (finished && finished.track !== id && !$("race").open) finished = null;
   ghostFly = null;
   setGhost(ghosts.get(id) ?? null);

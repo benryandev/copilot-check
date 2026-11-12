@@ -71,3 +71,19 @@ test('the runner\'s where line and the peers sheet go through the rule (wiring)'
   assert.match(src, /const ownDistrict = \(me\) => \(me\.name === "You" \? whereText/, 'the own row is the where line');
   assert.match(src, /const zoneName = [^\n]*shownTrackName/, 'a peer\'s zone is named only if shown');
 });
+
+// Found on production after the hidden redeploy (12 Nov 2026): the race HUD's label, the lap sheet's and the board prompt's eyebrow
+// ([data-track-name]) named the hidden track to a plain visitor standing on its grid.
+import { trackLabel } from '../ecosystem/js/track-math.js';
+test('the race HUD, lap sheet and board prompt label a hidden track "Racetrack" to a plain visitor, by name where it is shown', () => {
+  assert.equal(trackLabel(ENZO.id, T.tracks(), PLAIN), HIDDEN ? 'Racetrack' : 'Circuito Enzo');
+  assert.equal(trackLabel(ENZO.id, T.tracks(), FLAG), 'Circuito Enzo');
+  assert.equal(trackLabel(ENZO.id, T.tracks(), LOCAL), 'Circuito Enzo');
+  for (const f of [PLAIN, FLAG, LOCAL]) assert.equal(trackLabel(LAGOON.id, T.tracks(), f), LAGOON.name);
+  for (const file of ['ecosystem/js/runner.js', 'ecosystem/js/race.js']) {
+    const src = readFileSync(file, 'utf8');
+    const lines = src.split('\n').filter((l) => l.includes('[data-track-name]'));
+    assert.ok(lines.length > 0, file);
+    for (const l of lines) { assert.match(l, /trackLabel\(/, `${file} goes through the rule`); assert.doesNotMatch(l, /textContent = (t|trackDef\(\))\.name/, `${file} writes no bare name`); }
+  }
+});

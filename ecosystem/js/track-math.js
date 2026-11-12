@@ -81,6 +81,10 @@ export function shownTrackName(id, tracks, flags) {
   return !t || isHidden(t, flags) ? null : t.name;
 }
 
+/** The label the race HUD, the lap sheet and the board prompt wear for track `id`: its name where it is shown to this visitor,
+ * a plain "Racetrack" where it is hidden from them (shownTrackName), so standing on a hidden track's grid names nothing. */
+export const trackLabel = (id, tracks, flags) => shownTrackName(id, tracks, flags) ?? "Racetrack";
+
 export function resolveTrack(def) {
   const half = def.half ?? 6;
   const toWorld = def.frame ? frameToWorld(def.frame) : (x, y) => [x, y];

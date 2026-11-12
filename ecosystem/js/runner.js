@@ -8,7 +8,7 @@ import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from 
 import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
-import { shownTrackName, roadEndName, visitorFlags } from "./track-math.js";
+import { shownTrackName, roadEndName, visitorFlags, trackLabel } from "./track-math.js";
 import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, shownRacewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
 import { deckBoxes } from "./overpass-math.js";
 import { activeFor } from "./track-switch-math.js";
@@ -165,7 +165,7 @@ export async function runWorld(entry) {
     colliders.push(...d.userData.boxes.map((b) => Object.assign(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), b.top === undefined ? {} : { top: b.top })));
     return [d];
   }) : [];
-  if (trackDef()) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackDef().name; }); // the race sheets' and prompts' eyebrows
+  if (trackDef()) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackLabel(trackDef().id, tracks(), visitorFlags()); }); // the race sheets' and prompts' eyebrows
   if (entry.builders.yard) buildYard();
   if (entry.builders.bridges) buildBridges(scene, pal());
 
