@@ -207,6 +207,11 @@ DISTRICTS.enzo = { key: "enzo", name: ENZO.name, colour: 0xd9a441, board: null, 
 // where the track is shown (stops.js, track-math.js shownStops).
 const enzoStop = STOPS.find((s) => s.key === "circuito-enzo");
 if (enzoStop) Object.assign(enzoStop, { pos: ENZO.toWorld(22, 128), face: ENZO.toWorld(62, 128) });
+// The stop and its pad stand on level ground, as every plaza stop does (Ben, 12 Nov 2026: the pad's ring was under the infield's
+// hills and the box cut into the slope). A disc of 11 m round a point between the box and its pad, blended back to the hills
+// over the next 8 m (terrain.js flatMask). It ends 15 m short of the tarmac's own level band, so the road is as it was. In the
+// world for every visitor, shown or not, so the ground a lap is driven on is one ground.
+export const FLATS = [(([x, z]) => ({ x, z, r: 11 }))(ENZO.toWorld(27, 128))];
 // Token & Governance's third exit, on its rim straight out from HQ: the layout's pads stand at 100, 153 and 207 and 260
 // degrees from the HQ direction, so the road leaves through the 53 degree gap behind the monument (layoutStops keeps 22
 // degrees clear of a road's mouth: the pads stay where they were)

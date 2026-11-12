@@ -131,7 +131,7 @@ export function closeText(now, timeZone) {
   return `Entries ${verb} at ${own.clock} on ${own.date} in your time, which is ${brisbane}.`;
 }
 
-const bne = parts(COMP.closesAt, BRISBANE);
+const utc = parts(COMP.closesAt, "UTC");
 
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const countWord = (n) => WORDS[n] ?? String(n);
@@ -139,9 +139,9 @@ const countWord = (n) => WORDS[n] ?? String(n);
 /** The rules, one sentence each, in order. Dates and the count come from COMP so they cannot drift. */
 export const RULES = Object.freeze([
   `The prize is ${COMP.prize}.`,
-  `The competition closes at ${bne.clock} Brisbane time on ${bne.date}.`,
-  "The board stays open after that, and the prize is decided on the board as it stood at the close.",
-  "A lap counts if it was posted from a device that has an entry when the competition closes.",
+  `The competition closes at ${utc.clock} UTC on ${utc.date}.`,
+  "The board stays open after that, and a snapshot of the board is taken at the close to decide the prize.",
+  "To win, you must enter before the competition closes, on the device you post your lap from.",
   "You can enter after driving on the same device, and a second device needs its own entry and its own board name.",
   "Entries and laps are tied to the browser and device you enter on, so clearing its site data or changing browser starts again.",
   "An entry needs a board name, an X handle, a Cardano wallet address or ADA handle, a tick to say you follow @StrikeDriveX and @strikeperps on X, and a tick to say you are 18 or over and agree to these rules.",
