@@ -6,7 +6,7 @@
 
 import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose, ghostLevel } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
-import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, keyed, NAME_TAKEN } from "./race-post.js";
+import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, keyed, NAME_TAKEN, closeTrace } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
 import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE, trackLabel, visitorFlags } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
@@ -166,7 +166,7 @@ function finish(t) {
   const splits = lap.splits.slice();
   lap.running = false;
   // Close the trace on the line, then thin it to the worker's cap (every k-th sample, the last one kept)
-  trace.push(traceSample(trackDef(), ms, here.x, here.z, here.h));
+  trace = closeTrace(trace, traceSample(trackDef(), ms, here.x, here.z, here.h)); // never a repeated time (race-post.js closeTrace)
   const k = Math.ceil(trace.length / TRACE_MAX);
   const path = k > 1 ? trace.filter((_, i) => i % k === 0 || i === trace.length - 1) : trace;
   const id = trackId(), prevBest = curBest();

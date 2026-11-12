@@ -36,6 +36,14 @@ export function lapPayload({ track, name, entry, device }) {
   return body;
 }
 
+/** The lap's trace closed with the finish frame's sample `fin` ([t ms, x, z, heading]): appended as before, unless the finish falls
+ * within a millisecond of the last sample (the finish frame landing on a 10 Hz sample's millisecond), when it replaces that
+ * sample, so times stay strictly increasing (the worker refuses a repeated time as bad_trace). A new array; `trace` is untouched. */
+export function closeTrace(trace, fin) {
+  const last = trace[trace.length - 1];
+  return last && fin[0] - last[0] < 1 ? [...trace.slice(0, -1), fin] : [...trace, fin];
+}
+
 // The device's best is offered on a slower lap's sheet when it has not been posted yet (a 429 or a missed
 // tap left a 24.892 off the board, 1 Nov 2026). Old records saved without splits can't be posted.
 // A best set while its board was closed (open: false) is never offered.
