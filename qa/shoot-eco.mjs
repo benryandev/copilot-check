@@ -23,6 +23,7 @@ import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { noLiveRoom } from './offline-guard.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
@@ -254,6 +255,7 @@ let problems = 0;
 // background), a pale line on an opaque panel, sideways scroll and a small tap target; or its silence means nothing.
 {
   const ctx = await browser.newContext({ viewport: { width: 400, height: 300 }, hasTouch: true, isMobile: true });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   const page = await ctx.newPage();
   await page.setContent(`<body style="margin:0">
     <div style="background:color-mix(in srgb, #fff 88%, transparent);color:#6b7280">grey on a translucent panel</div>
@@ -273,6 +275,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const touch = w <= 768 || PHONE.has(w);
     const ctx = await browser.newContext({ viewport: { width: w, height: HEIGHT[w] || 800 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, colorScheme: theme });
+    await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e).split('\n')[0]));

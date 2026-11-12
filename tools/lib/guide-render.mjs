@@ -23,7 +23,7 @@ const author = { '@type': 'Person', name: 'Ben Ryan', url: 'https://benryan.com.
 const publisher = { '@type': 'Organization', name: 'Copilot Check', url: `${CHECK_ORIGIN}/` };
 
 // The shell every world-dressed page shares: head, backdrop, HUD, sheet, footer
-function shell({ title, description, canonical, ogType, ogImage, ogAlt, extraMeta = '', ld, stop, districtName, eyebrow, main }) {
+export function shell({ title, description, canonical, ogType, ogImage, ogAlt, extraMeta = '', ld, stop, districtName, eyebrow, skip = 'Skip to the guide', chip = { href: '/guides/', label: 'All guides' }, main }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -55,7 +55,7 @@ ${KIT_LINKS}
   <script src="/src/theme.js"></script>
 </head>
 <body class="guide-page" data-stop="${esc(stop)}">
-  <a class="skip" href="#main">Skip to the guide</a>
+  <a class="skip" href="#main">${esc(skip)}</a>
   <div class="guide-back" aria-hidden="true"></div>
   <header class="hud hud-top">
     <div class="hud-title">
@@ -63,7 +63,7 @@ ${KIT_LINKS}
       <p class="hud-district">${esc(districtName)}</p>
     </div>
     <div class="hud-actions">
-      <a class="chip" href="/guides/">All guides</a>
+      <a class="chip" href="${esc(chip.href)}">${esc(chip.label)}</a>
       <a class="chip" href="/">Drive</a>
       ${THEME_TOGGLE}
     </div>

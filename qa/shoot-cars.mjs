@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process'; import { createRequire } from 'node:module';
+import { noLiveRoom } from './offline-guard.mjs';
 let chromium; try { ({ chromium } = await import('playwright')); } catch { const g = execSync('npm root -g').toString().trim(); ({ chromium } = createRequire(`${g}/`)('playwright')); }
 // Shoots every car design from 16 angles plus four close-ups in qa/car-view.html (the game's camera near/far, so
 // depth fighting shows as it would in play). Usage: node qa/shoot-cars.mjs [baseUrl] [outDir]
@@ -6,7 +7,7 @@ let chromium; try { ({ chromium } = await import('playwright')); } catch { const
 const base = (process.argv[2] || 'http://localhost:8080').replace(/\/$/, '');
 const out = process.argv[3] || 'qa/shots/cars';
 await (await import('node:fs/promises')).mkdir(out, { recursive: true });
-const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 480 } });
+const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 480 } }); await noLiveRoom(p); // qa/offline-guard.mjs
 const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 for (const f of ['car.glb', 'car-a.glb', 'car-b.glb', 'car-c.glb', 'car-d.glb']) {
   await p.goto(`${base}/qa/car-view.html?f=${f}`); await p.waitForFunction(() => window.ready, null, { timeout: 30000 });

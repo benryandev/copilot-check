@@ -1,11 +1,46 @@
 // Pure helpers for posting laps (no DOM): which lap to offer, the device's best, the wait after a 429, the post's body.
 // Tested in qa/race-unit.mjs.
+import { isHidden } from "./track-math.js";
+
+/** The copilot-watch worker (race.js, and the sheets that post to it). The page's CSP allows it. */
+export const API = "https://copilot-watch.benryan.workers.dev";
+
+/** The line for a lap refused because another device holds this board name on the track (the worker's name_taken). */
+export const NAME_TAKEN = "That name is taken on this track. Use a different name on this device.";
+/** The line for a lap refused because its path matches a lap another device already has on the board (the worker's copied_path). */
+export const COPIED_PATH = "That lap matches one already on the board, so it was not posted.";
+
+// ── A 16 hex value from the address fragment or the tab's storage ──
+export const KEY_STORE = "eco-key";
+export const KEY_RE = /^[0-9a-f]{16}$/;
+/** The `key` parameter of a fragment, when it is 16 lower-case hex: { key, hash } with the fragment's other parts as they were,
+ *  or null. */
+export function takeKey(hash) {
+  const parts = String(hash ?? "").replace(/^#/, "").split("&").filter(Boolean);
+  const i = parts.findIndex((p) => p.startsWith("key="));
+  if (i < 0 || !KEY_RE.test(parts[i].slice(4))) return null;
+  const key = parts[i].slice(4);
+  parts.splice(i, 1);
+  return { key, hash: parts.length ? "#" + parts.join("&") : "" };
+}
+/** takeKey's value from `hash`, else `stored` when it has the same form, else null. */
+export const heldKey = (hash, stored) => takeKey(hash)?.key ?? (typeof stored === "string" && KEY_RE.test(stored) ? stored : null);
+/** `add(init, key)`, or `init` itself (the very object) with no key or no `add`. */
+export const keyed = (init, key, add) => (key && add ? add(init, key) : init);
 
 // The body of POST /race/time: the trace goes as stored (its track's frame), the device token when there is one
 export function lapPayload({ track, name, entry, device }) {
   const body = { track, name, ms: entry.ms, splits: entry.splits, trace: entry.trace };
   if (device) body.device = device;
   return body;
+}
+
+/** The lap's trace closed with the finish frame's sample `fin` ([t ms, x, z, heading]): appended as before, unless the finish falls
+ * within a millisecond of the last sample (the finish frame landing on a 10 Hz sample's millisecond), when it replaces that
+ * sample, so times stay strictly increasing (the worker refuses a repeated time as bad_trace). A new array; `trace` is untouched. */
+export function closeTrace(trace, fin) {
+  const last = trace[trace.length - 1];
+  return last && fin[0] - last[0] < 1 ? [...trace.slice(0, -1), fin] : [...trace, fin];
 }
 
 // The device's best is offered on a slower lap's sheet when it has not been posted yet (a 429 or a missed
@@ -17,11 +52,14 @@ export const offerBest = (best, lapMs) =>
 // Keep ms, splits and the trace of the best lap, so it can be posted later with its ghost, and the layout it was set on
 // (`len`, layoutLen of the track), so a relayout under the same id drops it (loadBest), and whether its board was open
 // (`open`, track-math.js boardOpen), so a lap driven while the board was closed is never posted (loadBest, offerBest)
-export function recordBest(best, { ms, splits, trace, len, open }) {
+// and whether the track was still hidden (`hidden`: a lap driven before it opened), kept apart from any best set
+// after it opens (loadBest)
+export function recordBest(best, { ms, splits, trace, len, open, hidden = false }) {
   if (best && best.ms <= ms) return best;
   const nb = { ms, splits, trace: trace || null, posted: false };
   if (Number.isFinite(len)) nb.len = len;
   if (typeof open === "boolean") nb.open = open;
+  if (hidden) nb.hidden = true;
   return nb;
 }
 
@@ -77,12 +115,14 @@ export const OPEN_BEFORE_MARK = ["realfi-v1", "lagoon-v2"];
 /** The stored best for track `id` on the layout of length `len` (layoutLen), or null: none, a bad record, or one from
  * another layout (a different `len`, or none on a track that is not in LEGACY_BEST_IDS). With the board `open` (the default),
  * also null for a record set while it was closed (open: false, or unmarked on a track not in OPEN_BEFORE_MARK); with it closed,
- * any record of the layout is shown. The caller may delete a dropped key. */
-export function loadBest(read, id, len, { open = true } = {}) {
+ * any record of the layout is shown. A record set while the track was hidden is null once it is not (`hidden`). The caller may
+ * delete a dropped key. */
+export function loadBest(read, id, len, { open = true, hidden = false } = {}) {
   const k = bestKey(id);
   if (!k) return null;
   const b = read(k);
   if (!(b && Number.isFinite(b.ms) && b.ms > 0)) return null;
+  if (b.hidden === true && !hidden) return null; // set while the track was hidden: never carried past its opening
   if (open && !(b.open === true || (b.open === undefined && OPEN_BEFORE_MARK.includes(id)))) return null;
   if (b.len === undefined) return LEGACY_BEST_IDS.includes(id) ? b : null;
   return b.len === len ? b : null;

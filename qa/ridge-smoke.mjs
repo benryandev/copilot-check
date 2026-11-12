@@ -3,11 +3,13 @@
 // (stepCar) in the page at a fixed 60 Hz. Needs the site on http://localhost:8766 (PORT=8766 node qa/serve.mjs).
 // Usage: node qa/ridge-smoke.mjs [siteBase]
 import { chromium } from '/opt/homebrew/lib/node_modules/playwright/index.mjs';
+import { noLiveRoom } from './offline-guard.mjs';
 
 const base = process.argv[2] || 'http://localhost:8766';
 const fail = (m) => { console.log(`FAIL ridge smoke: ${m}`); process.exit(1); };
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
+await noLiveRoom(page); // no live room, no writes to a live host (qa/offline-guard.mjs)
 page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));
 await page.goto(`${base}/?arrive=0&mp=0&sound=0`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__eco && document.getElementById('intro').open, null, { timeout: 60000 });

@@ -6,7 +6,7 @@
 
 import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose, ghostLevel } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
-import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
+import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, keyed, NAME_TAKEN, COPIED_PATH, closeTrace } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
 import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE, trackLabel, visitorFlags } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
@@ -15,10 +15,15 @@ import { markLive } from "./freeze.js";
 import { designBody } from "./car.js";
 import { flyY } from "./peers-math.js";
 
-const API = "https://copilot-watch.benryan.workers.dev";
 const trackId = () => trackDef()?.id ?? null; // the active track, read per use (null in a world with none)
 const trackOf = (id) => tracks().find((t) => t.id === id) ?? null;
-const closed = (id) => !boardOpen(trackOf(id)); // a hidden track has no board: no race request for it (track-math.js boardOpen)
+// Set by setBoardKey: `keyOf(track)` gives a track's key or null, `addKey(init, key)` adds it to a request. Until it is set every
+// request is built as before.
+let keyOf = null, addKey = null;
+const keyFor = (id) => keyOf?.(trackOf(id)) ?? null;
+const keyOn = (t) => (keyOf?.(t) ?? null) !== null;
+const withKey = (init, id) => keyed(init, keyFor(id), addKey);
+const closed = (id) => !boardOpen(trackOf(id), keyFor(id) !== null); // a hidden track has no board: no race request for it (track-math.js boardOpen)
 const cpCount = () => raceGates.length - 1; // the checkpoints, read live from the configured track
 const NAME_KEY = "eco-race-name";
 const $ = (id) => document.getElementById(id);
@@ -31,7 +36,7 @@ const drop = (k) => { try { localStorage.removeItem(k); } catch {} };
 const sent = new Set();
 function countStage(kind) {
   const track = trackId();
-  if (closed(track)) return;
+  if (closed(track) || keyFor(track)) return; // no beacon for a keyed track
   if (sent.has(`${track}|${kind}`)) return;
   sent.add(`${track}|${kind}`);
   // An open also says which site linked here (the host alone, nothing when typed in or from this site), for the worker's log
@@ -52,7 +57,7 @@ function bestOf(id) {
   if (!t) return null;
   const len = layoutLen(t), slot = `${id}|${len}`;
   if (!bests.has(slot)) {
-    const v = loadBest(load, id, len, { open: boardOpen(t) }); // a best set while the board was closed is dropped once it opens
+    const v = loadBest(load, id, len, { open: boardOpen(t, keyOn(t)), hidden: !!t.hidden }); // a best set while the board was closed, or the track hidden, is dropped once it opens
     const k = bestKey(id);
     if (!v && k && load(k) !== null) drop(k);
     bests.set(slot, v);
@@ -160,11 +165,11 @@ function finish(t) {
   const splits = lap.splits.slice();
   lap.running = false;
   // Close the trace on the line, then thin it to the worker's cap (every k-th sample, the last one kept)
-  trace.push(traceSample(trackDef(), ms, here.x, here.z, here.h));
+  trace = closeTrace(trace, traceSample(trackDef(), ms, here.x, here.z, here.h)); // never a repeated time (race-post.js closeTrace)
   const k = Math.ceil(trace.length / TRACE_MAX);
   const path = k > 1 ? trace.filter((_, i) => i % k === 0 || i === trace.length - 1) : trace;
   const id = trackId(), prevBest = curBest();
-  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef()) });
+  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef(), keyOn(trackDef())), hidden: !!trackDef().hidden });
   if (nb !== prevBest) setBest(id, nb);
   finished = { track: id, ms, splits, trace: path, prevBest, posted: false };
   hooks.sound?.("lapFinish");
@@ -245,6 +250,11 @@ function openFinish() {
   if (!name.value) name.value = load(NAME_KEY) || "";
   $("race-status").textContent = "";
   showOffer();
+  // An extra button the runner may offer for this lap's track (hooks.compButton: null for most tracks)
+  $("race").querySelector(".entry-open")?.remove();
+  const enter = hooks.compButton?.(f.track);
+  // In the sheet's body, just above the action row: there it never makes the row taller and cover the post button on a short phone
+  if (enter) { enter.classList.add("entry-open"); $("race").querySelector(".sheet-actions").before(enter); }
   hooks.show($("race"));
   // Put the cursor in the field on a keyboard device; on a phone that would throw the keyboard over the sheet
   if (!matchMedia("(pointer: coarse)").matches) name.focus();
@@ -266,6 +276,8 @@ const REASONS = {
   too_large: "Time rejected: too much data.",
   origin: "The leaderboard only takes times posted from this site.",
   address_full: "This network already has five names on the board.",
+  name_taken: NAME_TAKEN, // another device holds this name on this track's board
+  copied_path: COPIED_PATH, // the lap's path matches a lap another device has on the board
 };
 // The device's best, when it beats this lap and never made the board (a 429 between two quick laps, a missed
 // tap): one button posts it from here
@@ -302,11 +314,11 @@ async function postLap(entry, retried = false) {
     let device = null;
     try { device = deviceToken(localStorage); } catch {}
     const payload = lapPayload({ track: entry.track, name, entry, device });
-    const res = await fetch(`${API}/race/time`, {
+    const res = await fetch(`${API}/race/time`, withKey({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    });
+    }, entry.track));
     const body = await res.json().catch(() => ({}));
     if (res.ok && body.ok) {
       if (finished && finished.track === entry.track && entry.ms === finished.ms) { finished.posted = true; $("race-form").hidden = true; }
@@ -366,7 +378,7 @@ export async function fetchTop(id = trackId()) {
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch(`${API}/race/top?track=${encodeURIComponent(id)}`, { cache: "no-store", signal: ctl.signal });
+    const res = await fetch(`${API}/race/top?track=${encodeURIComponent(id)}`, withKey({ cache: "no-store", signal: ctl.signal }, id));
     clearTimeout(timer);
     if (!res.ok) throw new Error(`race/top: ${res.status}`);
     const top = readTop(await res.json());
@@ -445,7 +457,7 @@ async function fetchGhost(id = trackId()) {
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch(`${API}/race/ghost?track=${encodeURIComponent(id)}`, { cache: "no-store", signal: ctl.signal });
+    const res = await fetch(`${API}/race/ghost?track=${encodeURIComponent(id)}`, withKey({ cache: "no-store", signal: ctl.signal }, id));
     clearTimeout(timer);
     if (!res.ok) throw new Error(`race/ghost: ${res.status}`);
     const g = readGhost(await res.json(), id);
@@ -549,6 +561,18 @@ export function onTrackChange(id) {
   lastTime = lastSub = "";
   fetchTop(id);
   fetchGhost(id);
+}
+
+/** Set keyOf and addKey (see above): each track that then has a key gets its board and ghost afresh, and its best is read again. */
+export function setBoardKey(of, add) {
+  keyOf = of; addKey = add;
+  for (const t of tracks()) {
+    if (keyOf(t) === null) continue;
+    boards.delete(t.id);
+    for (const slot of [...bests.keys()]) if (slot.startsWith(`${t.id}|`)) bests.delete(slot);
+    fetchTop(t.id);
+    fetchGhost(t.id);
+  }
 }
 
 export function initRace(h) {

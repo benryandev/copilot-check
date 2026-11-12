@@ -7,6 +7,7 @@
 import { mkdir } from 'node:fs/promises';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { noLiveRoom } from './offline-guard.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
@@ -24,6 +25,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 let errors = 0;
 for (const theme of THEMES) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: theme });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { errors++; console.log(`PAGE ERROR (${theme}): ${e.message}`); });
   await page.goto(`${base}/?mp=0&arrive=0#${theme}`, { waitUntil: 'domcontentloaded' });

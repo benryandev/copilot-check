@@ -4,6 +4,7 @@
 // SITE_HOST=<host> overrides. Redirects to either production origin stay local (8766 for the world, 8080 for Check).
 import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join } from 'node:path';
 import { resolve, WORLD_HOST, CHECK_HOST, WORLD_ORIGIN, CHECK_ORIGIN } from '../tools/lib/routes.mjs';
+import { competitionOpen } from '../tools/lib/competition-open.mjs';
 const root = new URL('..', import.meta.url).pathname;
 const port = Number(process.env.PORT || 8080);
 const host = process.env.SITE_HOST || (port === 8766 ? WORLD_HOST : CHECK_HOST);
@@ -22,7 +23,7 @@ createServer(async (req, res) => {
     try { res.writeHead(200, { 'content-type': types['.js'] }).end(await readFile(join(root, url.pathname))); } catch { res.writeHead(404).end('not found'); }
     return;
   }
-  const r = resolve({ host, path: url.pathname, query: url.search });
+  const r = resolve({ host, path: url.pathname, query: url.search }, { competition: competitionOpen() });
   if (r.location) { const { Location, ...rest } = r.headers; res.writeHead(r.status, { ...devHeaders(rest), location: local(r.location) }).end(); return; }
   if (!r.file || r.file.includes('..')) { res.writeHead(r.status === 200 ? 404 : r.status).end('not found'); return; }
   try { const body = await readFile(join(root, r.file)); res.writeHead(r.status, { 'content-type': types[extname(r.file)] || 'application/octet-stream', ...devHeaders(r.headers) }); res.end(body); }

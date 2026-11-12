@@ -10,6 +10,7 @@
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pickStaking, pickSlp, stakeValues, engineValues, pickSeries, plinthValues, pickCollateral, collateralValues, pickActivity, beaconValues, STACKS, flowValues, tradeLine, pickSummary } from '../ecosystem/js/monument-math.js';
+import { noLiveRoom } from './offline-guard.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
@@ -31,6 +32,10 @@ async function expected() {
 }
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
+// Strike's price feed stood in by a silent local socket: it opens (the Fill Yard's stream reads "live") and sends nothing, so
+// the Obelisk's screens show only the two fills injected below. The newest route wins, so this one, not the guard's close
+await ctx.routeWebSocket('wss://api.strikefinance.org/ws/price', () => {});
 const page = await ctx.newPage();
 let errors = 0;
 page.on('pageerror', (e) => { errors++; console.log(`PAGE ERROR: ${e.message}`); });

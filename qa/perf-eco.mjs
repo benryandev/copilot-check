@@ -19,6 +19,7 @@
 // (the median of a few calls), the figures the matrix freeze and the geometry merge were measured by.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
+import { noLiveRoom } from './offline-guard.mjs';
 
 let pw;
 try { pw = await import('playwright'); } catch {
@@ -71,6 +72,7 @@ const f = v => (v == null ? '—' : v.toFixed(1));
 
 for (const [label, tier, patch] of runs) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(t => { localStorage.setItem('eco-quality', t); sessionStorage.setItem('eco-arrived', '1'); }, tier);
   const page = await ctx.newPage();
   const errors = [];

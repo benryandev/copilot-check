@@ -35,13 +35,16 @@ const moved = (src, has, Location, headers = {}) => ({ src, has, headers: { Loca
 // a mistake can then be rolled back within an hour. Added 2026-11-07; remove once the week is over.
 const FIRST_WEEK = { 'Cache-Control': 'public, max-age=3600' };
 
-const SECTIONS = `(${PAGE_SECTIONS.join('|')})`;
+// /competition/ is a page section only once Circuito Enzo is open (tools/lib/competition-open.mjs); until then no route names it
+export const COMPETITION_SLUG = 'competition';
+const sectionsFor = (competition) => `(${(competition ? [...PAGE_SECTIONS, COMPETITION_SLUG] : PAGE_SECTIONS).join('|')})`;
 const SEGMENTS = '((?:/[^/.]+)*)'; // the rest of a page path: segments without a dot
 const ENDS_DIR = '/(?:index\\.html)?'; // a trailing '/' or '/index.html'
 const TRACK = `/tracks/(${TRACK_SLUG})(?:/|/index\\.html)?`;
 const allowed = WORLD_ALLOW.map((p) => (p.endsWith('/') ? esc(p) : `${esc(p)}$`)).join('|');
 
-export function vercelRoutes() {
+export function vercelRoutes({ competition = false } = {}) {
+  const SECTIONS = sectionsFor(competition);
   return [
     // (1) Today's headers, first and with continue (where Vercel compiles `headers`); sources and values unchanged
     { src: '^(?:/((?!ecosystem/arcade/).*))$', headers: { 'Content-Security-Policy': CSP, ...SECURITY }, continue: true },
@@ -95,11 +98,11 @@ function fileFor(path, exists) {
   return exists(`${rel}/index.html`) ? `${rel}/index.html` : null;
 }
 
-export function resolve({ host, path, query = '' }, { exists = repoExists } = {}) {
+export function resolve({ host, path, query = '' }, { exists = repoExists, competition = false } = {}) {
   let decoded;
   try { decoded = decodeURIComponent(path); } catch { return { status: 400, headers: {} }; }
   if (decoded.split('/').includes('..')) return { status: 400, headers: {} };
-  const routes = vercelRoutes();
+  const routes = vercelRoutes({ competition });
   const hostOk = (r) => !r.has || r.has.every((h) => h.type === 'host' && h.value === host);
   const headers = {};
   let p = path;

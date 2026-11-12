@@ -3,6 +3,7 @@
 // ws://localhost:8787 (cd ~/Dev/copilot-watch && pnpm run dev:world; admin token "test").
 // Usage: node qa/peers-smoke.mjs [siteBase] [wsUrl] [adminHttpBase]
 import { chromium } from '/opt/homebrew/lib/node_modules/playwright/index.mjs';
+import { noLiveRoom } from './offline-guard.mjs';
 
 const base = process.argv[2] || 'http://localhost:8766';
 const wsUrl = process.argv[3] || 'ws://localhost:8787/ws';
@@ -14,6 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 async function open(name) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 520 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript((n) => localStorage.setItem('eco-race-name', JSON.stringify(n)), name);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [${name}] page error`, String(e).split('\n')[0]));
@@ -52,6 +54,7 @@ const peerPos = (page, name) => page.evaluate((n) => {
 // attempt fails fast and is counted; stand-ins are injected, then a server close is simulated through the test hook.
 async function zones() {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 520 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(() => localStorage.setItem('eco-race-name', JSON.stringify('Smoke Z')));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('  [Z] page error', String(e).split('\n')[0]));

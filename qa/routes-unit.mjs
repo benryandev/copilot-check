@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { competitionOpen } from '../tools/lib/competition-open.mjs';
 import { WORLD_HOST, CHECK_HOST, WORLD_ORIGIN, CHECK_ORIGIN, PAGE_SECTIONS, TRACK_SLUG, WORLD_ALLOW, vercelRoutes, resolve, repoExists } from '../tools/lib/routes.mjs';
 
 const pick = (r) => (r.location === undefined ? { status: r.status, file: r.file } : { status: r.status, location: r.location });
@@ -176,7 +177,7 @@ test('header parity: world pages get the headers of their old-host twins', () =>
 test('vercel.json has exactly one key, routes, and is generated from vercelRoutes()', () => {
   const v = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.deepEqual(Object.keys(v), ['routes']);
-  assert.deepEqual(v, { routes: vercelRoutes() });
+  assert.deepEqual(v, { routes: vercelRoutes({ competition: competitionOpen() }) }, 'the routes for the committed flag (the closed track has no /competition/ route)');
 });
 
 test('every route is a shape Vercel accepts: handle, or anchored src with headers/dest/status', () => {

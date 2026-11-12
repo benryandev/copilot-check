@@ -4,12 +4,17 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildAll, readGuides, localToday } from '../tools/site-pages.mjs';
 import { WORLD_ORIGIN, CHECK_ORIGIN } from '../tools/lib/routes.mjs';
+import { competitionOpen } from '../tools/lib/competition-open.mjs';
+
+// The rules page, its sitemap line, its state key and its llms.txt heading exist once Circuito Enzo is open (qa/comp-pages-unit.mjs); these tests hold in both states
+const OPEN = competitionOpen();
+const COMP_PAGE = OPEN ? ['ecosystem/competition/index.html'] : [];
 
 const slugs = Object.keys(readGuides().guides);
 
 test('committed site pages match a fresh render (run: node tools/site-pages.mjs)', () => {
   const files = buildAll();
-  assert.deepEqual(files.map((f) => f.path).sort(), ['docs/stops-review.md', 'llms.txt', 'ecosystem/llms.txt', 'ecosystem/sitemap.xml', 'ecosystem/guides/index.html', ...slugs.map((s) => `ecosystem/guides/${s}/index.html`), 'ecosystem/guides/stills.css', 'ecosystem/js/guides.js', 'ecosystem/stops/index.html', 'sitemap.xml', 'tools/lib/site-pages-state.json'].sort());
+  assert.deepEqual(files.map((f) => f.path).sort(), ['docs/stops-review.md', 'llms.txt', 'ecosystem/llms.txt', 'ecosystem/sitemap.xml', 'ecosystem/guides/index.html', ...COMP_PAGE, ...slugs.map((s) => `ecosystem/guides/${s}/index.html`), 'ecosystem/guides/stills.css', 'ecosystem/js/guides.js', 'ecosystem/stops/index.html', 'sitemap.xml', 'tools/lib/site-pages-state.json'].sort());
   assert.ok(slugs.length >= 1, 'at least one guide is built');
   for (const { path, content } of files) {
     const onDisk = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -22,8 +27,8 @@ const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
 
 test('the world sitemap lists exactly the nine strikedrive.xyz pages, no track link, no duplicate-URL file', () => {
   const xml = find(buildAll(), 'ecosystem/sitemap.xml');
-  assert.deepEqual(locs(xml), [`${WORLD_ORIGIN}/`, `${WORLD_ORIGIN}/stops/`, `${WORLD_ORIGIN}/submit/`, `${WORLD_ORIGIN}/guides/`, ...slugs.map((s) => `${WORLD_ORIGIN}/guides/${s}/`)]);
-  assert.equal(locs(xml).length, 9);
+  assert.deepEqual(locs(xml), [`${WORLD_ORIGIN}/`, `${WORLD_ORIGIN}/stops/`, `${WORLD_ORIGIN}/submit/`, `${WORLD_ORIGIN}/guides/`, ...slugs.map((s) => `${WORLD_ORIGIN}/guides/${s}/`), ...(OPEN ? [`${WORLD_ORIGIN}/competition/`] : [])]);
+  assert.equal(locs(xml).length, 9 + (OPEN ? 1 : 0));
   for (const bad of ['?track=', '/ecosystem', '/test/', '/tools/', '/qa/', '/scripts/', '/paper', '404', 'robots.txt', 'llms.txt', 'sitemap.xml', 'strike.benryan']) assert.ok(!xml.includes(bad), bad);
   assert.ok(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(xml), 'lastmod is a date');
 });
@@ -65,7 +70,7 @@ test('the world\'s llms.txt lists the world, the stops page, the Lagoon and ever
   const txt = find(buildAll(), 'ecosystem/llms.txt');
   assert.ok(txt.startsWith('# Strike Ecosystem\n\n> '), 'H1 then a blockquote summary (llmstxt.org)');
   assert.ok(txt.includes('Not affiliated with Strike'), 'the disclosure');
-  assert.deepEqual(txt.match(/^## .*$/gm), ['## The ecosystem world', '## Tracks', '## Guides'], 'the Lagoon is listed');
+  assert.deepEqual(txt.match(/^## .*$/gm), ['## The ecosystem world', '## Tracks', ...(OPEN ? ['## Competition'] : []), '## Guides'], 'the Lagoon is listed');
   const entries = txt.split('\n').filter((l) => l.startsWith('- '));
   for (const l of entries) assert.match(l, /^- \[[^\]]+\]\(https:\/\/[^)\s]+\): \S[^\n]*[^\s.]\.$/, `entry is "- [name](url): one line." ${l}`);
   for (const l of entries) assert.ok(!l.includes('\n') && l.length < 400, 'one line each');
@@ -104,10 +109,10 @@ test('lastmod moves only when a page\'s content changes (state file, not git dat
   const today = '2031-01-01';
   const fresh = buildAll({ state: {}, today });
   const sitemap = find(fresh, 'ecosystem/sitemap.xml');
-  assert.equal((sitemap.match(/<lastmod>2031-01-01<\/lastmod>/g) || []).length, 4 + slugs.length, 'unknown pages (four and the guides) date to today');
+  assert.equal((sitemap.match(/<lastmod>2031-01-01<\/lastmod>/g) || []).length, 4 + slugs.length + (OPEN ? 1 : 0), 'unknown pages (four and the guides) date to today');
   assert.equal((find(fresh, 'sitemap.xml').match(/<lastmod>2031-01-01<\/lastmod>/g) || []).length, 1);
   const state = JSON.parse(find(fresh, 'tools/lib/site-pages-state.json'));
-  assert.deepEqual(Object.keys(state).sort(), ['/', 'strikedrive.xyz/', 'strikedrive.xyz/guides/', 'strikedrive.xyz/stops/', 'strikedrive.xyz/submit/', ...slugs.map((s) => `strikedrive.xyz/guides/${s}/`)].sort(), 'Check\'s page and the world\'s nine, keyed by host');
+  assert.deepEqual(Object.keys(state).sort(), ['/', 'strikedrive.xyz/', 'strikedrive.xyz/guides/', 'strikedrive.xyz/stops/', 'strikedrive.xyz/submit/', ...(OPEN ? ['strikedrive.xyz/competition/'] : []), ...slugs.map((s) => `strikedrive.xyz/guides/${s}/`)].sort(), 'Check\'s page and the world\'s nine, keyed by host');
   assert.ok(state['strikedrive.xyz/stops/'].hash && state['strikedrive.xyz/stops/'].lastmod === today);
   const again = buildAll({ state, today: '2031-06-30' });
   assert.equal(find(again, 'ecosystem/sitemap.xml'), sitemap, 'same content, same dates on a later day');
@@ -145,7 +150,7 @@ test('a track renders in the stops page, the guides index and llms.txt by its ?t
   assert.ok(idx.includes('<a href="/?track=lagoon">The Lagoon</a>: A lap round a tarmac lagoon'), 'guides index line');
   const txt = find(one, 'ecosystem/llms.txt');
   assert.ok(txt.includes('- [The Lagoon](https://strikedrive.xyz/?track=lagoon): A lap round a tarmac lagoon with a water jump.'), 'llms entry');
-  assert.deepEqual(txt.match(/^## .*$/gm), ['## The ecosystem world', '## Tracks', '## Guides']);
+  assert.deepEqual(txt.match(/^## .*$/gm), ['## The ecosystem world', '## Tracks', ...(OPEN ? ['## Competition'] : []), '## Guides']);
   for (const l of txt.split('\n').filter((l) => l.startsWith('- '))) assert.match(l, /^- \[[^\]]+\]\(https:\/\/[^)\s]+\): \S[^\n]*[^\s.]\.$/, l);
   for (const files of [none, one]) {
     for (const sm of ['sitemap.xml', 'ecosystem/sitemap.xml']) assert.ok(!find(files, sm).includes('track'), 'the sitemaps list no track link and no track page');

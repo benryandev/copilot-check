@@ -4,11 +4,13 @@
 // and the world's clock with them). A few yard crates wedged between the shed and a neighbour jitter awake, as before.
 // Needs the site on http://localhost:8766 (PORT=8766 node qa/serve.mjs). Usage: node qa/crates-smoke.mjs [siteBase]
 import { chromium } from '/opt/homebrew/lib/node_modules/playwright/index.mjs';
+import { noLiveRoom } from './offline-guard.mjs';
 
 const base = process.argv[2] || 'http://localhost:8766';
 const fail = (m) => { console.log(`FAIL crates smoke: ${m}`); process.exit(1); };
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 600, height: 400 } });
+await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
 await ctx.addInitScript(() => localStorage.setItem('eco-quality', 'low'));
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('  page error', String(e).split('\n')[0]));

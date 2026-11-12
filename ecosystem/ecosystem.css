@@ -732,3 +732,70 @@ body.is-focus :is(.hud:not(.focus-bar), .touch) { visibility: hidden; }
   .tab { gap: 0.4rem; font-size: 0.75rem; letter-spacing: 0.03rem; }
   .map-district-name { font-size: 1.0625rem; }
 }
+
+/* ── A sheet with a form (made in the page on first use) ──
+   Its body scrolls and its action row sits below it, never over it: a sticky row covered the last field's line at 375 */
+.sheet-entry { width: min(32rem, calc(100vw - 2rem)); padding: 0; overflow: hidden; }
+.sheet-entry[open] { display: flex; flex-direction: column; }
+.sheet-entry [hidden] { display: none !important; }
+.sheet-entry > .entry-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-xl) var(--space-xl) var(--space-md); }
+.entry-body > * { margin: 0; }
+.entry-body > * + * { margin-top: var(--space-md); }
+.sheet-entry > .sheet-actions { position: static; flex: none; margin: 0; padding: var(--space-sm) var(--space-xl) var(--space-xl); border-top: 1px solid var(--border-subtle); background: var(--bg-surface); }
+.sheet-entry > .sheet-actions::before { content: none; }
+@media (max-width: 1000px) {
+  .sheet-entry > .entry-body { padding: var(--space-lg) var(--space-lg) var(--space-md); }
+  .sheet-entry > .sheet-actions { padding: var(--space-sm) var(--space-lg) var(--space-lg); }
+}
+.entry-lede { font-weight: 600; }
+.entry-body > .entry-how { margin-top: var(--space-2xs); }
+.entry-form, .entry-upper, .entry-lower, .entry-confirm, .entry-nostore { display: flex; flex-direction: column; gap: var(--space-md); }
+.entry-form > *, .entry-upper > *, .entry-lower > *, .entry-confirm > *, .entry-nostore > * { margin: 0; }
+.entry-field .br-input { min-height: 44px; }
+.entry-field .br-input::placeholder { color: transparent; } /* labels above every field: no placeholder stands in for one */
+.sheet .entry-error { margin: var(--space-3xs) 0 0; padding-left: var(--space-xs); border-left: 3px solid var(--color-base-500); font-size: 0.9rem; font-weight: 600; line-height: 1.35; color: var(--text-primary); }
+.sheet .entry-general { flex: 1 1 100%; margin: 0 0 var(--space-2xs); padding: var(--space-xs) var(--space-sm); border-left: 3px solid var(--color-base-500); background: var(--bg-page); font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
+.entry-ticks { display: flex; flex-direction: column; }
+.entry-tick { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; font-size: 1rem; line-height: 1.4; }
+.entry-tick input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--color-base-500); cursor: pointer; }
+.sheet .entry-tick + .entry-error { margin: 0 0 var(--space-sm) calc(1.25rem + var(--space-sm)); } /* under the label's text, clear of the next tick */
+.entry-rules summary { min-height: 44px; display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; font-weight: 600; list-style: none; }
+.entry-rules summary::-webkit-details-marker { display: none; }
+.entry-rules summary::before { content: ""; flex: none; width: 0; height: 0; border-block: 0.35rem solid transparent; border-left: 0.5rem solid currentColor; transition: transform 0.15s ease; }
+.entry-rules[open] summary::before { transform: rotate(90deg); }
+.entry-rules ol { margin: var(--space-2xs) 0 0; padding-left: 1.25rem; }
+.entry-rules li { font-size: 0.95rem; line-height: 1.5; }
+.sheet .entry-kept { font-size: 0.85rem; line-height: 1.45; }
+.entry-mono, .entry-address { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.sheet .entry-address { flex: 1 1 12rem; min-width: 0; font-size: 1rem; line-height: 1.5; }
+.entry-address-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-sm); }
+.entry-address-row .br-button { flex: none; }
+.sheet .entry-question { font-size: 1.25rem; font-weight: 700; }
+.entry-question:focus { outline: none; }
+.entry-done { display: flex; flex-direction: column; gap: var(--space-sm); }
+.entry-done > * { margin: 0; }
+.entry-done-line { font-weight: 600; }
+.entry-done-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.entry-general:focus { outline: none; }
+.sheet-entry .br-button[disabled] { opacity: 0.6; cursor: progress; }
+.map-entry { justify-content: flex-end; }
+/* After the blind read: a byline, a stronger field edge, a busy button at full strength, and a cue that the body scrolls on */
+.entry-body > .entry-byline { margin-top: var(--space-xs); font-size: 0.95rem; }
+.sheet .entry-hint { margin: var(--space-3xs) 0 0; font-size: 0.875rem; line-height: 1.4; }
+.sheet .entry-leave { flex: 1 1 100%; margin: 0; font-size: 0.875rem; line-height: 1.4; }
+.sheet-entry { --entry-field-border: #878e99; } /* Copilot Check's field edge (css/app.css --field-border): 3:1 on the panel */
+.dark .sheet-entry { --entry-field-border: #6b6b6b; }
+@media (prefers-color-scheme: dark) { :root:not(.light) .sheet-entry { --entry-field-border: #6b6b6b; } }
+.sheet-entry .br-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--entry-field-border); }
+.sheet-entry .br-button[aria-busy="true"] { opacity: 1; }
+.sheet-entry > .sheet-actions { transition: box-shadow 150ms ease; }
+.sheet-entry.entry-more > .sheet-actions { box-shadow: 0 -10px 14px -10px rgba(0, 0, 0, 0.35); }
+.entry-body > .entry-winner { margin-top: var(--space-xs); font-size: 0.95rem; }
+.sheet .entry-lap-note { flex: 1 1 100%; margin: calc(-1 * var(--space-3xs)) 0 var(--space-2xs); font-size: 0.875rem; line-height: 1.4; }
+.entry-ticks { gap: var(--space-xs); }
+.entry-address b { font-weight: 700; } /* the first and last eight, set bold so they can be checked by eye */
+.sheet-entry .br-button[aria-busy="true"] { cursor: progress; }
+.sheet-entry .br-button[aria-busy="true"] .br-button-label::before { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.5em; vertical-align: -0.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: entry-spin 0.8s linear infinite; }
+@keyframes entry-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sheet-entry .br-button[aria-busy="true"] .br-button-label::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet-entry .br-input, .entry-rules summary::before, .sheet-entry > .sheet-actions { transition: none; } }

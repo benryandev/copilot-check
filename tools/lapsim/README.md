@@ -61,6 +61,20 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
   than the same climb from the line itself, the noise between two such climbs), `usesRampAndLift` (it flies off a ramp, and one of those places is one the centreline at full
   throttle copes with), and the "not tedious" numbers `minSpeed` and `longestLift`. `results/targets.md` is the record:
   how each is measured, the Lagoon's figures and every layout round of Circuito Enzo.
+- `review-lap.mjs`: the lap review (competition Task 8). `node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]`
+  checks each posted lap's 10 Hz trace against the car's physics and the track and prints one line per lap: PASS, or FAIL with
+  the first failing check, where and by how much ("needs a look"), and flags (`under_floor`, `no_splits`, `wide_line`,
+  `fast_entry`). A PASS means the car could have driven it; the header states what is not caught and by how much. Its tests,
+  `qa/review-lap-unit.mjs`, run in two modes:
+  - default (in the suite, under a minute): a seeded sample of honest laps driven on the real car, the fixed-position fake
+    search, each lap's stored fastest fake (`qa/fixtures/comp/fakes/`) replayed just under its measured limit (must pass)
+    and 0.3% faster (must fail), and every bound pinned from both sides (`qa/fixtures/comp/review-pins.json`: each check's
+    windows, the envelope and the entry on the real and honest laps; a 1% loosening or tightening of any bound fails it,
+    and `LAPSIM_WRITE_PINS=1` re-records them after a deliberate change);
+  - `LAPSIM_SLOW=1 WATCH_DIR=../copilot-watch pnpm exec node --test qa/review-lap-unit.mjs` (about 6 minutes): the full honest
+    counts (566 laps) and the long re-sampling fake search, asserting each lap's limit. `LAPSIM_WRITE_FAKES=1` with it rewrites
+    the stored fakes. Run it after any change to the review, the car's physics, the terrain or a track's layout, and before a
+    competition opens.
 - `analyse.mjs`: `--targets` (about a minute) prints `lapTargets` and, with `--write`, records it under `targets`; splits, the per-sector table (time, centreline speed, the line's min and max), the lifts, wall hits, sector diffs against a ghost, path length, grass and air time, sensitivity to lookahead, frame rate, start
   speed and props, an SVG map, and `--write`.
 - `cut.mjs`: `node tools/lapsim/cut.mjs --track <id>` prints both ratios. `cutLine(track, { wallsAsGates })` returns `{ L, ratio, path }`, the shortest polyline through the gate windows. With
@@ -131,3 +145,9 @@ from the previous best 39.417 to 39.471 and from the centreline 39.408 to 39.990
 39.417). The earlier six runs (best 39.482) disagreed by up to 1.2 s; the longer run is closer to converged, but the floor is
 still the best found: `results/targets.md` has every round.
 `qa/lapsim-unit.mjs` pins its replay to the ms, clean, and the recorded targets against the Lagoon's.
+
+Copies (final review C1, 12 Nov 2026). `path-match.mjs` is a byte copy of copilot-watch `src/path-match.js` (a test in each repo
+ties them): how closely one lap's path follows another's. The worker refuses a copy with it; `review-lap.mjs` prints each lap's
+closest other lap in the file and raises `near_copy` at a looser threshold. `runLap`'s `steerLag` models a driver's reaction time
+for the measurements of honest chases.
+
