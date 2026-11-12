@@ -5,7 +5,7 @@
 import { WORLD_ORIGIN, CHECK_ORIGIN, esc, THEME_TOGGLE } from './site-common.mjs';
 import { COMPETITION_SLUG } from './routes.mjs';
 import { guidePath, guidesForStop, sortedGuides, shell } from './guide-render.mjs';
-import { RULES, KEPT_NOTE, COPY } from '../../ecosystem/js/comp-math.js';
+import { RULES, KEPT_NOTE_PAGE, COPY } from '../../ecosystem/js/comp-math.js';
 import { PAGE, STORED_APART } from './comp-page.mjs';
 export { THEME_TOGGLE };
 const DOCS = 'https://docs.strikefinance.org';
@@ -307,7 +307,7 @@ ${RULES.map((r) => `          <li>${esc(r)}</li>`).join('\n')}
       </section>
       <section>
         <h2 id="what-an-entry-keeps">${esc(PAGE.kept)}</h2>
-        <p>${esc(KEPT_NOTE)}</p>
+        <p>${esc(KEPT_NOTE_PAGE)}</p>
       </section>
       <div class="sheet-actions">
         <a class="br-button guide-drive" href="${esc('/?track=enzo&enter=1')}"><span class="br-button-label">${esc(PAGE.link)}</span></a>

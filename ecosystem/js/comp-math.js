@@ -159,6 +159,8 @@ const ANNOUNCE = RULES[10], NO_ASK = RULES[12];
 
 /** What is kept, why, who sees it and when it goes. */
 export const KEPT_NOTE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if you gave one. The entry is tied to this device by a code made from a random number kept in this browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
+/** The same for the standalone rules page, read where there is no device or browser of the reader's to point at. */
+export const KEPT_NOTE_PAGE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if one was given. The entry is tied to the device it was made on by a code made from a random number kept in that browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
 
 // ---- the entry sheet (comp.js) ----
 

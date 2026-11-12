@@ -5,7 +5,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TRACKS, ENZO } from '../ecosystem/js/content.js';
-import { COMP, RULES, KEPT_NOTE } from '../ecosystem/js/comp-math.js';
+import { COMP, RULES, KEPT_NOTE, KEPT_NOTE_PAGE } from '../ecosystem/js/comp-math.js';
 import { PAGE, STORED_APART } from '../tools/lib/comp-page.mjs';
 import { renderGuidePage, renderGuidesIndex } from '../tools/lib/guide-render.mjs';
 import { COMPETITION_SLUG } from '../tools/lib/routes.mjs';
@@ -59,7 +59,8 @@ test('open build: the page exists with the guide shell, the rules in order, the 
   const items = [...page.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
   assert.deepEqual(items, RULES.map((r) => r.replace(/&/g, '&amp;')), 'the twelve rules, verbatim, in order');
   assert.match(page, /<ol class="rules-list">/);
-  assert.ok(page.includes(KEPT_NOTE));
+  assert.ok(page.includes(KEPT_NOTE_PAGE) && !page.includes(KEPT_NOTE), 'the page variant, which names no device or browser of the reader (M10)');
+  assert.match(KEPT_NOTE_PAGE, /tied to the device it was made on/);
   for (const line of [PAGE.lead, PAGE.independence, PAGE.organiser]) assert.ok(page.includes(line), line);
   assert.equal(PAGE.independence, 'A fan-made track. Not affiliated with Strike or Lorenzo.');
   assert.equal(PAGE.organiser, 'Organised by Ben Ryan.');
@@ -84,7 +85,7 @@ test('open build: the page JSON-LD parses and every id and url is on the world',
 
 test('open build: the reader-facing text obeys the copy rule and uses no "he" or "she"', () => {
   const body = text(find(openBuild, PAGE_PATH).match(/<main[^]*?<\/main>/)[0]);
-  for (const s of [...RULES, KEPT_NOTE, ...Object.values(PAGE).filter((v) => typeof v === 'string' && v !== PAGE.description), PAGE.description]) assert.doesNotMatch(s, COPY_PUNCT, s);
+  for (const s of [...RULES, KEPT_NOTE, KEPT_NOTE_PAGE, ...Object.values(PAGE).filter((v) => typeof v === 'string' && v !== PAGE.description), PAGE.description]) assert.doesNotMatch(s, COPY_PUNCT, s);
   assert.doesNotMatch(body, /\b(he|she|him|her)\b/i);
 });
 

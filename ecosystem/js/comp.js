@@ -335,9 +335,14 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     } catch { synced = false; }
   }
 
+  /** The lap sheet's eyebrow as it was before a button named the lap's track on it, unless the track has changed it since. */
+  function restoreEyebrow() {
+    document.querySelectorAll("[data-eyebrow-was]").forEach((e) => { if (e.textContent === COPY.eyebrow) e.textContent = e.dataset.eyebrowWas; delete e.dataset.eyebrowWas; });
+  }
   /** A button that opens the sheet for track `id` (the competition's only), or null when the view shows none (hidden, closed). */
   function button(id = COMP.track) {
     document.querySelectorAll(".entry-lap-note").forEach((n) => n.remove()); // a note from an earlier lap sheet goes with its button
+    restoreEyebrow(); // and the lap sheet's eyebrow it set
     const s = state();
     if (!entryShown(s)) return null;
     if (id !== COMP.track) return null;
@@ -347,7 +352,14 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     // On the lap sheet (race.js puts the button in place as soon as this returns), one line beside it: posting a lap does not
     // enter, or this device is entered. Made here, so nothing the plain visitor loads says it
     const note = lapNote(s);
-    if (note) queueMicrotask(() => { if (b.isConnected && b.closest("#race")) b.after(el("p", { className: "muted entry-lap-note", textContent: note })); });
+    queueMicrotask(() => {
+      const sheet = b.isConnected ? b.closest("#race") : null;
+      if (!sheet) return;
+      if (note) b.after(el("p", { className: "muted entry-lap-note", textContent: note }));
+      // The eyebrow names the lap's track (a Map "Post my best" lap sheet otherwise names the track the car is on)
+      const eb = sheet.querySelector("[data-track-name]");
+      if (eb && !eb.dataset.eyebrowWas) { eb.dataset.eyebrowWas = eb.textContent; eb.textContent = COPY.eyebrow; }
+    });
     return b;
   }
 

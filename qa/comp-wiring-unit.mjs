@@ -268,3 +268,10 @@ test('the sheet stays open while it saves, so the end of a save is never silent 
   assert.match(c, /d\.addEventListener\("cancel", \(e\) => \{ if \(busy\) \{ e\.preventDefault\(\); return; \} byHand = true; \}\);/);
   assert.match(fnBody(c, 'function setBusy(on)'), /ui\.closeBtn\.disabled = on;/);
 });
+
+test("the lap sheet's eyebrow names the lap's track while the entry button is on it, and is put back after (M9)", () => {
+  const c = compSrc(), b = fnBody(c, 'function button(id = COMP.track)');
+  assert.match(fnBody(c, 'function restoreEyebrow()'), /document\.querySelectorAll\("\[data-eyebrow-was\]"\)\.forEach\(\(e\) => \{ if \(e\.textContent === COPY\.eyebrow\) e\.textContent = e\.dataset\.eyebrowWas; delete e\.dataset\.eyebrowWas; \}\);/);
+  assert.match(b, /eb\.dataset\.eyebrowWas = eb\.textContent; eb\.textContent = COPY\.eyebrow;/);
+  assert.ok(b.indexOf('restoreEyebrow();') >= 0 && b.indexOf('restoreEyebrow();') < b.indexOf('if (!entryShown(s)) return null;'), 'put back on every lap sheet, whatever its track or state');
+});
