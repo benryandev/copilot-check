@@ -54,6 +54,8 @@ import { initArcade, openArcade, arcadeOpen, injectArcadeBoard } from "./arcade.
 import { createFps } from "./fps.js";
 import { TIERS, startTier, nextTier, SLOW_MS, WINDOW } from "./quality-math.js";
 import { markLive, freezeStatic } from "./freeze.js";
+import { initComp } from "./comp.js";
+import { COMP } from "./comp-math.js";
 import { mergeStatic, collapseStatic, disposeOrphans, pruneEmpty } from "./merge.js";
 
 // The body below is the hub's world as it was in main.js, wrapped: `entry` (entries.js) says which world it builds, where
@@ -757,7 +759,8 @@ export async function runWorld(entry) {
 
   const dialogs = ["intro", "stop", "map", "race", "peers", "arcade", "guide"].map($);
   const anyOpen = () => dialogs.some((d) => d.open);
-  dialogs.forEach((d) => {
+  // A sheet made later in JavaScript (comp.js, the competition's) joins the list the same way: registerSheet
+  const wireSheet = (d) => {
     d.addEventListener("close", () => {
       paused = anyOpen();
       if (!paused) setWorldLabels(true);
@@ -771,6 +774,15 @@ export async function runWorld(entry) {
       const r = d.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
     });
+  };
+  dialogs.forEach(wireSheet);
+  const registerSheet = (d) => { dialogs.push(d); wireSheet(d); };
+  // The Circuito Enzo competition's entry sheet (comp.js): made on first use, and only where compState says it may show
+  const comp = initComp({
+    show: (d) => show(d), register: registerSheet,
+    track: () => tracks().find((t) => t.id === COMP.track) ?? null,
+    getName: () => { try { return JSON.parse(localStorage.getItem("eco-race-name")) || ""; } catch { return ""; } },
+    setName: (name) => { try { localStorage.setItem("eco-race-name", JSON.stringify(name)); } catch {} $("race-name").value = name; }, // the entry's name is the one its laps post under (race.js NAME_KEY)
   });
   // The stop labels floating over the world (build.js makeLabel) hide while a sheet is open: a large one at the sheet's
   // top edge read as the sheet's own heading. Visibility only, so nothing frozen moves.
@@ -840,6 +852,10 @@ export async function runWorld(entry) {
       a.setAttribute("data-guide-link", "");
       return a;
     }));
+    // Circuito Enzo's stop: the competition's button beside Keep driving, while it takes entries (comp.button: null otherwise)
+    $("stop").querySelector(".comp-entry")?.remove();
+    const enter = stop.track && trackAtDistrict(stop.district)?.id === COMP.track ? comp.button() : null; // a track's stop sits in its district
+    if (enter) { enter.classList.add("comp-entry"); $("stop").querySelector(".sheet-actions [data-close]").before(enter); }
     show($("stop"));
   }
 
@@ -989,7 +1005,7 @@ export async function runWorld(entry) {
     checkPads();
     updateWhere();
   }
-  initRace({ show, place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: () => { boardId = trackDef()?.id ?? boardId; focusBoard(); } }); // "See it on the board": the raced track's
+  initRace({ show, compButton: (id) => (id === COMP.track ? comp.button() : null), place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: () => { boardId = trackDef()?.id ?? boardId; focusBoard(); } }); // "See it on the board": the raced track's
   initArcade({ show, sound, isDark: () => dark });
   initEmotes({ send: sendEmote, myGroup: car.group, groupFor: peerGroup });
   let raceHere = null; // the race track under the car, or null (race-live-math.js raceTrackHere), set in the 16-frame block
@@ -1149,6 +1165,14 @@ export async function runWorld(entry) {
       top.append(li);
     }
     g.append(top);
+    // The competition's button on its track's card, while it takes entries (comp.button: null otherwise)
+    g.querySelector(".map-comp")?.remove();
+    const enter = t.id === COMP.track ? comp.button() : null;
+    if (enter) {
+      const row = Object.assign(document.createElement("div"), { className: "map-group-row map-comp" });
+      row.append(enter);
+      g.append(row);
+    }
     if (!m.offer) return;
     const row = Object.assign(document.createElement("div"), { className: "map-group-row map-best" });
     const post = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Post my best" });
@@ -1546,18 +1570,23 @@ export async function runWorld(entry) {
       onDone,
     });
   };
+  // ?enter=1 opens the competition's entry sheet once the visitor has landed (comp.open asks compState: nothing while it is hidden)
+  const wantsEnter = new URLSearchParams(location.search).get("enter") === "1";
+  let entered = false;
+  const openEnter = () => { if (wantsEnter && !entered) { entered = true; comp.open(); } };
   if (deepLink.kind === "track") {
     if (deepLink.key !== trackDef()?.id && setActiveTrack(deepLink.key)) onTrackChange(deepLink.key); // its board and ghost fetched
     toStart(); // the active track's grid, the chase camera behind it
-    const drive = () => { paused = false; };
+    const drive = () => { paused = false; openEnter(); };
     if (wantsArrival()) { const f = trackFlight(trackDef()); fly({ hq: f.look, start: f, fog: f.fog }, drive); } else drive();
   }
   else if (deepLink.kind === "start") { raceStart(); paused = false; }
   else if (deepLink.kind === "district") { if (deepLink.key === "hub") placeCar(entry.spawn.x, entry.spawn.z, entry.spawn.heading); else teleportDistrict(deepLink.key); paused = false; }
   else if (deepLink.kind === "stop") { const s = stops().find((x) => x.key === deepLink.key); teleport(s); openStop(s); $("stop").querySelector("[data-close] .br-button-label").textContent = "Start driving"; } // nobody has driven yet; openStop puts "Keep driving" back next time
   // The flight starts under the loader, so the first frame anyone sees is already moving
-  else if (entry.arrival === "flight" && wantsArrival()) fly({ hq: districts().hub.centre }, () => show($("intro")));
+  else if (entry.arrival === "flight" && wantsArrival()) fly({ hq: districts().hub.centre }, () => { show($("intro")); openEnter(); });
   else show($("intro"));
+  if (!arrival) openEnter(); // no flight: at once (a flight opens it as it lands)
   $("loader").classList.add("is-done");
   setTimeout(() => $("loader").remove(), 450);
 

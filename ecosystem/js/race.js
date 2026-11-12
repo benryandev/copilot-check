@@ -8,6 +8,7 @@ import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, traceP
 import * as THREE from "../vendor/three.module.min.js";
 import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, previewInit } from "./race-post.js";
 import { previewKey, previewed } from "./preview.js"; // first: the organiser's key is in place before any request
+import { COPY } from "./comp-math.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
 import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE, trackLabel, visitorFlags } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
@@ -246,6 +247,10 @@ function openFinish() {
   if (!name.value) name.value = load(NAME_KEY) || "";
   $("race-status").textContent = "";
   showOffer();
+  // The competition's button, on a lap from its track while it takes entries (comp.js button: null otherwise)
+  $("race").querySelector(".comp-entry")?.remove();
+  const enter = hooks.compButton?.(f.track);
+  if (enter) { enter.classList.add("comp-entry"); $("race").querySelector(".sheet-actions [data-close]").before(enter); }
   hooks.show($("race"));
   // Put the cursor in the field on a keyboard device; on a phone that would throw the keyboard over the sheet
   if (!matchMedia("(pointer: coarse)").matches) name.focus();
@@ -267,6 +272,7 @@ const REASONS = {
   too_large: "Time rejected: too much data.",
   origin: "The leaderboard only takes times posted from this site.",
   address_full: "This network already has five names on the board.",
+  name_taken: COPY.nameTaken, // another device holds this name on a competition track's board (comp-math.js)
 };
 // The device's best, when it beats this lap and never made the board (a 429 between two quick laps, a missed
 // tap): one button posts it from here

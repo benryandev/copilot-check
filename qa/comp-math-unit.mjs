@@ -142,3 +142,22 @@ test('every line of copy obeys the copy rule and says nothing about who runs it'
   const lines = [...RULES, KEPT_NOTE, ...Object.values(ERRORS), ...Object.values(LABELS)];
   for (const l of lines) { assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); }
 });
+
+// ---- the entry sheet's own copy (Task 6) ----
+import { COPY, confirmLine, enteredLine, correctionsLine } from '../ecosystem/js/comp-math.js';
+test('the sheet\'s new lines obey the copy rule, use they/them and say nothing about who runs it', () => {
+  const lines = [...Object.values(COPY), confirmLine('ben'), enteredLine(GOOD), correctionsLine()];
+  for (const l of lines) {
+    assert.equal(typeof l, 'string');
+    assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l);
+    assert.doesNotMatch(l, /\b(he|she|him|her|his|hers)\b/i, l);
+  }
+  assert.equal(COPY.title, 'Enter the competition');
+  assert.match(COPY.noStorage, /blocks site storage/); assert.match(COPY.noStorage, /laps still post/i);
+  assert.equal(COPY.confirmQ, 'Is this your wallet?');
+  assert.equal(COPY.entered, "You're entered on this device.");
+  assert.equal(COPY.saving, 'Saving');
+  assert.match(correctionsLine(), /25 December 2026/, 'the corrections end comes from COMP');
+  assert.ok(enteredLine(GOOD).includes(elide(GOOD)));
+  assert.match(confirmLine('ben'), /\$ben/);
+});

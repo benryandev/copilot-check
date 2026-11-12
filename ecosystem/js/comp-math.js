@@ -154,3 +154,97 @@ export const RULES = Object.freeze([
 
 /** What is kept, why, who sees it and when it goes. */
 export const KEPT_NOTE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if you gave one. The entry is tied to this device by a code made from a random number kept in this browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
+
+// ---- the entry sheet (comp.js) ----
+
+/** The sheet's own lines, beyond the labels, errors, rules and kept note above. Same copy style. */
+export const COPY = Object.freeze({
+  eyebrow: "Circuito Enzo",
+  title: "Enter the competition",
+  titleEntered: "Your entry",
+  titleClosed: "The competition has closed",
+  how: "Enter once on this device and every lap it posts to this board counts, before or after you enter.",
+  noStorage: "This browser blocks site storage, so it cannot enter the competition. Your laps still post to the board.",
+  button: "Enter the competition",
+  buttonEntered: "Your entry",
+  save: "Save entry",
+  saving: "Saving",
+  close: "Close",
+  edit: "Edit entry",
+  rules: "The rules",
+  confirmQ: "Is this your wallet?",
+  yes: "Yes",
+  change: "Change",
+  copy: "Copy address",
+  copied: "Copied",
+  fullAddress: "The full address",
+  entered: "You're entered on this device.",
+  closed: "No more entries or changes are taken.",
+  nameTaken: "That name is taken on this track. Use a different name on this device.",
+  // the worker's refusals, in words (nextStep)
+  rudeName: "Choose a different board name.",
+  handleUnknown: "No wallet was found for that ADA handle. Check the spelling, or enter the address that starts with addr1.",
+  handleUnavailable: "The ADA handle could not be looked up just now. Try again soon, or enter the address that starts with addr1.",
+  rate: "This network has saved too many entries today. Try again tomorrow.",
+  full: "The competition has all the entries it can take.",
+  closedNow: "Entries have closed, so this entry was not saved.",
+  notOpen: "Entries are not open yet.",
+  origin: "Entries are taken only on this site.",
+  busy: "The board is busy. Try again in a moment.",
+  badDevice: "This browser could not be identified, so the entry was not saved. Reload the page and try again.",
+  network: "The entry could not be sent. Check your connection and try again.",
+  failed: "The entry was not saved. Try again in a moment.",
+});
+
+/** The confirm step's line for the ADA handle `handle` (bare, as the worker returns it). */
+export const confirmLine = (handle) => `The ADA handle $${handle} points to this address.`;
+/** The entered view's line for the prize wallet, shown short. */
+export const enteredLine = (address) => `If a lap from this device wins, the prize goes to ${elide(address)}.`;
+/** After the close, for an entered device: until when it can still be corrected. */
+export function correctionsLine() {
+  const p = parts(COMP.payAt, BRISBANE);
+  return `You can still correct your entry until ${p.clock} Brisbane time on ${p.date}.`;
+}
+
+/** Whether the ways in (the stop sheet's, the lap sheet's and the Map card's buttons) show for state `s` (compState). */
+export const entryShown = (s) => s === "open" || s === "entered" || s === "corrections";
+
+/** The body of POST /comp/enter for what was typed (`values`), trimmed; `confirm` the address the entrant said yes to. */
+export function entryBody({ device, values, confirm }) {
+  const t = (v) => (typeof v === "string" ? v.trim() : v);
+  const body = { comp: COMP.id, device, name: t(values.name), x: t(values.x), wallet: t(values.wallet), follows: values.follows === true, adult: values.adult === true };
+  if (confirm) body.confirm = confirm;
+  return body;
+}
+
+// The worker's refusals: the field each belongs to and its line, or a line for the whole form
+const FIELD_OF = Object.freeze({
+  bad_name: ["name", ERRORS.name], rude_name: ["name", COPY.rudeName], bad_x: ["x", ERRORS.x], bad_wallet: ["wallet", ERRORS.wallet],
+  handle_unknown: ["wallet", COPY.handleUnknown], handle_unavailable: ["wallet", COPY.handleUnavailable],
+  no_follow: ["follows", ERRORS.follows], no_adult: ["adult", ERRORS.adult],
+});
+const GENERAL = Object.freeze({
+  rate: COPY.rate, full: COPY.full, closed: COPY.closedNow, origin: COPY.origin, closed_track: COPY.notOpen, unknown_comp: COPY.notOpen,
+  board_busy: COPY.busy, bad_device: COPY.badDevice,
+});
+
+/** The sheet's next state after a reply to POST /comp/enter. `state` is { step: 'form' | 'confirm' | 'entered', wallet (as typed),
+ *  confirm ({ handle, address } or null), errors ({ field: line }), general (a line or ''), address (the saved one or null) };
+ *  `reply` is { status, body } or { network: true }. Pure: comp.js renders what comes back. A failure keeps what was typed,
+ *  since the form is never cleared. */
+export function nextStep(state, reply) {
+  const base = { ...state, errors: {}, general: "" };
+  if (!reply || reply.network) return { ...base, general: COPY.network };
+  const body = reply.body && typeof reply.body === "object" ? reply.body : {};
+  if (body.ok === true && body.entered === true) {
+    const address = state.confirm ? state.confirm.address : typeof state.wallet === "string" ? state.wallet.trim() : null;
+    return { ...base, step: "entered", confirm: null, address };
+  }
+  if (body.ok === false && body.confirm && typeof body.confirm.address === "string") {
+    return { ...base, step: "confirm", confirm: { handle: String(body.confirm.handle ?? ""), address: body.confirm.address } };
+  }
+  const code = typeof body.error === "string" ? body.error : "";
+  const back = { ...base, step: "form", confirm: null };
+  if (Object.hasOwn(FIELD_OF, code)) return { ...back, errors: { [FIELD_OF[code][0]]: FIELD_OF[code][1] } };
+  return { ...back, general: Object.hasOwn(GENERAL, code) ? GENERAL[code] : COPY.failed };
+}
