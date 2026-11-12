@@ -50,31 +50,36 @@
 // Turning. Each step on its own surface and at its own speed: the heading's change over every span up to 0.6 s against the
 // turn each step allows (the steering surface's rate at the lowest speed the step can have had, times traction).
 //
-// The residual gap, not caught: measured by the adversarial re-timing (qa/review-lap-unit.mjs: keep every position and
-// heading of a real lap, shorten single gaps 16, 8, 4, 2, 1 ms while the review and the worker's own check still pass). The
-// fastest passing fake, per lap, after fix round 2 (before it: 2.75% to 3.43% on every lap):
-//   floor laps (a 40 m run-up at 24 m/s, sim.mjs runLap, crossing the line at the surface's top, no boost carried):
-//     Circuito Enzo 38.963 → 38.917 (46 ms, 0.12%); the Lagoon 29.694 → 29.651 (43 ms, 0.14%); the Raceway 22.914 → 22.901 (0.06%)
-//   flying laps 2 (timed after a loop at speed; Enzo's carries its ramp's boost over the line):
-//     Circuito Enzo 38.958 → 38.901 (57 ms, 0.15%); the Lagoon 29.701 → 29.639 (0.21%); the Raceway 23.856 → 23.818 (0.16%)
-//   human laps: Raceway 23.034 → 22.542 (492 ms, 2.14%), Raceway 23.022 → 22.596 (426 ms, 1.85%), Lagoon 30.091 → 29.714
-//     (377 ms, 1.25%); without the fast_entry flag 2.12%, 1.69% and 1.24%.
-// And a copy re-sampled under a claimed run-up (the honest path, the page's 60 fps sampling, a claimed entry easing at
-// 1 m/s²) passes at up to: Raceway floor 2.56% (29.75 m/s claimed on 24 m/s dirt), Enzo floor 1.63% (34.75), ninja1 2.40%,
-// Raceway 23.022 1.80%, Lagoon floor 0.34%, Lagoon 30.091 0.06%; every one of these but the last (17 ms) is flagged fast_entry.
-// What remains is freedom a 10 Hz trace of rounded positions cannot remove:
-// - Over the grass and wherever a lap runs above its surface's top, the car eases at 1 m/s² with the throttle held and faster
-//   without; the throttle is not posted, so a copy of a human lap that lifted there, claiming the throttle held, is a lap the
-//   car could have driven on that path.
-// - After a ramp the trace has no height, so until a speed rise shows the landing, the car may already have landed and be
-//   boosting from 0.35 s past the lip.
-// - The entry is read from the trace's own first steps (a run-up is the normal case, the owner, 12 Nov 2026), so it is known
-//   only to their rounding (up to 1.4 m/s over one step), and a claimed run-up passes, flagged fast_entry when it beats what
-//   a flying lap round the track carries.
-// - Each end may be a frame (up to 1/30 s) short.
-// A floor or flying lap holds the throttle and uses every boost, so its copies gain about 0.1 to 0.2%; a human lap's gain is
-// the time its driver left there, up to about 2%. On Circuito Enzo, with no human lap yet, a fake built from an honest human
-// lap there could pass up to about 2% under it.
+// What is not caught (fix round 3, 12 Nov 2026). A slower-than-perfect lap can always be re-timed into a faster lap the car
+// could have driven on the same path: the throttle and the landing are not in the trace, so where the driver lifted, or landed
+// late, a copy can claim the throttle held and the earliest landing, and no check of the path can tell that from driving. So
+// a fake built from an honest lap passes some way under it. Measured by the two adversaries in qa/review-lap-unit.mjs, each
+// fake passing the review and the worker's own check: the fixed-position re-timing (shorten single gaps) and the re-sampling
+// (re-time the path along its length with a claimed entry and a speed-up per 20 m segment, sample it every 100 ms, then
+// re-time it again), the fastest of the two:
+//
+//                                    unflagged PASS          with fast_entry (a flag means look)
+//   Circuito Enzo floor 38.963       38.666  0.76%            38.059  2.32%
+//   Circuito Enzo flying lap 38.958  38.669  0.74%            37.951  2.58%
+//   Lagoon floor 29.694              29.280  1.39%            29.280  1.39%
+//   Lagoon flying lap 29.701         29.624  0.26%            29.424  0.93%
+//   Raceway floor 22.914             22.672  1.06%            22.244  2.92%
+//   Raceway flying lap 23.856        23.526  1.38%            22.823  4.33%
+//   Raceway human 23.034             22.582  1.96%            22.362  2.92%
+//   Raceway human 23.022             22.719  1.32%            22.377  2.80%
+//   Lagoon human 30.091              29.756  1.11%            29.756  1.11%
+//
+// So, unflagged, a fake can pass about 0.3% to 1.4% under a floor-quality or flying lap and up to about 2% under a human lap;
+// on Circuito Enzo about 0.75% under the best laps we can drive. These are what two searches found, not a proof that nothing
+// faster passes. With the flag allowed, a claimed run-up can take a fake further (up to 4.3% here): fast_entry means look.
+// What remains, and why a 10 Hz trace of rounded positions cannot remove it:
+// - Over a surface's top the car eases at 1 m/s² with the throttle held and faster without; the throttle is not posted.
+// - After a ramp the trace has no height: until a speed rise shows the landing, the car may have landed and be boosting from
+//   0.35 s past the lip.
+// - The entry is read from the lap's own first steps (a run-up is the normal case): unflagged, it is granted no more than a
+//   flying lap round the track carries (on Enzo 31.25 m/s, where honest flying laps cross at 30.7 to 30.9), so an unflagged
+//   claimed entry gains at most what claiming that approach gains (44 ms on the Enzo floor lap); anything over it is flagged.
+// - Each end may be a frame (up to 1/30 s) short, and every bound carries the rounding of the samples.
 //
 // Bounds. Each check's bound is the car's own limit plus what the sampling can add, worked out where the check is made: the
 // rounding of positions (0.1 m), headings (0.01 rad) and times (1 ms), the bow of the arc the car drove from the chord between
@@ -95,10 +100,10 @@
 // - The trees only desktop draws: a phone player's car meets half the hub's trees (trees.js half), so only that half counts.
 // - A wide line: legal (the owner's ruling, 12 Nov 2026), so only the flag `wide_line` (WIDE_LINE), never a fail.
 // - A spin: car.js has no slip (the car always moves along its heading), so there is none to check or test.
-// - Where the entry speed came from: the trace starts at the line, so a run-up's speed (and a boost carried over the line) is
-//   taken as the first steps show it, up to the boost cap. A copy can claim a run-up it never had and carry the ease-down from
-//   it (measured above: up to 2.56% on the Raceway floor, 1.63% on Enzo's); the steps after the line must still show it as a
-//   car easing down would, and when it beats what a flying lap round the track carries it is flagged fast_entry.
+// - Where the entry speed came from: the trace starts at the line, so a run-up's speed is taken as the first steps show it.
+//   Unflagged, the grant is capped at what a flying lap round this track carries; a lap whose first steps prove it faster
+//   (over every top since the line, where the speed only falls) gets its own entry, up to the boost cap, and fast_entry. An
+//   honest run-up from elsewhere entering within about half a metre a second of that approach can be capped and fail speed.
 // - Long laps (thinned, gaps of a second or more): the chord-based gate and solids checks lose their meaning; such a lap is
 //   not in a top five.
 import { readFileSync, existsSync } from "node:fs";
@@ -203,13 +208,13 @@ function boxDist(k, x, z) {
 export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_LINE } = {}) {
   const { track, sim, ramps } = ctx;
   const flags = [], items = {}; // items[check]: [{ value, bound, at }]
-  let wideLine = null, fastEntry = null, U = null, used = [], S = []; // filled in below; `out` reads them
+  let wideLine = null, fastEntry = null, entryInfo = null, U = null, used = [], S = []; // filled in below; `out` reads them
   const put = (check, value, bound, at) => (items[check] ??= []).push({ value, bound, at });
   const out = (fails) => {
     const res = { pass: fails.length === 0, flags, fails };
     if (wideLine) res.wideLine = wideLine; // { t, s, off: metres from the centreline }
     if (fastEntry) res.fastEntry = fastEntry; // { entry, approach: m/s }
-    if (measure) { res.worst = worstOf(items); res.envelope = U; res.rampsUsed = used.map((u) => ({ s: u.r.s, t: S[u.to].t })); res.samples = S; }
+    if (measure) { res.worst = worstOf(items); res.envelope = U; res.rampsUsed = used.map((u) => ({ s: u.r.s, t: S[u.to].t })); res.samples = S; res.entry = entryInfo; }
     return res;
   };
   const raw = body?.trace;
@@ -371,23 +376,26 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
     entry = Math.max(entry, (Lf + POS2 + (POS2 / 2) * bend + SPAN_T) / tau + (EASE_NET * tau) / 2);
   }
   entry = Math.min(BOOST_CAP.tarmac, entry);
-  // The flag `fast_entry` (never a fail): the lap provably crosses the line faster than its own track's approach allows. The
-  // approach is the envelope along this lap's own end, through the ramps it went over, run twice round from the boost cap: what
-  // a flying lap round the track carries over the line (Circuito Enzo's ramp boost included). A run-up from elsewhere can beat
-  // it; so can a copy claiming a run-up it never had.
+  // One rule for the entry and the flag `fast_entry` (never a fail). The approach is what a flying lap round this track can
+  // carry over the line: the envelope along this lap's own end, through the ramps it went over, run twice round from the boost
+  // cap (on Circuito Enzo, the ramp's boost at the cap from its earliest landing, easing at 1 m/s² over the 248 m to the line:
+  // 31.2 to 31.3 m/s, where honest flying laps cross at 30.7 to 30.9). The entry granted is never above the approach unless
+  // the first steps prove the car faster than it, and then the lap is flagged: no claimed entry over the approach passes
+  // unflagged. An honest flying lap is never over its approach, so never flagged and never short of its grant.
+  // Proof: over every top since the line and outside a boost window, the speed only falls (getting over a top takes a boost),
+  // so the car was at least as fast at the line as over any such window: the mean over the steps from sample 1 (one to five,
+  // up to half a second), less the rounding of its two ends, when its last step is itself provably over that top.
   let approach = BOOST_CAP.tarmac;
   for (let pass = 0; pass < 2; pass++) for (let q = 0; q < n - 1; q++) approach = run(approach, q, T(q))[1];
-  if (n > 5) {
-    // A step of the first three after sample 1 provably over every top since the line (its mean less its rounding, no boost
-    // window) shows the car at least that fast at the line: over its top the speed only falls (getting over takes a boost)
-    let low = 0, maxTop = 0, zone = false;
-    for (let q = 0; q < 4; q++) {
-      maxTop = Math.max(maxTop, G.step[q].top); zone ||= S[q].zone || S[q + 1].zone;
-      const v = (dist[q] - POS2 - SPAN_T) / T(q);
-      if (q >= 1 && !zone && v > maxTop) low = Math.max(low, v);
-    }
-    if (low > approach + 0.1) { flags.push("fast_entry"); fastEntry = { entry: +low.toFixed(1), approach: +approach.toFixed(1) }; }
+  let low = 0;
+  for (let m = 1, Lw = 0, maxTop = Math.max(G.step[0].top), zone = S[0].zone || S[1].zone; m <= 5 && 1 + m <= n - 2; m++) {
+    const q = m; Lw += dist[q]; maxTop = Math.max(maxTop, G.step[q].top); zone ||= S[q].zone || S[q + 1].zone;
+    if (zone || (dist[q] - POS2 - SPAN_T) / T(q) <= maxTop) continue;
+    low = Math.max(low, (Lw - POS2 - SPAN_T) / ((S[1 + m].t - S[1].t) / 1000));
   }
+  if (low > approach) { flags.push("fast_entry"); fastEntry = { entry: +low.toFixed(1), approach: +approach.toFixed(1) }; }
+  else entry = Math.min(entry, approach);
+  entryInfo = { granted: entry, approach, proven: low };
   U = new Array(n);
   U[0] = Math.min(BOOST_CAP.tarmac, entry + (BRAKE + easeRate(P.tarmac.pull, false)) * T(0));
   const D = new Array(n - 1);
@@ -466,10 +474,13 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
   };
   const AS = []; for (let q = 0; q < n - 1; q++) AS.push(allowStep(q));
   for (let j = 0; j < n - 1; j++) {
-    let dh = 0, allow = 0;
+    let dh = 0, allow = 0, rateMax = 0;
     for (let k = j + 1; k < n && S[k].t - S[j].t <= 600; k++) {
       dh += wrap(S[k].h - S[k - 1].h); allow += AS[k - 1];
-      const tau = (S[k].t - S[j].t) / 1000, bound = allow + 2 * ROUND_H + (touches(j, k) ? 2 * GRAZE.nudge : 0);
+      // the two stamps are each rounded to the ms, so the span may have run 1 ms longer than stamped, at the highest rate any of
+      // its steps allows (inside the span the steps' roundings cancel)
+      rateMax = Math.max(rateMax, AS[k - 1] / Tlong(k - 1));
+      const tau = (S[k].t - S[j].t) / 1000, bound = allow + rateMax * 0.001 + 2 * ROUND_H + (touches(j, k) ? 2 * GRAZE.nudge : 0);
       put("turning", Math.abs(dh) / tau, bound / tau, at(k, { from: S[j].t, what: "rad/s" }));
     }
   }

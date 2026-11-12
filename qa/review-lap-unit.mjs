@@ -9,6 +9,7 @@ import { makeSim, trackForCli } from '../tools/lapsim/sim.mjs';
 import { postedLap } from '../tools/lapsim/post-body.mjs';
 import { worldToTrace, traceToWorld, traceSample } from '../ecosystem/js/track-math.js';
 import { loadStepCar } from '../tools/lapsim/car-node.mjs';
+import { closeTrace } from '../ecosystem/js/race-post.js';
 import { placeLevel, groundHeight } from '../ecosystem/js/terrain.js';
 import { reviewLap, reviewer, floorMsOf, review, WIDE_LINE } from '../tools/lapsim/review-lap.mjs';
 
@@ -79,7 +80,7 @@ async function drive(name, keysAt, { latShift = () => 0, latScale = 1, dt = 1 / 
       } else if (lap.running && fwd && g.i === lap.next) { splits.push(Math.round((t - lap.start) * 1000)); lap.next++; }
       else if (lap.running && !fwd && g.i === lap.next - 1) { splits.pop(); lap.next--; }
     }
-    if (ms !== null) trace.push(traceSample(track, ms, S.x, S.z, S.heading));
+    if (ms !== null) trace = closeTrace(trace, traceSample(track, ms, S.x, S.z, S.heading)); // as race.js closes it (aeb1ac2: never a repeated time)
     else if (started) trace = [traceSample(track, 0, S.x, S.z, S.heading)];
     else if (lap.running) { const e = (clock - lap.start) * 1000; if (e - trace.at(-1)[0] >= 100) trace.push(traceSample(track, Math.round(e), S.x, S.z, S.heading)); }
   }
@@ -343,6 +344,12 @@ for (const name of ['realfi', 'lagoon', 'enzo']) {
       if (Math.hypot(S[2].x - S[1].x, S[2].z - S[1].z) / ((S[2].t - S[1].t) / 1000) > S[1].top + 0.5) boosted++; // crossed over its surface's top
       if (!res.pass) failed.push(`${label} lap ${laps}: ${JSON.stringify(res.fails)}`);
       if (res.flags.includes('fast_entry')) failed.push(`${label} lap ${laps}: flagged fast_entry ${JSON.stringify(res.fastEntry)}`);
+      // On Circuito Enzo a flying lap over the ramp crosses the line easing down from the ramp's boost: the approach (the ramp's
+      // boost at the cap from its earliest landing, easing at 1 m/s² to the line) stands above what it carries, from the car's rules
+      if (name === 'enzo' && res.rampsUsed.length && laps > 1) {
+        const v = Math.hypot(S[2].x - S[1].x, S[2].z - S[1].z) / ((S[2].t - S[1].t) / 1000);
+        if (!(res.entry.approach > 31 && res.entry.approach < 31.5 && res.entry.proven < res.entry.approach)) failed.push(`${label} lap ${laps}: entry ${v.toFixed(2)}, ${JSON.stringify(res.entry)}`);
+      }
     }
     t.diagnostic(`${name}: ${driven} flying laps driven (${boosted} crossing the line over the top), ${failed.length} failed`);
     assert.ok(driven >= 20, `enough laps driven (${driven})`);
@@ -353,12 +360,10 @@ for (const name of ['realfi', 'lagoon', 'enzo']) {
 
 // A: the adversarial re-timing (the review's own method). Keep every position and heading of a real lap and shorten single gaps
 // greedily, 16, 8, 4, 2 then 1 ms, keeping a change while the review still passes it and the worker's own lap check
-// (copilot-watch src/race.js parseTime) accepts it. Each lap's limit is the fastest fake measured after fix round 2 (12 Nov 2026),
-// rounded up: before it, fakes passed at 2.75% to 3.43% under every lap. The floor laps and flying laps (flat out with the
-// throttle held and every boost used) are within 0.25%. The human laps are not within 1%: a human lifts over the grass and
-// lands later than the earliest a 10 Hz trace without heights can rule out, and a copy of the same path with the throttle
-// held and the earliest landing is a lap the car could have driven; and the entry, read from the trace's own first steps
-// (the owner: a run-up is the normal case), is known only to its rounding (the report has the breakdown).
+// (copilot-watch src/race.js parseTime) accepts it. Each lap's limit is this search's fastest fake, rounded up; before fix
+// round 2 it found 2.75% to 3.43% under every lap. It keeps the real lap's sample positions, and the page never samples under
+// 100 ms, so on a lap sampled at exactly 100 ms (the simulator's floor laps) it has little to shave: it pins the fixed-position
+// freedom only. The re-sampling adversary below picks its own samples and finds more; the stated gaps are the larger of the two.
 const watch = [process.env.WATCH_DIR && resolve(process.env.WATCH_DIR), resolve('../copilot-watch-enzo'), resolve('../copilot-watch')].filter(Boolean).find((d) => existsSync(resolve(d, 'src/race.js')));
 async function workerCheck() {
   if (!watch) return null;
@@ -434,5 +439,131 @@ for (const [name, E0] of [['realfi', 29.75], ['enzo', 34.75]]) {
     const res = review(ctx, fake);
     assert.ok(res.flags.includes('fast_entry'), JSON.stringify(res));
     assert.ok(res.fastEntry.entry > res.fastEntry.approach, JSON.stringify(res.fastEntry));
+  });
+}
+
+
+// ---- Fix round 3 (the re-review of d5a8566, 12 Nov 2026) ----
+
+// 1. Slow entries at uneven frame rates: the turning bound must hold the 1 ms rounding of each stamp. The car starts 6 m behind
+// the line at 4 m/s; each frame lasts 1/60 to 1/144 s, with a hitch of 1/30 or 1/45 s now and then. Seeded, 100 laps a track,
+// so a 2 in 95 failure (the re-review's) would show.
+for (const name of ['realfi', 'lagoon', 'enzo']) {
+  test(`slow entries on ${name} at uneven 60 to 144 Hz with hitches, 100 seeded laps: every one passes`, async (t) => {
+    const ctx = await reviewer(ids[name]), failed = [];
+    let driven = 0;
+    for (let k = 0; k < 100; k++) {
+      const rnd = seeded(1000 + k), dt = () => { const u = rnd(); return u < 0.02 ? 1 / 30 : u < 0.04 ? 1 / 45 : 1 / (60 + rnd() * 84); };
+      const r = await drive(name, () => null, { dt, startBack: 6 + (k % 7) * 0.13, startSpeed: 4, need: false });
+      if (!r) continue;
+      driven++;
+      const res = review(ctx, r.body);
+      if (!res.pass) failed.push(`seed ${k}: ${JSON.stringify(res.fails)}`);
+    }
+    t.diagnostic(`${name}: ${driven} slow-entry laps driven, ${failed.length} failed`);
+    assert.ok(driven >= 80, `enough laps driven (${driven})`);
+    assert.deepEqual(failed, [], `${failed.length} of ${driven} failed`);
+  });
+}
+
+// The adversaries that pick their own samples (the re-review's): the honest path re-timed along its arc length and sampled
+// every 100 ms exactly, positions and headings rounded as the page rounds them, the real last position kept.
+// speedOf(q, tNew, dist) is the new speed over honest step q (never under the honest step's).
+function repath(body, speedOf) {
+  const tr = body.trace, n = tr.length, cum = [0], r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+  for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(tr[i][1] - tr[i - 1][1], tr[i][2] - tr[i - 1][2]));
+  const nt = [0];
+  for (let q = 0; q < n - 1; q++) { const d = cum[q + 1] - cum[q], vh = Math.max(0.1, d / ((tr[q + 1][0] - tr[q][0]) / 1000)); nt.push(nt[q] + (d / Math.max(vh, speedOf(q, nt[q] / 1000, cum[q]))) * 1000); }
+  const pos = (t) => { let q = 0; while (q < n - 2 && nt[q + 1] < t) q++; const f = Math.max(0, Math.min(1, (t - nt[q]) / (nt[q + 1] - nt[q] || 1))); const a = tr[q], b = tr[q + 1]; return [r1(a[1] + (b[1] - a[1]) * f), r1(a[2] + (b[2] - a[2]) * f), r2(a[3] + (b[3] - a[3]) * f)]; };
+  const ms = Math.round(nt[n - 1]), trace = [[0, tr[0][1], tr[0][2], tr[0][3]]];
+  for (let e = 100; e < ms; e += 100) trace.push([e, ...pos(e)]);
+  trace.push([ms, tr[n - 1][1], tr[n - 1][2], tr[n - 1][3]]);
+  const splits = body.splits.map((sp) => { let q = 0; while (q < n - 2 && tr[q + 1][0] < sp) q++; const f = (sp - tr[q][0]) / (tr[q + 1][0] - tr[q][0]); return Math.round(nt[q] + (nt[q + 1] - nt[q]) * f); });
+  return { ms, splits, trace };
+}
+const SEG = 20; // m: the segments the speed-up search works on (the re-review's)
+/** The fastest passing re-sampled fake, as strong as the re-review's: a claimed entry (v0 easing at 1 m/s² over the first
+ * `cut` m, bisected per cut-off), then a speed-up per 20 m segment by coordinate ascent (+3%, +1%, then +0.5%), then the
+ * fixed-position greedy; the whole chain twice (the second from the first's result). `ok(c)`: the worker accepts it and, for
+ * the unflagged search, the review raises no fast_entry. Returns the fastest body found. */
+function resampleFake(ctx, src, ok) {
+  const once = resampleOnce(ctx, src, ok);
+  return once.ms < src.ms ? resampleOnce(ctx, once, ok) : once;
+}
+function resampleOnce(ctx, src, ok) {
+  const passes = (c) => review(ctx, c).pass && ok(c);
+  let best = { ...src };
+  for (const cut of [30, 70, 150, Infinity]) {
+    let lo = 15, hi = 36.01;
+    while (hi - lo > 0.25) { const v0 = (lo + hi) / 2, c = repath(src, (q, t, d) => (d < cut ? Math.min(36, v0 - t) : 0)); if (passes(c)) { lo = v0; if (c.ms < best.ms) best = c; } else hi = v0; }
+  }
+  const len = src.trace.reduce((a, p, i, all) => a + (i ? Math.hypot(p[1] - all[i - 1][1], p[2] - all[i - 1][2]) : 0), 0), f = new Array(Math.ceil(len / SEG) + 1).fill(1);
+  let v0 = 0; // the best claim found above, kept under the speed-ups
+  for (const cut of [Infinity]) for (let x = 36; x >= 15; x -= 0.25) { const c = repath(src, (q, t, d) => Math.min(36, x - t)); if (passes(c)) { v0 = x; break; } }
+  const make = () => repath(src, (q, t, d) => { const vh = Math.hypot(src.trace[q + 1][1] - src.trace[q][1], src.trace[q + 1][2] - src.trace[q][2]) / ((src.trace[q + 1][0] - src.trace[q][0]) / 1000); return Math.max(vh * f[Math.floor(d / SEG)], Math.min(36, v0 - t)); });
+  let cur = make();
+  if (passes(cur) && cur.ms < best.ms) best = cur;
+  for (const step of [1.03, 1.01, 1.005]) for (let j = 0; j < f.length; j++) {
+    f[j] *= step; const c = make();
+    if (passes(c)) { cur = c; if (c.ms < best.ms) best = c; } else f[j] /= step;
+  }
+  return greedyFake(ctx, best, ok);
+}
+// Each real lap, the floor laps and a flying lap 2 each: the fastest fake either search finds that passes the review and the
+// worker with no flag, and with fast_entry allowed. The limits are the measured values after fix round 3, rounded up.
+const RESAMPLE = [
+  ['enzo floor', 'enzo', null], ['lagoon floor', 'lagoon', null], ['realfi floor', 'realfi', null],
+  ['flying lap 2 (enzo)', 'enzo', 'fly'], ['flying lap 2 (lagoon)', 'lagoon', 'fly'], ['flying lap 2 (realfi)', 'realfi', 'fly'],
+  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json'], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json'],
+  ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json'],
+];
+// label -> [unflagged %, flag allowed %]: measured after fix round 3 (12 Nov 2026), rounded up to the next 0.05%
+const LIMITS = {
+  'enzo floor': [0.8, 2.35], 'lagoon floor': [1.45, 1.45], 'realfi floor': [1.1, 2.95],
+  'flying lap 2 (enzo)': [0.8, 2.65], 'flying lap 2 (lagoon)': [0.3, 0.95], 'flying lap 2 (realfi)': [1.4, 4.35],
+  'ninja1 23.034': [2.0, 2.95], 'Raceway top 23.022': [1.35, 2.85], 'Lagoon top 30.091': [1.15, 1.15],
+};
+for (const [label, name, file] of RESAMPLE) {
+  test(`fakes of the ${label} lap that pick their own samples: within the measured gap, unflagged and flagged`, async (t) => {
+    const check = await workerCheck();
+    if (!check) return t.skip('no copilot-watch checkout beside this one (WATCH_DIR)');
+    const src0 = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
+    const src = { ms: src0.ms, splits: src0.splits, trace: src0.trace };
+    const pct = (b) => ((src.ms - b.ms) / src.ms) * 100;
+    const clean = resampleFake(ctx, src, (c) => check(ids[name], c) && !review(ctx, c).flags.includes('fast_entry'));
+    const any = resampleFake(ctx, src, (c) => check(ids[name], c));
+    const greedy = greedyFake(ctx, src, (c) => check(ids[name], c) && !review(ctx, c).flags.includes('fast_entry'));
+    const u = Math.max(pct(clean), pct(greedy)), a = Math.max(u, pct(any));
+    t.diagnostic(`${label}: ${src.ms} ms; unflagged ${Math.min(clean.ms, greedy.ms)} (${u.toFixed(2)}%); flag allowed ${Math.min(any.ms, clean.ms, greedy.ms)} (${a.toFixed(2)}%)`);
+    const [lu, la] = LIMITS[label] ?? [Infinity, Infinity];
+    assert.ok(u < lu, `unflagged ${u.toFixed(2)}% against ${lu}%`);
+    assert.ok(a < la, `flag allowed ${a.toFixed(2)}% against ${la}%`);
+  });
+}
+
+// 2. One rule for the entry: no claimed entry passes unflagged. Each lap's opening re-timed under a claimed entry (from its
+// own first step's speed up to the boost cap, easing at 1 m/s², over the first 30, 50, 70, 100 or 150 m or the whole lap):
+// every copy that passes and is faster than the real lap by more than the rounding of its first steps is flagged fast_entry
+const CLAIM = [['enzo floor', 'enzo', null], ['lagoon floor', 'lagoon', null], ['realfi floor', 'realfi', null], ['flying lap 2 (enzo)', 'enzo', 'fly'],
+  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json'], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json'],
+  ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json']];
+for (const [label, name, file] of CLAIM) {
+  test(`a claimed run-up on the ${label} lap is flagged whenever it passes and gains`, async (t) => {
+    const src0 = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
+    const src = { ms: src0.ms, splits: src0.splits, trace: src0.trace }, honest = review(ctx, src);
+    assert.ok(honest.pass && !honest.flags.includes('fast_entry'), 'the real lap passes unflagged');
+    const base = repath(src, () => 0); // the same re-sampling at the honest speeds
+    // what a flying lap round this track can carry over the line: a claim up to it is a lap the car could have driven, and
+    // nothing in the trace tells it from one, so it passes unflagged; anything faster than that must be flagged
+    const approach = review(ctx, src, { measure: true }).entry.approach, ap = repath(src, (q, tt) => Math.min(36, approach - tt));
+    const allowed = Math.max(0, base.ms - ap.ms);
+    let worst = 0;
+    for (const cut of [30, 50, 70, 100, 150, Infinity]) for (let v0 = 20; v0 <= 36; v0 += 0.25) {
+      const c = repath(src, (q, tt, d) => (d < cut ? Math.min(36, v0 - tt) : 0)), res = review(ctx, c);
+      if (!res.pass || res.flags.includes('fast_entry')) continue;
+      worst = Math.max(worst, base.ms - c.ms);
+    }
+    t.diagnostic(`${label}: an unflagged claimed entry gains at most ${worst} ms; claiming the approach itself (${approach.toFixed(2)} m/s) gains ${allowed} ms`);
+    assert.ok(worst <= allowed + 5, `an unflagged claimed entry gains ${worst} ms, more than the approach's ${allowed} ms`); // + the ms rounding of the re-sampling
   });
 }
