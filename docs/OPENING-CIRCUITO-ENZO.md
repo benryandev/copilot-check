@@ -57,7 +57,8 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `closed_track` while `raceT
   - On the organiser's own devices (each browser used for the preview), in the console on strikedrive.xyz:
     `localStorage.removeItem('eco-race-best:enzo-v1'); localStorage.removeItem('eco-comp:enzo-2026')`. A best set in the
     preview is kept as open to the board (`race.js` `boardOpen` with the key) and would be offered as "Post my best" after
-    launch, and the entered flag would show "Your entry" for an entry that is gone.
+    launch. The entered flag also clears itself the next time the sheet opens, since `GET /comp/entered` then answers
+    `entered: false` (`comp.js` `syncEntered`), but clearing it by hand saves one "Your entry" view of a deleted entry.
 
 ## 1. Worker: open the board (`copilot-watch`)
 
