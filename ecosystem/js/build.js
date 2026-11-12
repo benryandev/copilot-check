@@ -1258,12 +1258,7 @@ function lorenzoCoin() {
     ctx.fillRect(0, 0, w, h);
     if (!mark.complete || !mark.naturalWidth) return;
     const mh = 300, mw = (25 / 52) * mh; // the mark is 25 by 52
-    // A cylinder cap's UVs run a quarter-turn round from the face's upright: turn the mark to match (as realfiCoin does)
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(mark, -mw / 2, -mh / 2, mw, mh);
-    ctx.restore();
+    ctx.drawImage(mark, (w - mw) / 2, (h - mh) / 2, mw, mh);
   });
   mark.onload = () => face.redraw();
   mark.onerror = () => console.warn("[eco] Lorenzo mark didn't load");
@@ -1271,11 +1266,19 @@ function lorenzoCoin() {
   face.redraw();
   const faceMat = new THREE.MeshStandardMaterial({ map: face.tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.35 });
   const rim = new THREE.MeshStandardMaterial({ color: 0x005e72, roughness: 0.4 });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.36, 48), [rim, faceMat, faceMat]);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.36, 48), rim);
   disc.rotation.x = Math.PI / 2;
   disc.castShadow = true;
   const holder = new THREE.Group();
   holder.add(disc);
+  // The mark is not symmetric, and a cylinder's two caps read one texture a half-turn apart, so it stood on its head on one
+  // face (Ben, 12 Nov 2026). Each face is its own circle, upright by construction: a circle's UVs run with its own up.
+  for (const side of [1, -1]) {
+    const f = new THREE.Mesh(new THREE.CircleGeometry(1.9, 48), faceMat);
+    f.position.z = side * 0.19; // a centimetre proud of the rim's own cap, so the two never flicker
+    if (side < 0) f.rotation.y = Math.PI;
+    holder.add(f);
+  }
   return holder;
 }
 const crateGeo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
