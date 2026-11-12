@@ -2,7 +2,7 @@
 
 import * as THREE from "../vendor/three.module.min.js";
 import { glowIntensity } from "./post.js";
-import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT } from "./content.js";
+import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT, TRACK_GATE, trackGateLines } from "./content.js";
 import { LABELS } from "./data.js";
 import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks, cobbleMaterial } from "./terrain.js";
 import { hiddenDistrict } from "./track-math.js";
@@ -1156,6 +1156,7 @@ export function buildRoadSigns(scene) {
   // A track road (tracks-in-world): a signpost on its verge 12 m short of the track, naming it and pointing on to it, in the
   // track's own group so it is culled with it; on whichever side has room
   roads.forEach((r) => {
+    if (r.kind === "track-road" && namesHidden(r.to)) buildTrackGate(groupFor(scene, r.from), r); // not open yet: a closed gate where the road leaves the plaza
     if (r.kind !== "track-road" || namesHidden(r.to)) return;
     const to = districts()[r.to], t = Math.max(0, 1 - 12 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t), s = r.half + 1.6;
@@ -1179,6 +1180,64 @@ export function buildRoadSigns(scene) {
 }
 
 // A gateway over the road where it enters a district, with the district's name on the beam
+// A closed gate across a road to a track that has not opened (content.js TRACK_GATE): a hazard-striped boom on two posts with an
+// amber lamp on each, and over it a sign that says a new track is coming and, once a day is set, when. Solid across the road
+// and its verges (one collider); the open ground either side is as it was. Seen from the plaza: the sign faces a car leaving it.
+let gateStripe = null;
+function gateStripes() {
+  if (gateStripe) return gateStripe;
+  const { tex, redraw } = canvasTexture(512, 32, (ctx, w, h) => {
+    ctx.fillStyle = "#f5b301";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#15171a";
+    for (let x = -h; x < w + h; x += 64) { ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + 32, h); ctx.lineTo(x + 32 + h, 0); ctx.lineTo(x + h, 0); ctx.closePath(); ctx.fill(); }
+  });
+  redraw();
+  gateStripe = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+  return gateStripe;
+}
+function buildTrackGate(parent, road) {
+  const t = Math.min(0.5, TRACK_GATE.along / road.len), p = road.curve.getPointAt(t), tan = road.curve.getTangentAt(t);
+  const g = new THREE.Group(), yaw = Math.atan2(tan.x, tan.z), span = road.half + 1.4;
+  g.position.set(p.x, terrainHeight(p.x, p.z), p.z);
+  g.rotation.y = yaw;
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xf5b301, emissive: 0xf5b301, emissiveIntensity: 0.8, roughness: 0.4 });
+  for (const sd of [-1, 1]) {
+    g.add(box(0.6, 1.5, 0.6, M.build, sd * span, 0, 0), box(0.34, 0.34, 0.34, lamp, sd * span, 1.5, 0));
+    g.add(box(0.2, 5.4, 0.2, M.trim, sd * 2.9, 0, 0)); // the sign's poles
+  }
+  g.add(box(span * 2, 0.34, 0.2, gateStripes(), 0, 0.95, 0), box(span * 2, 0.16, 0.14, gateStripes(), 0, 0.42, 0));
+  const [title, line] = trackGateLines();
+  const { tex, redraw } = canvasTexture(1024, 400, (ctx, w, h) => {
+    ctx.fillStyle = "#15171a";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#f5b301";
+    ctx.lineWidth = 14;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 150px 'Geist', system-ui, sans-serif";
+    ctx.fillText(title, w / 2, 150, w - 110);
+    ctx.fillStyle = "#f5b301";
+    ctx.font = "600 78px 'Geist Mono', monospace";
+    ctx.fillText(line, w / 2, 292, w - 110);
+  });
+  redraw();
+  if (typeof document !== "undefined") document.fonts?.ready.then(() => redraw());
+  const face = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  g.add(box(6.6, 2.6, 0.16, M.trim, 0, 2.9, 0));
+  for (const sd of [1, -1]) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.5), face);
+    sign.position.set(0, 2.9 + 1.3, sd * 0.09);
+    if (sd > 0) sign.rotation.y = 0; else sign.rotation.y = Math.PI;
+    g.add(sign);
+  }
+  parent.add(g);
+  colliders.push(orientedBox(p.x, p.z, span + 0.3, 0.3, yaw));
+  collidersChanged();
+  return g;
+}
 function buildArch(parent, road, d, back = 5, { start = false } = {}) {
   const t = start ? back / road.len : 1 - back / road.len; // `start`: the arch stands at the road's beginning instead, facing a car leaving the plaza
   const p = road.curve.getPointAt(t), tan = road.curve.getTangentAt(t);

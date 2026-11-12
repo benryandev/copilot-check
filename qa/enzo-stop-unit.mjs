@@ -193,3 +193,15 @@ test('race control: its forecourt and the path to the straight are level, clear 
   }
   assert.ok(Math.abs(l - ENZO.half - F.pathTo) < 1, `the path ends at the tarmac's edge (${(l - ENZO.half).toFixed(1)} m from the stop)`);
 });
+
+// Ben, 12 Nov 2026: a closed gate on the road to the track teases it before launch. Its sign names nothing.
+test('the closed gate: stands on the road out of the plaza, and its sign names no track, sponsor or prize', async () => {
+  const { TRACK_GATE, trackGateLines } = await import('../ecosystem/js/content.js');
+  const road = T.roads.find((r) => r.kind === 'track-road' && r.to === 'enzo');
+  assert.ok(road && TRACK_GATE.along > 15 && TRACK_GATE.along < road.len / 2, 'past the plaza rim, in the road\'s first half');
+  assert.deepEqual(trackGateLines({ title: 'NEW TRACK', opens: null }), ['NEW TRACK', 'OPENING SOON']);
+  assert.deepEqual(trackGateLines({ title: 'NEW TRACK', opens: '1 DECEMBER' }), ['NEW TRACK', 'OPENS 1 DECEMBER']);
+  for (const line of trackGateLines()) assert.doesNotMatch(line, /enzo|lorenzo|circuito|strike|prize|competition|wallet/i, line);
+  const src = readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(r\.kind === "track-road" && namesHidden\(r\.to\)\) buildTrackGate\(/, 'built only where the track is hidden from the visitor');
+});

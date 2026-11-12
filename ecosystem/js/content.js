@@ -217,6 +217,13 @@ export const FLATS = (() => {
   const [x, z] = ENZO.toWorld(28, 128), [x2, z2] = ENZO.toWorld(55, 128);
   return [{ x, z, r: 15 }, { x, z, x2, z2, r: 7 }];
 })();
+// The closed gate on the road to a track that has not opened (build.js buildTrackGate; Ben, 12 Nov 2026: tease the track before
+// its launch). It stands across the road `along` m from the plaza's rim while the track is hidden from the visitor, and is gone
+// where the track is shown. `opens` is the day as the sign should say it ("1 DECEMBER"), or null for "OPENING SOON". It names
+// nothing: not the track, not who dressed it, not what it opens with.
+export const TRACK_GATE = { along: 26, title: "NEW TRACK", opens: null };
+/** The sign's two lines: the title, and the day it opens once one is set. */
+export const trackGateLines = (g = TRACK_GATE) => [g.title, g.opens ? `OPENS ${g.opens}` : "OPENING SOON"];
 // Token & Governance's third exit, on its rim straight out from HQ: the layout's pads stand at 100, 153 and 207 and 260
 // degrees from the HQ direction, so the road leaves through the 53 degree gap behind the monument (layoutStops keeps 22
 // degrees clear of a road's mouth: the pads stay where they were)
