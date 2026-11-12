@@ -36,8 +36,8 @@ const moved = (src, has, Location, headers = {}) => ({ src, has, headers: { Loca
 const FIRST_WEEK = { 'Cache-Control': 'public, max-age=3600' };
 
 // /competition/ is a page section only once Circuito Enzo is open (tools/lib/competition-open.mjs); until then no route names it
-const COMPETITION = 'competition';
-const sectionsFor = (competition) => `(${(competition ? [...PAGE_SECTIONS, COMPETITION] : PAGE_SECTIONS).join('|')})`;
+export const COMPETITION_SLUG = 'competition';
+const sectionsFor = (competition) => `(${(competition ? [...PAGE_SECTIONS, COMPETITION_SLUG] : PAGE_SECTIONS).join('|')})`;
 const SEGMENTS = '((?:/[^/.]+)*)'; // the rest of a page path: segments without a dot
 const ENDS_DIR = '/(?:index\\.html)?'; // a trailing '/' or '/index.html'
 const TRACK = `/tracks/(${TRACK_SLUG})(?:/|/index\\.html)?`;

@@ -5,7 +5,10 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TRACKS, ENZO } from '../ecosystem/js/content.js';
-import { COMP, RULES, KEPT_NOTE, PAGE, STORED_APART } from '../ecosystem/js/comp-math.js';
+import { COMP, RULES, KEPT_NOTE } from '../ecosystem/js/comp-math.js';
+import { PAGE, STORED_APART } from '../tools/lib/comp-page.mjs';
+import { renderGuidePage, renderGuidesIndex } from '../tools/lib/guide-render.mjs';
+import { COMPETITION_SLUG } from '../tools/lib/routes.mjs';
 import { buildAll } from '../tools/site-pages.mjs';
 import { vercelRoutes, resolve, WORLD_ORIGIN } from '../tools/lib/routes.mjs';
 import { competitionOpen } from '../tools/lib/competition-open.mjs';
@@ -18,6 +21,8 @@ const disk = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const hiddenBuild = buildAll({ trackList: closedTracks }), openBuild = buildAll({ trackList: openTracks });
 const PAGE_PATH = 'ecosystem/competition/index.html';
 const COPY_PUNCT = /[;–—]| - |(?<!\d\d):|:(?!\d\d)/;
+const FORBIDDEN = /sponsor|partner|official|Lorenzo|Strike runs|endorse/i;
+const bne = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
 const text = (html) => html.replace(/<script[^]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&');
 
 test('hidden build: no competition page, no sitemap line, no competition word in any public output', () => {
@@ -94,7 +99,8 @@ test('open build: the sitemap gains exactly the competition page and the state f
 });
 
 test("open build: the world's storage line changes (Check's does not), and llms.txt gains one competition line", () => {
-  assert.match(STORED_APART, /^apart from competition entries \(a board name, an X handle and a wallet address, deleted on 31 January 2027\)$/);
+  assert.equal(STORED_APART, `apart from competition entries (a board name, an X handle and a wallet address, deleted on ${bne(COMP.expiresAt)})`);
+  assert.ok(STORED_APART.endsWith('deleted on 31 January 2027)'), 'pins the actual date');
   const w = find(openBuild, 'ecosystem/llms.txt'), w0 = find(hiddenBuild, 'ecosystem/llms.txt');
   assert.match(w, /stores nothing about a visitor, apart from competition entries \(a board name, an X handle and a wallet address, deleted on 31 January 2027\)\. Made by/);
   const c = find(openBuild, 'llms.txt'), c0 = find(hiddenBuild, 'llms.txt');
@@ -129,4 +135,31 @@ test('competitionOpen follows the flag, and vercel.json is the routes for the co
   assert.equal(competitionOpen(openTracks), true);
   assert.equal(competitionOpen(), !HIDDEN);
   assert.deepEqual(JSON.parse(disk('vercel.json')), { routes: vercelRoutes({ competition: competitionOpen() }) });
+});
+
+test('the page\'s own lines obey the copy rule and name no one as running it, but for the one independence line', () => {
+  const { independence, ...rest } = PAGE;
+  assert.equal(independence, 'A fan-made track. Not affiliated with Strike or Lorenzo.');
+  assert.doesNotMatch(independence, COPY_PUNCT);
+  assert.doesNotMatch(independence, /sponsor|partner|official|Strike runs|endorse/i);
+  for (const l of [...Object.values(rest), STORED_APART]) { assert.equal(typeof l, 'string'); assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); assert.doesNotMatch(l, /\b(he|she|him|her|his|hers)\b/i, l); }
+  assert.equal(PAGE.organiser, 'Organised by Ben Ryan.');
+  assert.equal(PAGE.title, 'Circuito Enzo competition');
+});
+
+test('the page has its own skip link and chip; the guide pages keep theirs, byte for byte', () => {
+  const page = find(openBuild, PAGE_PATH);
+  assert.match(page, /<a class="skip" href="#main">Skip to the rules<\/a>/);
+  assert.match(page, /<a class="chip" href="\/">Back to the map<\/a>/);
+  assert.doesNotMatch(page, /Skip to the guide|All guides/);
+  for (const f of openBuild.filter((x) => /^ecosystem\/guides\/.+index\.html$/.test(x.path))) {
+    assert.equal(f.content, disk(f.path), `${f.path} is the committed guide page`);
+    assert.match(f.content, /<a class="skip" href="#main">Skip to the guide<\/a>/);
+    assert.match(f.content, /<a class="chip" href="\/guides\/">All guides<\/a>/);
+  }
+});
+
+test('the slug is owned by routes.mjs', () => {
+  assert.equal(COMPETITION_SLUG, 'competition');
+  assert.match(PAGE_PATH, new RegExp(`/${COMPETITION_SLUG}/index\\.html$`));
 });

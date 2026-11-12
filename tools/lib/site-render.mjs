@@ -3,8 +3,10 @@
 // run by tools/site-pages.mjs, checked by qa/site-pages-unit.mjs (drift) and qa/site-render-unit.mjs.
 
 import { WORLD_ORIGIN, CHECK_ORIGIN, esc, THEME_TOGGLE } from './site-common.mjs';
+import { COMPETITION_SLUG } from './routes.mjs';
 import { guidePath, guidesForStop, sortedGuides, shell } from './guide-render.mjs';
-import { RULES, KEPT_NOTE, PAGE, COPY, STORED_APART } from '../../ecosystem/js/comp-math.js';
+import { RULES, KEPT_NOTE, COPY } from '../../ecosystem/js/comp-math.js';
+import { PAGE, STORED_APART } from './comp-page.mjs';
 export { THEME_TOGGLE };
 const DOCS = 'https://docs.strikefinance.org';
 
@@ -206,7 +208,7 @@ ${entries.map((e) => `  <url>\n    <loc>${esc(e.loc)}</loc>\n    <lastmod>${esc(
 // world's; the world's (strikedrive.xyz/llms.txt, written to ecosystem/llms.txt) lists the world, its tracks and every guide.
 // Each entry is a link and one line; the guides come from guides.json, so a new guide appears on the next site-pages run.
 // No dates inside, so the file's bytes move only when an entry does.
-export const COMPETITION_PATH = '/competition/';
+export const COMPETITION_PATH = `/${COMPETITION_SLUG}/`;
 const llmsEntry = (name, url, line) => `- [${name}](${url}): ${line}`;
 
 export function renderLlmsTxt() {
@@ -314,6 +316,6 @@ ${RULES.map((r) => `          <li>${esc(r)}</li>`).join('\n')}
   return shell({
     title: PAGE.title, description: PAGE.description, canonical, ogType: 'website',
     ogImage: { url: `${WORLD_ORIGIN}/ecosystem/img/og.png`, width: 1200, height: 630 }, ogAlt: 'Strike Ecosystem: an aerial view of Strike HQ and the dirt roads out to its districts.',
-    ld, stop: 'strike', districtName: districts.enzo.name, eyebrow: 'Strike ecosystem · competition', main,
+    ld, stop: 'strike', districtName: districts.enzo.name, eyebrow: 'Strike ecosystem · competition', skip: PAGE.skip, chip: { href: '/', label: PAGE.back }, main,
   });
 }
