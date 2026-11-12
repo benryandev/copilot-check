@@ -132,12 +132,17 @@ test('RULES: twelve sentences in order, dates built from COMP', () => {
 test('the labels are verbatim and the copy says X handle, never X name', () => {
   assert.deepEqual({ ...LABELS }, { name: 'Board name', x: 'X handle', wallet: 'Cardano wallet address or ADA handle', follows: 'I follow @StrikeDriveX and @strikeperps on X', adult: 'I am 18 or over and agree to the rules' });
   for (const l of [...RULES, KEPT_NOTE, ...Object.values(ERRORS)]) assert.doesNotMatch(l, /X name/);
-  assert.equal(ERRORS.follows, 'Tick the box to say you follow @StrikeDriveX and @strikeperps on X.');
 });
 test('the kept note says what is kept, how the device is tied, and the deletion date', () => {
   assert.match(KEPT_NOTE, /31 January 2027/); assert.match(KEPT_NOTE, /address an ADA handle points to/); assert.match(KEPT_NOTE, /random number kept in this browser/); assert.match(KEPT_NOTE, /recorded paths/);
 });
-test('the adult error and label agree on the rules', () => assert.equal(ERRORS.adult, 'Tick the box to say you are 18 or over and agree to the rules.'));
+// A tick's error sits under its own label, which already says what ticking it means (Task 9 design loop: the long lines doubled
+// the form's length at 375), so the error is one short line, the same for both
+test('the tick errors are one short line under the label that says what the tick means', () => {
+  assert.equal(ERRORS.follows, 'Tick this box to enter.');
+  assert.equal(ERRORS.adult, 'Tick this box to enter.');
+  assert.match(LABELS.adult, /agree to the rules/);
+});
 test('every line of copy obeys the copy rule and says nothing about who runs it', () => {
   const lines = [...RULES, KEPT_NOTE, ...Object.values(ERRORS), ...Object.values(LABELS)];
   for (const l of lines) { assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); }

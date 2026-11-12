@@ -872,10 +872,10 @@ export async function runWorld(entry) {
       a.setAttribute("data-guide-link", "");
       return a;
     }));
-    // A track's stop: its extra sheet's button beside Keep driving, when there is one (comp.button: null otherwise)
+    // A track's stop: its extra sheet's button after the stop's primary, when there is one (comp.button: null otherwise)
     $("stop").querySelector(".entry-open")?.remove();
     const enter = stop.track ? comp?.button(trackAtDistrict(stop.district)?.id) ?? null : null; // a track's stop sits in its district
-    if (enter) { enter.classList.add("entry-open"); $("stop").querySelector(".sheet-actions [data-close]").before(enter); }
+    if (enter) { enter.classList.add("entry-open"); $("stop-docs").after(enter); } // next to the stop's own primary (Drive), ahead of Copy link
     show($("stop"));
   }
 

@@ -63,8 +63,8 @@ export const ERRORS = Object.freeze({
   name: "Choose a board name of 1 to 20 characters.",
   x: "Enter your X handle, with or without the at sign.",
   wallet: "Enter a Cardano address that starts with addr1, or an ADA handle such as $name.",
-  follows: "Tick the box to say you follow @StrikeDriveX and @strikeperps on X.",
-  adult: "Tick the box to say you are 18 or over and agree to the rules.",
+  follows: "Tick this box to enter.", // a tick's error sits under its label, which says what ticking it means
+  adult: "Tick this box to enter.",
 });
 
 /** The form's field labels, verbatim. */
