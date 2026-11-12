@@ -42,9 +42,9 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
       minimum lap (`tools/lapsim/analyse.mjs --write`, then `pnpm sync-tracks` in the worker): a boost carried over the
       line would start a lap faster than any lap the floor (`tools/lapsim/results/enzo.json` `floorMs`, `minMs` 0.97 x it)
       was derived from, and beat it.
-- [ ] The prize wording: the sheet, the rules and the page say only "500 STRIKE" (`COMP.prize` in
-      `ecosystem/js/comp-math.js`, used by `RULES[0]`) until Shan approves wording about Strike matching it. Approved wording
-      goes in that one string, then `node tools/site-pages.mjs` (the rules page is rendered from `RULES`).
+- [x] The prize wording: Shan approved "250 from the builder, matched by Strike" on 13 Nov 2026. The first rule reads
+      "The prize is 500 STRIKE, with 250 from the organiser and 250 matched by Strike." (`COMP.prize` and `COMP.prizeFrom`
+      in `ecosystem/js/comp-math.js`). Strike sends its 250 to the organiser, who pays the winner 500 in one send.
 
 ## 0. The competition's code, while the track is still closed (the hidden deploy)
 

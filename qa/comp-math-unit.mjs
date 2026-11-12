@@ -127,7 +127,7 @@ test('RULES: sixteen sentences in order, dates built from COMP', () => {
   assert.ok(KEPT_NOTE.includes(`deleted on ${bneDate(COMP.expiresAt)}.`), 'the expiry comes from COMP');
   assert.equal(RULES[1], 'The competition closes at 00:00 UTC on 24 December 2026.', 'pins the actual close, in UTC (Ben, 12 Nov 2026)');
   assert.ok(RULES[12].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
-  assert.match(RULES[0], /500 STRIKE/);
+  assert.equal(RULES[0], 'The prize is 500 STRIKE, with 250 from the organiser and 250 matched by Strike.', 'the matching wording Shan approved (13 Nov 2026)');
   assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /snapshot of the board is taken at the close/);
   assert.equal(RULES[3], 'To win, you must enter before the competition closes, on the device you post your lap from.'); assert.match(RULES[4], /second device/i);
   assert.equal(RULES[5], 'Entries and laps are tied to the browser and device you enter on, so clearing its site data or changing browser starts again.');

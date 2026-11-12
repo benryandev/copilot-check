@@ -11,6 +11,7 @@ export const COMP = Object.freeze({
   expiresAt: Date.parse("2027-01-31T00:00:00Z"), // entries and the frozen board expire
   top: 5,
   prize: "500 STRIKE",
+  prizeFrom: "with 250 from the organiser and 250 matched by Strike", // wording approved by Shan (Strike), 13 Nov 2026
 });
 
 // ---- bech32 (the original checksum, constant 1; Cardano addresses run past the 90-character cap) ----
@@ -138,7 +139,7 @@ const countWord = (n) => WORDS[n] ?? String(n);
 
 /** The rules, one sentence each, in order. Dates and the count come from COMP so they cannot drift. */
 export const RULES = Object.freeze([
-  `The prize is ${COMP.prize}.`,
+  `The prize is ${COMP.prize}, ${COMP.prizeFrom}.`,
   `The competition closes at ${utc.clock} UTC on ${utc.date}.`,
   "The board stays open after that, and a snapshot of the board is taken at the close to decide the prize.",
   "To win, you must enter before the competition closes, on the device you post your lap from.",
