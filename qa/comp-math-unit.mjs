@@ -1,0 +1,126 @@
+// The competition's pure half (Task 5): node --test qa/comp-math-unit.mjs
+// Constants, parsing, entry checks, the visitor's state, and the rules copy. No DOM.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { COMP, bech32Ok, parseHandle, parseX, checkEntry, compState, elide, RULES, KEPT_NOTE, closeText, ERRORS } from '../ecosystem/js/comp-math.js';
+import { ENZO } from '../ecosystem/js/content.js';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// The same punctuation rule qa/stops-unit.mjs applies to every sheet (Ben's copy rule, 3 Nov 2026).
+const COPY_PUNCT = /[;–—]| - |(?<!\d\d):|:(?!\d\d)/;
+const FORBIDDEN = /sponsor|partner|official|Lorenzo|Strike runs|endorse/i;
+
+// A real mainnet-shaped address with a valid checksum, built here so the test needs no fixture file.
+const ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l', GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+function polymod(v) { let chk = 1; for (const x of v) { const top = chk >>> 25; chk = ((chk & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= GEN[i]; } return chk >>> 0; }
+function makeAddr(seed) {
+  const data = Array.from({ length: 52 }, (_, i) => (seed * 7 + i * 13) % 32);
+  const hrp = [...'addr'].map((c) => c.charCodeAt(0));
+  const exp = [...hrp.map((c) => c >> 5), 0, ...hrp.map((c) => c & 31)];
+  const mod = polymod([...exp, ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
+  const cs = Array.from({ length: 6 }, (_, i) => (mod >> (5 * (5 - i))) & 31);
+  return 'addr1' + [...data, ...cs].map((v) => ALPHABET[v]).join('');
+}
+const GOOD = makeAddr(3);
+
+test('the constants are the competition values', () => {
+  assert.equal(COMP.id, 'enzo-2026'); assert.equal(COMP.track, 'enzo-v1'); assert.equal(COMP.top, 5); assert.equal(COMP.prize, '500 STRIKE');
+  assert.equal(COMP.closesAt, Date.parse('2026-12-24T00:00:00Z')); assert.equal(COMP.payAt, Date.parse('2026-12-25T00:00:00Z')); assert.equal(COMP.expiresAt, Date.parse('2027-01-31T00:00:00Z'));
+});
+
+const TABLE = [
+  ['bech32', [GOOD, GOOD.toUpperCase(), GOOD.slice(0, -1) + (GOOD.endsWith('q') ? 'p' : 'q'), 'addr1' + 'q'.repeat(20), '', null, 42, 'stake1' + GOOD.slice(5), GOOD + 'q']],
+  ['handle', ['$ben', '$Ben', '$a_b.c-d', '$', '$___', '$---', '$...', '$a', '$0123456789abcde', '$0123456789abcdef', 'ben', ' $ben', '$be n', '$bé', null, 7]],
+  ['x', ['@ben', 'ben', '@', '', '@a_b9', '@0123456789abcde', '@0123456789abcdef', '@be n', '@@ben', ' ben', null, 3]],
+];
+
+test('the parsers behave as stated', () => {
+  assert.equal(bech32Ok(GOOD), true); assert.equal(bech32Ok(GOOD.toUpperCase()), false);
+  assert.equal(parseHandle('$Ben'), 'ben'); assert.equal(parseHandle('$___'), null, 'a handle needs a letter or digit'); assert.equal(parseHandle('ben'), null);
+  assert.equal(parseX('@ben'), 'ben'); assert.equal(parseX('ben'), 'ben'); assert.equal(parseX('@'), null);
+});
+
+test("the worker's COMP and parsers agree with these (skipped when the worker checkout is absent)", async (t) => {
+  const dir = resolve(root, process.env.WATCH_DIR || '../copilot-watch');
+  const file = resolve(dir, 'src/comp.js');
+  if (!existsSync(file)) return t.skip('no worker checkout beside this one');
+  const W = await import(pathToFileURL(file).href);
+  for (const k of ['id', 'track', 'closesAt', 'payAt', 'expiresAt', 'top']) assert.equal(COMP[k], W.COMP[k], k);
+  const fns = { bech32: [bech32Ok, W.bech32Ok], handle: [parseHandle, W.parseHandle], x: [parseX, W.parseX] };
+  for (const [name, cases] of TABLE) for (const c of cases) assert.equal(fns[name][0](c), fns[name][1](c), `${name}(${JSON.stringify(c)})`);
+});
+
+const OK = { name: 'Ben', x: '@ben', wallet: GOOD, follows: true, adult: true };
+test('checkEntry accepts a full entry, trims whitespace and takes a handle', () => {
+  assert.deepEqual(checkEntry(OK), { ok: true, errors: {} });
+  assert.equal(checkEntry({ ...OK, name: '  Ben  ', x: ' ben ', wallet: ' ' + GOOD + ' ' }).ok, true);
+  assert.equal(checkEntry({ ...OK, wallet: '$Ben' }).ok, true);
+});
+test('checkEntry names each failing field with its message', () => {
+  const r = checkEntry({ name: ' ', x: '@', wallet: 'nope', follows: false, adult: false });
+  assert.equal(r.ok, false);
+  assert.deepEqual(Object.keys(r.errors).sort(), ['adult', 'follows', 'name', 'wallet', 'x']);
+  for (const [f, m] of Object.entries(r.errors)) assert.equal(m, ERRORS[f], f);
+  assert.deepEqual(Object.keys(checkEntry({ ...OK, wallet: '$___' }).errors), ['wallet']);
+  assert.deepEqual(Object.keys(checkEntry({ ...OK, name: 'x'.repeat(21) }).errors), ['name']);
+  assert.deepEqual(Object.keys(checkEntry({ ...OK, wallet: GOOD.toUpperCase() }).errors), ['wallet']);
+  assert.equal(checkEntry(null).ok, false);
+});
+
+test('elide keeps the first 12 and last 6', () => {
+  assert.equal(elide(GOOD), GOOD.slice(0, 12) + '…' + GOOD.slice(-6));
+  assert.equal(elide('short'), 'short');
+});
+
+// ---- compState: the five instants of the close, over each flag state ----
+const C = COMP;
+const INSTANTS = { before: C.closesAt - 1, atClose: C.closesAt, beforePay: C.payAt - 1, atPay: C.payAt, longAfter: C.expiresAt };
+const SHOWN = { ...ENZO, hidden: false }, HID = { ...ENZO, hidden: true };
+const PLAIN = { local: false, search: '' }, FLAG = { local: false, search: '?enzo=1' }, LOCAL = { local: true, search: '' };
+test('compState: a track that is open follows the clock, entered or not', () => {
+  for (const f of [PLAIN, FLAG, LOCAL]) for (const preview of [false, true]) {
+    const s = (now, e) => compState(SHOWN, f, now, e, preview);
+    assert.equal(s(INSTANTS.before, false), 'open'); assert.equal(s(INSTANTS.before, true), 'entered');
+    assert.equal(s(INSTANTS.atClose, false), 'closed'); assert.equal(s(INSTANTS.atClose, true), 'corrections');
+    assert.equal(s(INSTANTS.beforePay, false), 'closed'); assert.equal(s(INSTANTS.beforePay, true), 'corrections');
+    assert.equal(s(INSTANTS.atPay, true), 'closed'); assert.equal(s(INSTANTS.atPay, false), 'closed'); assert.equal(s(INSTANTS.longAfter, true), 'closed');
+  }
+});
+test('compState: while the track is hidden only a preview key opens it, and only for a visitor who may see the track', () => {
+  const s = (f, preview, now = INSTANTS.before) => compState(HID, f, now, false, preview);
+  assert.equal(s(PLAIN, false), 'hidden'); assert.equal(s(FLAG, false), 'hidden'); assert.equal(s(LOCAL, false), 'hidden');
+  assert.equal(s(PLAIN, true), 'hidden', 'a key never shows the form to a visitor the track is hidden from');
+  assert.equal(s(FLAG, true), 'open'); assert.equal(s(LOCAL, true), 'open');
+  assert.equal(compState(HID, FLAG, INSTANTS.before, true, true), 'entered');
+  assert.equal(compState(HID, FLAG, INSTANTS.atClose, true, true), 'corrections');
+  assert.equal(compState(HID, PLAIN, INSTANTS.atClose, true, true), 'hidden');
+});
+test("compState holds for the real track in whichever state its flag stands", () => {
+  assert.equal(compState(ENZO, PLAIN, INSTANTS.before, false), ENZO.hidden ? 'hidden' : 'open');
+  assert.equal(compState(ENZO, FLAG, INSTANTS.before, false), ENZO.hidden ? 'hidden' : 'open');
+});
+
+// ---- copy ----
+test('closeText gives the visitor\'s time and Brisbane time', () => {
+  const t = closeText(C.closesAt - 86400000, 'Europe/London');
+  assert.match(t, /24 December 2026/); assert.match(t, /10:00 Brisbane time/); assert.match(t, /00:00/);
+  assert.equal(closeText(C.closesAt - 1, 'Australia/Brisbane').match(/10:00/g).length >= 1, true);
+  assert.match(closeText(C.closesAt + 1, 'Europe/London'), /closed/i);
+  assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
+  assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
+});
+test('RULES: ten sentences in order, dates built from COMP', () => {
+  assert.equal(RULES.length, 10);
+  assert.match(RULES[0], /500 STRIKE/); assert.match(RULES[1], /10:00 Brisbane time on 24 December 2026/);
+  assert.match(RULES[2], /second device/i); assert.match(RULES[3], /wallet/i); assert.match(RULES[4], /top five/i);
+  assert.match(RULES[5], /earlier lap/i); assert.match(RULES[6], /Strike team/); assert.match(RULES[7], /25 December 2026/);
+  assert.match(RULES[8], /18/); assert.match(RULES[8], /skill/); assert.match(RULES[9], /final/i);
+  for (const r of RULES) assert.match(r, /^[A-Z].*\.$/s);
+});
+test('the kept note names the deletion date', () => assert.match(KEPT_NOTE, /31 January 2027/));
+test('every line of copy obeys the copy rule and says nothing about who runs it', () => {
+  const lines = [...RULES, KEPT_NOTE, ...Object.values(ERRORS)];
+  for (const l of lines) { assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); }
+});
