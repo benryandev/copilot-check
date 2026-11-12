@@ -121,24 +121,25 @@ test('closeText gives the visitor\'s time and Brisbane time', () => {
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
   assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
 });
-test('RULES: fifteen sentences in order, dates built from COMP', () => {
-  assert.equal(RULES.length, 15);
+test('RULES: sixteen sentences in order, dates built from COMP', () => {
+  assert.equal(RULES.length, 16);
   const bneDate = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
   assert.ok(KEPT_NOTE.includes(`deleted on ${bneDate(COMP.expiresAt)}.`), 'the expiry comes from COMP');
   assert.match(RULES[1], /closes at 10:00 Brisbane time on 24 December 2026\.$/, 'pins the actual close');
   assert.ok(RULES[1].endsWith(bneDate(COMP.closesAt) + '.'));
-  assert.ok(RULES[11].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
+  assert.ok(RULES[12].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
   assert.match(RULES[0], /500 STRIKE/);
   assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /as it stood at the close/);
   assert.match(RULES[3], /when the competition closes/); assert.match(RULES[4], /second device/i);
-  assert.equal(RULES[5], 'Entries and laps are tied to this browser on this device, so clearing its site data or changing browser starts again.');
+  assert.equal(RULES[5], 'Entries and laps are tied to the browser and device you enter on, so clearing its site data or changing browser starts again.');
   assert.match(RULES[6], /@StrikeDriveX and @strikeperps/); assert.match(RULES[6], /X handle/); assert.match(RULES[6], /wallet/i); assert.match(RULES[6], /agree to these rules/);
   assert.match(RULES[7], /^The five fastest eligible laps are checked against their recorded paths and what the car can do/);
-  assert.match(RULES[8], /earlier lap/i); assert.match(RULES[9], /Strike team/);
-  assert.equal(RULES[10], 'The winner is named by @StrikeDriveX on X after the laps are checked.');
-  assert.match(RULES[11], /^The prize is sent to the wallet on the winning entry/);
-  assert.equal(RULES[12], 'Nobody will ask you to connect a wallet, sign anything or pay anything to claim the prize.');
-  assert.match(RULES[13], /skill/); assert.match(RULES[14], /final/i);
+  assert.equal(RULES[8], "A lap copied from another driver's recorded path does not count.");
+  assert.match(RULES[9], /earlier lap/i); assert.match(RULES[10], /Strike team/);
+  assert.equal(RULES[11], 'The winner is named by @StrikeDriveX on X after the laps are checked.');
+  assert.match(RULES[12], /^The prize is sent to the wallet on the winning entry/);
+  assert.equal(RULES[13], 'Nobody will ask you to connect a wallet, sign anything or pay anything to claim the prize.');
+  assert.match(RULES[14], /skill/); assert.match(RULES[15], /final/i);
   assert.equal(COPY.rulesSummary, `The rules (${RULES.length} short points)`);
   for (const r of RULES) assert.match(r, /^[A-Z].*\.$/s);
 });
@@ -197,7 +198,7 @@ test('the sheet names its organiser, says a public address is enough, and says w
   assert.equal(COPY.yes, 'Yes, save my entry');
   assert.equal(COPY.change, 'No, change it');
   assert.equal(COPY.confirmLeave, 'Keep driving leaves without saving.');
-  assert.equal(COPY.rulesSummary, 'The rules (15 short points)');
+  assert.equal(COPY.rulesSummary, 'The rules (16 short points)');
   assert.equal(COPY.rules, 'The rules', 'the rules page heading is unchanged');
   assert.equal(enteredAs('Aveli'), 'This device is entered as Aveli.');
   const short = elide(GOOD);
@@ -217,7 +218,7 @@ test('the winner line and the lap notes read as given', () => {
 test('the done view, state by state', () => {
   const W = 'addr1qqa0ksa…hvyyxj', open = Date.UTC(2026, 11, 1), mid = COMP.closesAt + 3_600_000, after = COMP.payAt + 3_600_000;
   const text = (o) => doneLines(o).map((l) => l.text);
-  const hear = [RULES[10], RULES[12]];
+  const hear = [RULES[11], RULES[13]];
   assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, COPY.enteredLaps, ...hear]);
   assert.deepEqual(text({ view: 'entered', name: null, wallet: null, now: open }), [COPY.entered, COPY.enteredLaps, ...hear], 'before the worker answers');
   assert.deepEqual(text({ view: 'corrections', name: 'Aveli', wallet: W, now: mid }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The organiser aims to send the prize on 25 December 2026.', correctionsLine(), ...hear]);
@@ -230,11 +231,12 @@ test('the done view, state by state', () => {
 test('the entered view says whether a lap from this device is on the board, how the winner hears and what nobody will ask (I3, S-I3)', () => {
   const W = 'addr1qqa0ksa…hvyyxj', open = Date.UTC(2026, 11, 1), mid = COMP.closesAt + 3_600_000;
   const text = (o) => doneLines(o).map((l) => l.text);
-  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, lap: false, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'No lap from this device is on the board yet.', COPY.enteredLaps, RULES[10], RULES[12]]);
+  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, lap: false, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'No lap from this device is on the board yet.', COPY.enteredLaps, RULES[11], RULES[13]]);
   assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, lap: true, now: open })[2], 'A lap from this device is on the board.');
   assert.equal(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }).length, 5, 'no lap line before the worker answers');
   const c = text({ view: 'corrections', name: 'Aveli', wallet: W, lap: true, now: mid });
-  assert.ok(c.includes('A lap from this device is on the board.') && c.includes(RULES[10]) && c.includes(RULES[12]), c.join(' | '));
+  assert.ok(c.includes('A lap from this device is on the board.') && c.includes(RULES[11]) && c.includes(RULES[13]), c.join(' | '));
+  for (const v of [{ view: 'corrections', now: mid }, { view: 'closed', entered: true, now: COMP.payAt + 1 }]) assert.ok(text({ ...v, name: 'A', wallet: W, lap: false }).includes('No lap from this device is on the board.'), 'no "yet" once it has closed (site re-review N4)');
   for (const t of text({ view: 'entered', name: 'A', wallet: W, lap: false, now: open })) assert.doesNotMatch(t, COPY_PUNCT, t);
 });
 test('the worker\'s refusals: name_held on the name field, not_found as not open; the dead lines are gone (M7)', () => {

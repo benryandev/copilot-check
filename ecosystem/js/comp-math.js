@@ -143,9 +143,10 @@ export const RULES = Object.freeze([
   "The board stays open after that, and the prize is decided on the board as it stood at the close.",
   "A lap counts if it was posted from a device that has an entry when the competition closes.",
   "You can enter after driving on the same device, and a second device needs its own entry and its own board name.",
-  "Entries and laps are tied to this browser on this device, so clearing its site data or changing browser starts again.",
+  "Entries and laps are tied to the browser and device you enter on, so clearing its site data or changing browser starts again.",
   "An entry needs a board name, an X handle, a Cardano wallet address or ADA handle, a tick to say you follow @StrikeDriveX and @strikeperps on X, and a tick to say you are 18 or over and agree to these rules.",
   `The ${countWord(COMP.top)} fastest eligible laps are checked against their recorded paths and what the car can do, and the fastest one that passes wins.`,
+  "A lap copied from another driver's recorded path does not count.",
   "If two laps tie, the earlier lap wins.",
   "The organiser and the Strike team cannot win.",
   "The winner is named by @StrikeDriveX on X after the laps are checked.",
@@ -155,7 +156,7 @@ export const RULES = Object.freeze([
   "The organiser's decision is final.",
 ]);
 /** The two rules the entered views repeat: how the winner hears, and what nobody will ask. */
-const ANNOUNCE = RULES[10], NO_ASK = RULES[12];
+const ANNOUNCE = RULES[11], NO_ASK = RULES[13];
 
 /** What is kept, why, who sees it and when it goes. */
 export const KEPT_NOTE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if you gave one. The entry is tied to this device by a code made from a random number kept in this browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
@@ -197,6 +198,7 @@ export const COPY = Object.freeze({
   closed: "Entries are no longer taken.",
   lapOn: "A lap from this device is on the board.",
   lapOff: "No lap from this device is on the board yet.",
+  lapOffClosed: "No lap from this device is on the board.", // after the close, when "yet" no longer holds
   // the worker's refusals, in words (nextStep)
   rudeName: "Choose a different board name.",
   nameHeld: "That board name is held on the board by another device. Choose a different name.",
@@ -234,7 +236,7 @@ export function doneLines({ view, entered = false, name = null, wallet = null, l
   const lines = [];
   const pay = brisbaneDate(COMP.payAt);
   const prize = () => { if (wallet) lines.push({ text: enteredLine(wallet), mono: elide(wallet) }); };
-  const onBoard = () => { if (lap === true || lap === false) lines.push({ text: lap ? COPY.lapOn : COPY.lapOff }); }; // from GET /comp/entered
+  const onBoard = () => { if (lap === true || lap === false) lines.push({ text: lap ? COPY.lapOn : view === "entered" ? COPY.lapOff : COPY.lapOffClosed }); }; // from GET /comp/entered
   const hear = () => lines.push({ text: ANNOUNCE, muted: true }, { text: NO_ASK, muted: true });
   if (view === "entered") {
     lines.push({ text: name ? enteredAs(name) : COPY.entered });
