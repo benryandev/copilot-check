@@ -17,6 +17,7 @@ import { execSync } from 'node:child_process';
 import * as T from '../ecosystem/js/terrain.js';
 import { deckBoxes } from '../ecosystem/js/overpass-math.js';
 import { figure8World } from './fixtures/figure8-world.mjs';
+import { noLiveRoom } from './offline-guard.mjs';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
   const g = execSync('npm root -g').toString().trim();
@@ -39,6 +40,7 @@ const pose = (s) => { const p = track.at(wrap(s)); return { x: p.x, z: p.z, head
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 async function open(viewport, phone) {
   const ctx = await browser.newContext({ viewport, ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('eco-tier', 'low'); } catch {} });
   await ctx.route(/\/race\/(event|time)$/, (r) => r.fulfill({ status: 204, body: '' })); // no funnel counts or posts
   const page = await ctx.newPage();

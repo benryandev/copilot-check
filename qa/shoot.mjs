@@ -7,6 +7,7 @@ import { mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { noLiveRoom } from './offline-guard.mjs';
 const PF = new URL('./private-words.txt', import.meta.url);
 const PRIVATE = existsSync(PF) ? readFileSync(PF, 'utf8').split('\n').map(w => w.trim()).filter(Boolean).map(w => '|' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') : '';
 
@@ -126,6 +127,7 @@ let problems = 0;
 // Self-test: the audit must catch a known low-contrast line, overflow and a banned word, or its silence means nothing.
 {
   const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+  await noLiveRoom(page); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await page.setContent('<body style="margin:0;background:#fff"><p style="color:#bbb">pale grey text</p><div style="width:600px">wide</div><p>the best settings</p></body>');
   const a = await page.evaluate(audit, PRIVATE);
   const ok = a.fails.length === 1 && a.over && a.words.length === 1;
@@ -135,6 +137,7 @@ let problems = 0;
 }
 for (const state of pick) {
   const ctx = await browser.newContext({ viewport: { width: WIDTHS[0], height: 900 }, deviceScaleFactor: 1 });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('qa-theme-set')) { localStorage.setItem('theme', 'light'); sessionStorage.setItem('qa-theme-set', '1'); } } catch {} });
   const page = await ctx.newPage();
   const errs = [];
@@ -179,6 +182,7 @@ for (const state of pick) {
 // prefers-reduced-motion: every transition/animation must collapse to ~0 under reduce
 {
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   const page = await ctx.newPage(); await page.goto(base + '/?demo=loading', { waitUntil: 'networkidle' });
   const moving = await page.evaluate(() => [...document.querySelectorAll('*')].filter(el => {
     const s = getComputedStyle(el); const d = v => Math.max(...v.split(',').map(x => parseFloat(x) * (x.includes('ms') ? 1 : 1000)));

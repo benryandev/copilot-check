@@ -4,6 +4,7 @@
 //   opens the guides index in-world; a guide URL that 404s falls through to a normal navigation. Exits 1 on failure.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
+import { noLiveRoom } from './offline-guard.mjs';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
   const g = execSync('npm root -g').toString().trim();
@@ -16,6 +17,7 @@ const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (
 
 async function open(path) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('eco-tier', 'low'); } catch {} });
   const page = await ctx.newPage();
   const errs = [];

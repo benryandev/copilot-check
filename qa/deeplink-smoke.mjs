@@ -17,6 +17,7 @@
 // arcade API allow, so their replies are not CORS errors here. The room is off (?mp=0) so no socket is opened.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
+import { noLiveRoom } from './offline-guard.mjs';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
   const g = execSync('npm root -g').toString().trim();
@@ -30,6 +31,7 @@ const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (
 
 async function open(path, { clipboard = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: clipboard ? ['clipboard-write', 'clipboard-read'] : [] });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('eco-tier', 'low'); } catch {} });
   const page = await ctx.newPage();
   const errs = [], asked = [];
@@ -119,6 +121,7 @@ async function drives(page) {
 // Without JavaScript: the noscript box must be what the visitor sees, not the loader
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: false });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   const page = await ctx.newPage();
   await page.goto(base + '/', { waitUntil: 'load' });
   const st = await page.evaluate(() => {
@@ -251,6 +254,7 @@ for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/trac
   try {
     for (const [from, want, label] of [['/ecosystem/?stop=getting-started', '/?stop=getting-started', 'old-host stop link'], ['/ecosystem/tracks/lagoon/', '/?track=lagoon', 'old-host track link']]) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
       await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('eco-tier', 'low'); } catch {} });
       const page = await ctx.newPage();
       const res = await page.goto(OLD + from, { waitUntil: 'load' });
@@ -269,6 +273,7 @@ for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/trac
 // The stops page
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
@@ -282,6 +287,7 @@ for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/trac
 // A guide page (static, dressed as the world) loads clean and points back at its pad
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));

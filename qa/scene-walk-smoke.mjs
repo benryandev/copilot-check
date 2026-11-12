@@ -8,6 +8,7 @@
 // glow pass) in a small window (software rendering, so it waits on frames generously). Needs the site on http://localhost:8766 (PORT=8766 node qa/serve.mjs). Usage: node qa/scene-walk-smoke.mjs [siteBase]
 import { chromium } from '/opt/homebrew/lib/node_modules/playwright/index.mjs';
 import { readFileSync } from 'node:fs';
+import { noLiveRoom } from './offline-guard.mjs';
 
 const base = process.argv[2] || 'http://localhost:8766';
 const fail = (m) => { console.log(`FAIL scene walk smoke: ${m}`); process.exit(1); };
@@ -15,6 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FUNDING = JSON.parse(readFileSync(new URL('./fixtures/funding-2026-11-02.json', import.meta.url), 'utf8'));
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 600, height: 400 } });
+await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
 await ctx.addInitScript(() => localStorage.setItem('eco-quality', 'phone'));
 const page = await ctx.newPage();
 const errors = [];

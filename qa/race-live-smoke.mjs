@@ -4,6 +4,7 @@
 // (PORT=8766 node qa/serve.mjs) and the room on ws://localhost:8787 (cd ~/Dev/copilot-watch && pnpm run dev:world).
 // Usage: node qa/race-live-smoke.mjs [siteBase] [wsUrl]
 import { chromium } from '/opt/homebrew/lib/node_modules/playwright/index.mjs';
+import { noLiveRoom } from './offline-guard.mjs';
 
 const base = process.argv[2] || 'http://localhost:8766';
 const wsUrl = process.argv[3] || 'ws://localhost:8787/ws';
@@ -13,6 +14,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 
 async function open(name) {
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 640 } });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript((n) => localStorage.setItem('eco-race-name', JSON.stringify(n)), name);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [${name}] page error`, String(e).split('\n')[0]));

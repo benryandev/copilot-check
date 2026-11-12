@@ -16,6 +16,7 @@
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { stickValue } from '../ecosystem/js/stick-math.js';
+import { noLiveRoom } from './offline-guard.mjs';
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
   const g = execSync('npm root -g').toString().trim();
@@ -35,6 +36,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A page in the world with the intro closed, the car on the hub road, nothing else open
 async function open({ width = 1280, height = 800, touch = false, theme = 'dark' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, colorScheme: theme, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  await noLiveRoom(ctx); // no live room, no writes to a live host (qa/offline-guard.mjs)
   await ctx.addInitScript(() => { try { localStorage.setItem('eco-tier', 'low'); } catch {} });
   const page = await ctx.newPage();
   const errs = [];
