@@ -63,7 +63,7 @@ export const ERRORS = Object.freeze({
   x: "Enter your X handle, with or without the at sign.",
   wallet: "Enter a Cardano address that starts with addr1, or an ADA handle such as $name.",
   follows: "Tick the box to say you follow @StrikeDriveX and @strikeperps on X.",
-  adult: "Tick the box to say you are 18 or over.",
+  adult: "Tick the box to say you are 18 or over and agree to the rules.",
 });
 
 /** The form's field labels, verbatim. */
@@ -126,25 +126,31 @@ const brisbaneDate = (ms) => parts(ms, BRISBANE).date;
 export function closeText(now, timeZone) {
   const own = parts(COMP.closesAt, timeZone), bne = parts(COMP.closesAt, BRISBANE);
   const verb = now >= COMP.closesAt ? "closed" : "close";
-  return `Entries ${verb} at ${own.clock} on ${own.date} in your time, which is ${bne.clock} Brisbane time on ${bne.date}.`;
+  const brisbane = `${bne.clock} Brisbane time on ${bne.date}`;
+  if (own.clock === bne.clock && own.date === bne.date) return `Entries ${verb} at ${brisbane}.`;
+  return `Entries ${verb} at ${own.clock} on ${own.date} in your time, which is ${brisbane}.`;
 }
 
 const bne = parts(COMP.closesAt, BRISBANE);
 
-/** The rules, one sentence each, in order. Dates come from COMP so they cannot drift. */
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const countWord = (n) => WORDS[n] ?? String(n);
+
+/** The rules, one sentence each, in order. Dates and the count come from COMP so they cannot drift. */
 export const RULES = Object.freeze([
   `The prize is ${COMP.prize}.`,
   `The competition closes at ${bne.clock} Brisbane time on ${bne.date}.`,
+  "The board stays open after that, and the prize is decided on the board as it stood at the close.",
   "A lap counts if it was posted from a device that has an entry when the competition closes.",
   "You can enter after driving on the same device, and a second device needs its own entry and its own board name.",
-  "An entry needs a board name, an X handle, a Cardano wallet address or ADA handle, a tick to say the entrant follows @StrikeDriveX and @strikeperps on X, and a tick to say they are 18 or over.",
-  `The top ${COMP.top === 5 ? "five" : COMP.top} laps are reviewed and the fastest one that passes wins.`,
+  "An entry needs a board name, an X handle, a Cardano wallet address or ADA handle, a tick to say you follow @StrikeDriveX and @strikeperps on X, and a tick to say you are 18 or over and agree to these rules.",
+  `The ${countWord(COMP.top)} fastest eligible laps are checked against their recorded paths and what the car can do, and the fastest one that passes wins.`,
   "If two laps tie, the earlier lap wins.",
   "The organiser and the Strike team cannot win.",
-  `The prize is paid on ${brisbaneDate(COMP.payAt)} to the wallet on the entry.`,
-  "Entrants must be 18 or over, and this is a competition of skill.",
+  `The prize is sent to the wallet on the winning entry, and the organiser aims to send it on ${brisbaneDate(COMP.payAt)}.`,
+  "This is a competition of skill.",
   "The organiser's decision is final.",
 ]);
 
 /** What is kept, why, who sees it and when it goes. */
-export const KEPT_NOTE = `A board name, an X handle and a wallet address are kept for each entry so the prize can be paid and the top laps checked. Only the organiser sees them, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
+export const KEPT_NOTE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if you gave one. The entry is tied to this device by a code made from a random number kept in this browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;

@@ -106,26 +106,38 @@ test("compState holds for the real track in whichever state its flag stands", ()
 test('closeText gives the visitor\'s time and Brisbane time', () => {
   const t = closeText(C.closesAt - 86400000, 'Europe/London');
   assert.match(t, /24 December 2026/); assert.match(t, /10:00 Brisbane time/); assert.match(t, /00:00/);
-  assert.equal(closeText(C.closesAt - 1, 'Australia/Brisbane').match(/10:00/g).length >= 1, true);
+  assert.equal(closeText(C.closesAt - 1, 'Australia/Brisbane'), 'Entries close at 10:00 Brisbane time on 24 December 2026.', 'said once when the zones read the same');
+  assert.equal(closeText(C.closesAt + 1, 'Australia/Brisbane'), 'Entries closed at 10:00 Brisbane time on 24 December 2026.');
+  assert.match(t, /in your time, which is 10:00 Brisbane time/);
   assert.match(closeText(C.closesAt + 1, 'Europe/London'), /closed/i);
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
   assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
 });
-test('RULES: eleven sentences in order, dates built from COMP', () => {
-  assert.equal(RULES.length, 11);
-  assert.match(RULES[0], /500 STRIKE/); assert.match(RULES[1], /10:00 Brisbane time on 24 December 2026/);
-  assert.match(RULES[2], /when the competition closes/); assert.match(RULES[3], /second device/i); assert.match(RULES[4], /@StrikeDriveX and @strikeperps/);
-  assert.match(RULES[4], /X handle/); assert.match(RULES[4], /wallet/i); assert.match(RULES[5], /top five/i);
-  assert.match(RULES[6], /earlier lap/i); assert.match(RULES[7], /Strike team/); assert.match(RULES[8], /25 December 2026/);
-  assert.match(RULES[9], /18/); assert.match(RULES[9], /skill/); assert.match(RULES[10], /final/i);
+test('RULES: twelve sentences in order, dates built from COMP', () => {
+  assert.equal(RULES.length, 12);
+  assert.match(RULES[1], /closes at 10:00 Brisbane time on 24 December 2026\.$/, 'pins the actual close');
+  const bneDate = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
+  assert.ok(RULES[1].endsWith(bneDate(COMP.closesAt) + '.'));
+  assert.ok(RULES[9].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
+  assert.ok(KEPT_NOTE.includes(`deleted on ${bneDate(COMP.expiresAt)}.`), 'the expiry comes from COMP');
+  assert.match(RULES[0], /500 STRIKE/);
+  assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /as it stood at the close/);
+  assert.match(RULES[3], /when the competition closes/); assert.match(RULES[4], /second device/i);
+  assert.match(RULES[5], /@StrikeDriveX and @strikeperps/); assert.match(RULES[5], /X handle/); assert.match(RULES[5], /wallet/i); assert.match(RULES[5], /agree to these rules/);
+  assert.match(RULES[6], /^The five fastest eligible laps are checked against their recorded paths and what the car can do/);
+  assert.match(RULES[7], /earlier lap/i); assert.match(RULES[8], /Strike team/); assert.match(RULES[10], /skill/); assert.match(RULES[11], /final/i);
   for (const r of RULES) assert.match(r, /^[A-Z].*\.$/s);
 });
+
 test('the labels are verbatim and the copy says X handle, never X name', () => {
   assert.deepEqual({ ...LABELS }, { name: 'Board name', x: 'X handle', wallet: 'Cardano wallet address or ADA handle', follows: 'I follow @StrikeDriveX and @strikeperps on X', adult: 'I am 18 or over and agree to the rules' });
   for (const l of [...RULES, KEPT_NOTE, ...Object.values(ERRORS)]) assert.doesNotMatch(l, /X name/);
   assert.equal(ERRORS.follows, 'Tick the box to say you follow @StrikeDriveX and @strikeperps on X.');
 });
-test('the kept note names the deletion date', () => assert.match(KEPT_NOTE, /31 January 2027/));
+test('the kept note says what is kept, how the device is tied, and the deletion date', () => {
+  assert.match(KEPT_NOTE, /31 January 2027/); assert.match(KEPT_NOTE, /address an ADA handle points to/); assert.match(KEPT_NOTE, /random number kept in this browser/); assert.match(KEPT_NOTE, /recorded paths/);
+});
+test('the adult error and label agree on the rules', () => assert.equal(ERRORS.adult, 'Tick the box to say you are 18 or over and agree to the rules.'));
 test('every line of copy obeys the copy rule and says nothing about who runs it', () => {
   const lines = [...RULES, KEPT_NOTE, ...Object.values(ERRORS), ...Object.values(LABELS)];
   for (const l of lines) { assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); }
