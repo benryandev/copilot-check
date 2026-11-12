@@ -2,16 +2,17 @@
 
 import * as THREE from "../vendor/three.module.min.js";
 import { glowIntensity } from "./post.js";
-import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT } from "./content.js";
+import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT, TRACK_GATE, trackGateLines } from "./content.js";
 import { LABELS } from "./data.js";
 import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks, cobbleMaterial } from "./terrain.js";
-import { hiddenDistrict } from "./track-math.js";
+import { hiddenDistrict, visitorFlags } from "./track-math.js";
 import { tint, setDark } from "./colours.js";
 import { benchSpots } from "./furniture-math.js";
 import { jumpSignSpot } from "./jump-math.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive, markKeep, moved } from "./freeze.js";
 import { createColliderGrid } from "./collider-grid.js";
+import { hullOf, offsetHull, gateSpot, hoardingPanels } from "./hoarding-math.js";
 import { metreUVs } from "./cobbles.js";
 
 // Everything in a district lives in its group, so far-away districts can be skipped when drawing
@@ -1079,8 +1080,7 @@ export function clearance(x, z) {
 // A sign names a track's district only while the track is shown (track-math.js hiddenDistrict): Circuito Enzo's road and
 // Token's exit to it carry no name until it opens
 function namesHidden(key) {
-  const shown = { local: typeof location !== "undefined" && location.hostname === "localhost", search: typeof location !== "undefined" ? location.search : "" };
-  return hiddenDistrict(key, { districts: districts(), roads, tracks: tracks() }, shown);
+  return hiddenDistrict(key, { districts: districts(), roads, tracks: tracks() }, visitorFlags());
 }
 export function buildRoadSigns(scene) {
   roads.forEach((r) => {
@@ -1156,6 +1156,7 @@ export function buildRoadSigns(scene) {
   // A track road (tracks-in-world): a signpost on its verge 12 m short of the track, naming it and pointing on to it, in the
   // track's own group so it is culled with it; on whichever side has room
   roads.forEach((r) => {
+    if (TRACK_GATE.up && r.kind === "track-road" && namesHidden(r.to)) buildHoarding(scene, r); // not open yet: a hoarding round the track, its gate across this road (in the scene itself: no district's culling hides a fence this long)
     if (r.kind !== "track-road" || namesHidden(r.to)) return;
     const to = districts()[r.to], t = Math.max(0, 1 - 12 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t), s = r.half + 1.6;
@@ -1179,6 +1180,117 @@ export function buildRoadSigns(scene) {
 }
 
 // A gateway over the road where it enters a district, with the district's name on the beam
+// The closed gate in the hoarding (content.js TRACK_GATE): two leaves as tall as the fence between two posts with an amber lamp
+// on each, hazard bars across them, and a sign that says a new track is coming and, once a day is set, when. One collider.
+let gateStripe = null;
+function gateStripes() {
+  if (gateStripe) return gateStripe;
+  const { tex, redraw } = canvasTexture(512, 32, (ctx, w, h) => {
+    ctx.fillStyle = "#f5b301";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#15171a";
+    for (let x = -h; x < w + h; x += 64) { ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + 32, h); ctx.lineTo(x + 32 + h, 0); ctx.lineTo(x + h, 0); ctx.closePath(); ctx.fill(); }
+  });
+  redraw();
+  gateStripe = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+  return gateStripe;
+}
+// The hoarding (hoarding-math.js): dark boards with a hazard band along the top, every fifth a poster with the gate sign's two
+// lines, as two instanced meshes (two draw calls). Each panel is a collider as tall as itself, so the chase camera stays out.
+function buildHoarding(parent, road) {
+  const track = tracks().find((t) => roads.some((r) => r.kind === "track" && r.track === t.id && r.from === road.to));
+  if (!track) return;
+  const G = TRACK_GATE, line = offsetHull(hullOf(track.worldPoints), G.offset);
+  const pts = Array.from({ length: 101 }, (_, k) => { const p = road.curve.getPointAt(k / 100); return [p.x, p.z]; });
+  const spot = gateSpot(line, pts);
+  if (!spot) return;
+  const span = road.half + 1.4;
+  buildTrackGate(parent, spot, span);
+  const panels = hoardingPanels(line, { step: G.panel, gate: { ...spot, half: span } });
+  const [title, sub] = trackGateLines();
+  const board = (poster) => {
+    const { tex, redraw } = canvasTexture(768, 896, (ctx, w, h) => {
+      ctx.fillStyle = "#1d2126";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#15171a"; // board joints
+      for (let x = 0; x <= w; x += w / 4) ctx.fillRect(x - 3, 0, 6, h);
+      const band = 70; // the hazard band along the top
+      ctx.fillStyle = "#f5b301";
+      ctx.fillRect(0, 0, w, band);
+      ctx.fillStyle = "#15171a";
+      for (let x = -band; x < w + band; x += 96) { ctx.beginPath(); ctx.moveTo(x, band); ctx.lineTo(x + 48, band); ctx.lineTo(x + 48 + band, 0); ctx.lineTo(x + band, 0); ctx.closePath(); ctx.fill(); }
+      if (!poster) return;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 128px 'Geist', system-ui, sans-serif";
+      ctx.fillText(title, w / 2, 300, w - 80);
+      ctx.fillStyle = "#f5b301";
+      ctx.font = "600 64px 'Geist Mono', monospace";
+      ctx.fillText(sub, w / 2, 410, w - 80);
+    });
+    redraw();
+    if (poster && typeof document !== "undefined") document.fonts?.ready.then(() => redraw());
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  };
+  const sunk = 1.2, geo = new THREE.BoxGeometry(1, G.height + sunk, 0.2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const lists = [panels.filter((_, i) => i % G.poster !== 2), panels.filter((_, i) => i % G.poster === 2)];
+  lists.forEach((list, k) => {
+    const mesh = markKeep(new THREE.InstancedMesh(geo, board(k === 1), list.length));
+    list.forEach((p, i) => {
+      const y = terrainHeight(p.x, p.z);
+      m.compose(new THREE.Vector3(p.x, y + (G.height - sunk) / 2, p.z), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.len + 0.3, 1, 1));
+      mesh.setMatrixAt(i, m);
+      colliders.push(Object.assign(orientedBox(p.x, p.z, p.len / 2 + 0.15, 0.3, p.yaw), { top: y + G.height }));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false; // one mesh round the whole site: its own bounds are the first panel's
+    parent.add(mesh);
+  });
+  collidersChanged();
+}
+function buildTrackGate(parent, spot, span) {
+  const p = { x: spot.x, z: spot.z }, tan = { x: spot.tx, z: spot.tz };
+  const g = new THREE.Group(), yaw = Math.atan2(tan.x, tan.z);
+  g.position.set(p.x, terrainHeight(p.x, p.z), p.z);
+  g.rotation.y = yaw;
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xf5b301, emissive: 0xf5b301, emissiveIntensity: 0.8, roughness: 0.4 });
+  const H = TRACK_GATE.height, dark = new THREE.MeshStandardMaterial({ color: 0x1d2126, roughness: 0.85 });
+  for (const sd of [-1, 1]) g.add(box(0.6, H + 0.4, 0.6, M.build, sd * span, 0, 0), box(0.34, 0.34, 0.34, lamp, sd * span, H + 0.4, 0));
+  // Two closed leaves as tall as the hoarding, so nothing shows through, a seam between them, and the striped bars across both
+  g.add(box(span * 2, H, 0.18, dark, 0, 0, 0), box(0.12, H, 0.24, M.trim, 0, 0, 0));
+  g.add(box(span * 2, 0.34, 0.3, gateStripes(), 0, 0.95, 0), box(span * 2, 0.34, 0.3, gateStripes(), 0, H - 0.34, 0));
+  const [title, line] = trackGateLines();
+  const { tex, redraw } = canvasTexture(1024, 400, (ctx, w, h) => {
+    ctx.fillStyle = "#15171a";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#f5b301";
+    ctx.lineWidth = 14;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 150px 'Geist', system-ui, sans-serif";
+    ctx.fillText(title, w / 2, 150, w - 110);
+    ctx.fillStyle = "#f5b301";
+    ctx.font = "600 78px 'Geist Mono', monospace";
+    ctx.fillText(line, w / 2, 292, w - 110);
+  });
+  redraw();
+  if (typeof document !== "undefined") document.fonts?.ready.then(() => redraw());
+  const face = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  for (const sd of [1, -1]) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.5), face);
+    sign.position.set(0, 2.2 + 1.25, sd * 0.13);
+    if (sd > 0) sign.rotation.y = 0; else sign.rotation.y = Math.PI;
+    g.add(sign);
+  }
+  parent.add(g);
+  colliders.push(Object.assign(orientedBox(p.x, p.z, span + 0.3, 0.3, yaw), { top: g.position.y + 5.5 }));
+  collidersChanged();
+  return g;
+}
 function buildArch(parent, road, d, back = 5, { start = false } = {}) {
   const t = start ? back / road.len : 1 - back / road.len; // `start`: the arch stands at the road's beginning instead, facing a car leaving the plaza
   const p = road.curve.getPointAt(t), tan = road.curve.getTangentAt(t);

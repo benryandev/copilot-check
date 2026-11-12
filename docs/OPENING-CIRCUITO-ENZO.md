@@ -232,3 +232,20 @@ service stood in locally), a lap posted, a faster lap from a second device under
 standings read and reviewed (both PASS), the entries paged and deleted until `done: true`, the test laps deleted by id. The
 board went through copilot-world's writer. Not exercised: the snapshot after the close (no clock override in the worker;
 covered by `test/comp-api.test.js` "snapshot=1 ranks the pre-close laps from the frozen rows" and its neighbours, and `test/boards-do.test.js`).
+
+## The hoarding and the view key (added 12 Nov 2026)
+
+- While the track carries `hidden: true`, a visitor it is hidden from sees a hoarding round it with a closed gate on the road
+  from Token & Governance (`ecosystem/js/hoarding-math.js`, `build.js buildHoarding`, settings in `content.js TRACK_GATE`). The
+  gantry, tower, arch and stand still show over it, on purpose. Its `?track=enzo` and `?district=enzo` links are a normal visit.
+- `?enzo=1` on its own opens nothing off localhost. The track shows only with the organiser's key beside it
+  (`/?track=enzo&enzo=1#key=<key>`). The page holds the key's SHA-256 in `track-math.js VIEW_KEY_SHA256`. If the worker's admin
+  token is changed the key changes with it: fetch the new key (`GET /comp/preview-key` with the admin header), put
+  `printf '<key>' | shasum -a 256` in that constant, and redeploy the site, or the preview link shows a fence.
+- The hoarding and gate are switched by `TRACK_GATE.up` in `content.js`. It ships `false` (12 Nov 2026: deployed, not shown).
+  Set it `true` and redeploy the site the day the tease starts. The key rule and the blocked links apply either way.
+- To put a day on the signs, set `TRACK_GATE.opens` (for example `"1 DECEMBER"`); the gate and every poster then read
+  "OPENS 1 DECEMBER".
+- Opening the track (removing `hidden: true`) removes the hoarding and the gate for everyone. Nothing else to do.
+- To look at it before a deploy: `PORT=8766 node qa/serve.mjs`, then `http://127.0.0.1:8766/?district=token` (not `localhost`,
+  which is treated as the builder and shows the track open).

@@ -45,7 +45,7 @@ test('the runner: every track gets a group with Go to start on its own grid, Pos
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
   assert.match(src, /for \(const t of shownTracks\(\)\) if \(Date\.now\(\) - raceBoard\(t\.id\)\.at > 60_000\) fetchTop\(t\.id\)/);
   // a hidden track (Circuito Enzo, Task 8) is in the world but not on the Map, in its count or in the racetrack card's line
-  assert.match(src, /const SHOWN = \{ local: location\.hostname === "localhost", search: location\.search \};\n\s*const shownTracks = \(\) => mapTracks\(tracks\(\), SHOWN\);/);
+  assert.match(src, /const SHOWN = visitorFlags\(\);[^\n]*\n\s*const shownTracks = \(\) => mapTracks\(tracks\(\), SHOWN\);/);
   assert.match(src, /if \(!t \|\| !listed\.includes\(t\)\) return \[\];/);
   assert.match(src, /\$\("map-tab-tracks"\)\.hidden = !listed\.length;/);
   assert.match(src, /trackCountLine\(shownTracks\(\)\.length\)/);

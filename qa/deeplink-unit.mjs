@@ -91,7 +91,8 @@ test('the hub\'s tracks are tracks.json\'s, so a slug resolves the same in the p
 // track's board the first time it is in view, the first cull included (Task 6's deferred finding)
 test('runner.js: a track link activates the track before toStart; a track\'s board is asked when in view and not loaded, a failure retried', () => {
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
-  assert.match(src, /parseDeepLink\(location\.search, stops\(\)\.map\(\(s\) => s\.key\), Object\.keys\(districts\(\)\), tracks\(\)\.map\(\(t\) => t\.id\)\)/);
+  // the districts and tracks it may land on are the ones shown to this visitor: a hidden track's links are a normal visit
+  assert.match(src, /parseDeepLink\(location\.search, stops\(\)\.map\(\(s\) => s\.key\), Object\.keys\(districts\(\)\)\.filter\(\(k\) => !hiddenDistrict\(k, world, SHOWN\)\), tracks\(\)\.filter\(\(t\) => !isHidden\(t, SHOWN\)\)\.map\(\(t\) => t\.id\)\)/);
   assert.match(src, /if \(deepLink\.kind === "track"\) \{\n\s*if \(deepLink\.key !== trackDef\(\)\?\.id && setActiveTrack\(deepLink\.key\)\) onTrackChange\(deepLink\.key\);[^\n]*\n\s*toStart\(\);/);
   assert.match(src, /if \(g\.visible && id\) \{ const b = raceBoard\(id\); if \(b\.status !== \"ok\" && Date\.now\(\) - b\.at > 60_000\) fetchTop\(id\); \}/);
   assert.doesNotMatch(src, /g\.visible && !was/, 'no hidden-to-visible test left');
