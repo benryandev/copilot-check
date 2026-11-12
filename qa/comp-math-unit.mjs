@@ -1,6 +1,7 @@
 // The competition's pure half (Task 5): node --test qa/comp-math-unit.mjs
 // Constants, parsing, entry checks, the visitor's state, and the rules copy. No DOM.
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync as readSrc } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -50,6 +51,13 @@ test("the worker's COMP and parsers agree with these (skipped when the worker ch
   for (const k of ['id', 'track', 'closesAt', 'payAt', 'expiresAt', 'top']) assert.equal(COMP[k], W.COMP[k], k);
   const fns = { bech32: [bech32Ok, W.bech32Ok], handle: [parseHandle, W.parseHandle], x: [parseX, W.parseX] };
   for (const [name, cases] of TABLE) for (const c of cases) assert.equal(fns[name][0](c), fns[name][1](c), `${name}(${JSON.stringify(c)})`);
+  // every refusal the worker's entry routes can give has a line here (M7), and the board name's length agrees
+  const codes = new Set([...readSrc(file, 'utf8').matchAll(/error: '([a-z_]+)'/g)].map((m) => m[1]));
+  for (const c of ['admin', 'not_closed']) codes.delete(c); // the organiser's routes only
+  const mapped = new Set(refusalCodes());
+  for (const c of codes) assert.ok(mapped.has(c), `the worker's ${c} has a line on the sheet`);
+  const R = await import(pathToFileURL(resolve(dir, 'src/race.js')).href);
+  assert.equal(NAME_MAX, R.RACE_NAME_MAX);
 });
 
 const OK = { name: 'Ben', x: '@ben', wallet: GOOD, follows: true, adult: true };
@@ -113,19 +121,25 @@ test('closeText gives the visitor\'s time and Brisbane time', () => {
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
   assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
 });
-test('RULES: twelve sentences in order, dates built from COMP', () => {
-  assert.equal(RULES.length, 12);
-  assert.match(RULES[1], /closes at 10:00 Brisbane time on 24 December 2026\.$/, 'pins the actual close');
+test('RULES: fifteen sentences in order, dates built from COMP', () => {
+  assert.equal(RULES.length, 15);
   const bneDate = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
-  assert.ok(RULES[1].endsWith(bneDate(COMP.closesAt) + '.'));
-  assert.ok(RULES[9].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
   assert.ok(KEPT_NOTE.includes(`deleted on ${bneDate(COMP.expiresAt)}.`), 'the expiry comes from COMP');
+  assert.match(RULES[1], /closes at 10:00 Brisbane time on 24 December 2026\.$/, 'pins the actual close');
+  assert.ok(RULES[1].endsWith(bneDate(COMP.closesAt) + '.'));
+  assert.ok(RULES[11].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
   assert.match(RULES[0], /500 STRIKE/);
   assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /as it stood at the close/);
   assert.match(RULES[3], /when the competition closes/); assert.match(RULES[4], /second device/i);
-  assert.match(RULES[5], /@StrikeDriveX and @strikeperps/); assert.match(RULES[5], /X handle/); assert.match(RULES[5], /wallet/i); assert.match(RULES[5], /agree to these rules/);
-  assert.match(RULES[6], /^The five fastest eligible laps are checked against their recorded paths and what the car can do/);
-  assert.match(RULES[7], /earlier lap/i); assert.match(RULES[8], /Strike team/); assert.match(RULES[10], /skill/); assert.match(RULES[11], /final/i);
+  assert.equal(RULES[5], 'Entries and laps are tied to this browser on this device, so clearing its site data or changing browser starts again.');
+  assert.match(RULES[6], /@StrikeDriveX and @strikeperps/); assert.match(RULES[6], /X handle/); assert.match(RULES[6], /wallet/i); assert.match(RULES[6], /agree to these rules/);
+  assert.match(RULES[7], /^The five fastest eligible laps are checked against their recorded paths and what the car can do/);
+  assert.match(RULES[8], /earlier lap/i); assert.match(RULES[9], /Strike team/);
+  assert.equal(RULES[10], 'The winner is named by @StrikeDriveX on X after the laps are checked.');
+  assert.match(RULES[11], /^The prize is sent to the wallet on the winning entry/);
+  assert.equal(RULES[12], 'Nobody will ask you to connect a wallet, sign anything or pay anything to claim the prize.');
+  assert.match(RULES[13], /skill/); assert.match(RULES[14], /final/i);
+  assert.equal(COPY.rulesSummary, `The rules (${RULES.length} short points)`);
   for (const r of RULES) assert.match(r, /^[A-Z].*\.$/s);
 });
 
@@ -183,7 +197,7 @@ test('the sheet names its organiser, says a public address is enough, and says w
   assert.equal(COPY.yes, 'Yes, save my entry');
   assert.equal(COPY.change, 'No, change it');
   assert.equal(COPY.confirmLeave, 'Keep driving leaves without saving.');
-  assert.equal(COPY.rulesSummary, 'The rules (12 short points)');
+  assert.equal(COPY.rulesSummary, 'The rules (15 short points)');
   assert.equal(COPY.rules, 'The rules', 'the rules page heading is unchanged');
   assert.equal(enteredAs('Aveli'), 'This device is entered as Aveli.');
   const short = elide(GOOD);
@@ -192,7 +206,7 @@ test('the sheet names its organiser, says a public address is enough, and says w
 
 // Blind read 2 (Task 9): how the winner is chosen shows without opening the rules; the closed views say whether this device
 // is entered, where the prize goes and when it is sent; the lap sheet says posting does not enter. The lead's wording, verbatim
-import { doneLines, lapNote } from '../ecosystem/js/comp-math.js';
+import { doneLines, lapNote, nextStep, afterNotEntered, NAME_MAX, refusalCodes } from '../ecosystem/js/comp-math.js';
 test('the winner line and the lap notes read as given', () => {
   assert.equal(COPY.winner, 'The fastest lap on the board at the close wins, after a check of the top five.');
   assert.equal(lapNote('form'), 'Posting a lap does not enter you. Enter once on this device and every lap it posts counts.');
@@ -203,14 +217,40 @@ test('the winner line and the lap notes read as given', () => {
 test('the done view, state by state', () => {
   const W = 'addr1qqa0ksa…hvyyxj', open = Date.UTC(2026, 11, 1), mid = COMP.closesAt + 3_600_000, after = COMP.payAt + 3_600_000;
   const text = (o) => doneLines(o).map((l) => l.text);
-  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, COPY.enteredLaps]);
-  assert.deepEqual(text({ view: 'entered', name: null, wallet: null, now: open }), [COPY.entered, COPY.enteredLaps], 'before the worker answers');
-  assert.deepEqual(text({ view: 'corrections', name: 'Aveli', wallet: W, now: mid }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The organiser aims to send the prize on 25 December 2026.', correctionsLine()]);
-  assert.deepEqual(text({ view: 'closed', entered: true, name: 'Aveli', wallet: W, now: after }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The prize was due to be sent on 25 December 2026.']);
+  const hear = [RULES[10], RULES[12]];
+  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, COPY.enteredLaps, ...hear]);
+  assert.deepEqual(text({ view: 'entered', name: null, wallet: null, now: open }), [COPY.entered, COPY.enteredLaps, ...hear], 'before the worker answers');
+  assert.deepEqual(text({ view: 'corrections', name: 'Aveli', wallet: W, now: mid }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The organiser aims to send the prize on 25 December 2026.', correctionsLine(), ...hear]);
+  assert.deepEqual(text({ view: 'closed', entered: true, name: 'Aveli', wallet: W, now: after }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The prize was due to be sent on 25 December 2026.', ...hear]);
   assert.deepEqual(text({ view: 'closed', entered: false, now: mid }), ['Entries are no longer taken.'], 'the title already says it has closed');
   assert.deepEqual(text({ view: 'closed', entered: false, now: after }), ['Entries are no longer taken.']);
   assert.equal(doneLines({ view: 'entered', name: 'Aveli', wallet: W, now: open })[1].mono, W, 'the address in the mono face');
   for (const o of [{ view: 'corrections', name: 'A', wallet: W, now: mid }, { view: 'closed', entered: true, name: 'A', wallet: W, now: after }, { view: 'closed', now: mid }]) for (const t of text(o)) assert.doesNotMatch(t, COPY_PUNCT, t);
+});
+test('the entered view says whether a lap from this device is on the board, how the winner hears and what nobody will ask (I3, S-I3)', () => {
+  const W = 'addr1qqa0ksa…hvyyxj', open = Date.UTC(2026, 11, 1), mid = COMP.closesAt + 3_600_000;
+  const text = (o) => doneLines(o).map((l) => l.text);
+  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, lap: false, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'No lap from this device is on the board yet.', COPY.enteredLaps, RULES[10], RULES[12]]);
+  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, lap: true, now: open })[2], 'A lap from this device is on the board.');
+  assert.equal(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }).length, 5, 'no lap line before the worker answers');
+  const c = text({ view: 'corrections', name: 'Aveli', wallet: W, lap: true, now: mid });
+  assert.ok(c.includes('A lap from this device is on the board.') && c.includes(RULES[10]) && c.includes(RULES[12]), c.join(' | '));
+  for (const t of text({ view: 'entered', name: 'A', wallet: W, lap: false, now: open })) assert.doesNotMatch(t, COPY_PUNCT, t);
+});
+test('the worker\'s refusals: name_held on the name field, not_found as not open; the dead lines are gone (M7)', () => {
+  const st = { step: 'form', wallet: '', confirm: null, errors: {}, general: '', address: null };
+  assert.deepEqual(nextStep(st, { status: 409, body: { error: 'name_held' } }).errors, { name: COPY.nameHeld });
+  assert.equal(COPY.nameHeld, 'That board name is held on the board by another device. Choose a different name.');
+  assert.equal(nextStep(st, { status: 404, body: { error: 'not_found' } }).general, COPY.notOpen);
+  assert.ok(!('nameTaken' in COPY) && !('fullAddress' in COPY));
+});
+test('the stale not-entered rule: cleared only on two false answers two minutes apart, never within ten minutes of a save (M3)', () => {
+  const T = Date.UTC(2026, 11, 1), m = 60_000;
+  assert.deepEqual(afterNotEntered({ now: T, savedAt: null, noAt: null }), { clear: false, noAt: T }, 'the first false answer is noted');
+  assert.deepEqual(afterNotEntered({ now: T + m, savedAt: null, noAt: T }), { clear: false, noAt: T }, 'a minute later: kept');
+  assert.deepEqual(afterNotEntered({ now: T + 2 * m, savedAt: null, noAt: T }), { clear: true, noAt: null }, 'two minutes later: cleared');
+  assert.deepEqual(afterNotEntered({ now: T + 9 * m, savedAt: T, noAt: T - 60 * m }), { clear: false, noAt: null }, 'within ten minutes of a save: never');
+  assert.deepEqual(afterNotEntered({ now: T + 11 * m, savedAt: T, noAt: null }), { clear: false, noAt: T + 11 * m });
 });
 test('the rate line says plainly that nothing was saved', () => {
   assert.equal(COPY.rate, 'Too many entries or ADA handle checks came from this network today, so this one was not saved. Try again tomorrow.');

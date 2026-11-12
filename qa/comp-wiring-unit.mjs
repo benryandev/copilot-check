@@ -113,7 +113,13 @@ test('race.js says a taken name in plain words, from race-post.js', () => {
   assert.match(race, /name_taken: NAME_TAKEN/);
   assert.doesNotMatch(race, /comp-math|comp\.js/);
   assert.equal(NAME_TAKEN, 'That name is taken on this track. Use a different name on this device.');
-  assert.equal(COPY.nameTaken, NAME_TAKEN);
+});
+test('race.js says a copied lap in plain words, from race-post.js, naming no competition (C1)', async () => {
+  const race = src('ecosystem/js/race.js');
+  assert.match(race, /copied_path: COPIED_PATH/);
+  const { COPIED_PATH } = await import('../ecosystem/js/race-post.js');
+  assert.equal(COPIED_PATH, 'That lap matches one already on the board, so it was not posted.');
+  assert.doesNotMatch(COPIED_PATH, /compet|prize|entr/i);
 });
 
 // ---- requests ----
@@ -213,11 +219,52 @@ test('the rate line covers saves and handle lookups and names no limit (M8)', ()
 
 // The blind read (Task 9): after a reload the entered and corrections views name the board name and where the prize goes, from
 // GET /comp/entered; the page still stores only the flag. The wallet field's hint stays in its describedby beside an error
-test('the entered view takes the name and the short address from the worker and stores nothing but the flag', () => {
+test('the entered view takes the name and the short address from the worker and stores nothing but the flag and two times', () => {
   const c = src('ecosystem/js/comp.js');
-  assert.match(c, /mine = \{ name: typeof body\.name === "string" \? body\.name : null, wallet: typeof body\.wallet === "string" \? body\.wallet : null \}/);
+  assert.match(c, /mine = \{ name: typeof body\.name === "string" \? body\.name : null, wallet: typeof body\.wallet === "string" \? body\.wallet : null, lap: /);
   assert.match(c, /s === "form" \|\| s === "entered" \|\| s === "corrections" \|\| \(s === "closed" && readFlag\(\)\)\) syncEntered\(\)/, 'asked in the entered, corrections and entered closed views too');
   const sets = [...c.matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => m[1]);
-  assert.deepEqual(sets, ['COMP_FLAG'], 'the flag is the only thing the sheet stores');
+  assert.deepEqual(sets, ['COMP_FLAG', 'k'], 'the flag, and (writeTime) when this device saved and when the worker first said no; never a name or an address');
+  assert.match(c, /const SAVED_AT = `\$\{COMP_FLAG\}:saved`, NO_AT = `\$\{COMP_FLAG\}:no`;/);
   assert.match(c, /\[hint, msg \? err\.id : null\]\.filter\(Boolean\)\.join\(" "\)/);
+});
+
+// ---- the entry sheet's behaviours the final site review's mutations got past (M6). Source pins: each fails when its line is
+// removed. The behaviour itself is shown in a browser only by the smokes (qa/comp-return-smoke.mjs, comp-lap-note-smoke.mjs,
+// shoot-comp.mjs), which need a browser and so are not in pnpm test; the opening checklist runs them. ----
+const compSrc = () => src('ecosystem/js/comp.js');
+const fnBody = (text, head) => { const i = text.indexOf(head); assert.ok(i >= 0, head); let d = 0, j = text.indexOf('{', i); for (let k = j; k < text.length; k++) { if (text[k] === '{') d++; else if (text[k] === '}' && --d === 0) return text.slice(j, k + 1); } return ''; };
+test('a second click while saving sends nothing: submit returns at once while busy', () => {
+  assert.match(fnBody(compSrc(), 'async function submit(confirmAddress)'), /^\{\s*if \(busy\) return;/);
+});
+test('Enter in a field while the confirm question shows does not resend', () => {
+  assert.match(compSrc(), /form\.addEventListener\("submit", \(e\) => \{ e\.preventDefault\(\); if \(st\.step !== "confirm"\) submit\(\); \}\)/);
+});
+test('closing the sheet by hand gives back the sheet it was opened from', () => {
+  const c = compSrc();
+  assert.match(c, /const back = byHand \? opener : null;/);
+  assert.match(c, /if \(back && !back\.open && !document\.querySelector\("dialog\[open\]"\)\) show\(back\);/);
+  assert.match(fnBody(c, 'function open(from = null)'), /opener = from && from !== d \? from : null;/);
+});
+test("the entry button is offered only for the competition's track", () => {
+  assert.match(fnBody(compSrc(), 'function button(id = COMP.track)'), /if \(id !== COMP\.track\) return null;/);
+});
+test("the organiser's lap post carries the key: race.js posts through withKey with the lap's track", () => {
+  assert.match(src('ecosystem/js/race.js'), /fetch\(`\$\{API\}\/race\/time`, withKey\(\{[\s\S]{0,200}?\}, entry\.track\)\)/);
+});
+test('the entered flag clears only by the stale-read rule, and a save notes its time (M3)', () => {
+  const c = compSrc(), sync = fnBody(c, 'async function syncEntered()');
+  assert.match(sync, /afterNotEntered\(\{ now: Date\.now\(\), savedAt: readTime\(SAVED_AT\), noAt: readTime\(NO_AT\) \}\)/);
+  assert.match(sync, /if \(decision\.clear\) \{[^}]*writeFlag\(false\)/);
+  assert.match(fnBody(c, 'async function submit(confirmAddress)'), /writeTime\(SAVED_AT, Date\.now\(\)\)/);
+});
+test('the entered view gets lap from the worker (I3)', () => {
+  const c = compSrc();
+  assert.match(c, /lap: typeof body\.lap === "boolean" \? body\.lap : null/);
+  assert.match(c, /doneLines\(\{ view: s, entered: readFlag\(\), name: mine\?\.name \?\? null, wallet: mine\?\.wallet \?\? null, lap: mine\?\.lap \?\? null, now: Date\.now\(\) \}\)/);
+});
+test('the sheet stays open while it saves, so the end of a save is never silent (M8)', () => {
+  const c = compSrc();
+  assert.match(c, /d\.addEventListener\("cancel", \(e\) => \{ if \(busy\) \{ e\.preventDefault\(\); return; \} byHand = true; \}\);/);
+  assert.match(fnBody(c, 'function setBusy(on)'), /ui\.closeBtn\.disabled = on;/);
 });

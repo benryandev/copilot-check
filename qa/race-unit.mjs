@@ -166,9 +166,9 @@ test('a best set on a closed board is shown while closed and never offered once 
 test('race.js loads the best with the layout\'s length, deletes a dropped record, and records the length with a new best', () => {
   const src = readFileSync('ecosystem/js/race.js', 'utf8');
   assert.match(src, /const len = layoutLen\(t\), slot = `\$\{id\}\|\$\{len\}`;/, 'each track\'s best is loaded with its own layout length');
-  assert.match(src, /const v = loadBest\(load, id, len, \{ open: boardOpen\(t, keyOn\(t\)\) \}\);/, 'loaded with its board\'s state (I3; a key opens it, Task 6)');
+  assert.match(src, /const v = loadBest\(load, id, len, \{ open: boardOpen\(t, keyOn\(t\)\), hidden: !!t\.hidden \}\);/, 'loaded with its board\'s state (I3; a key opens it, Task 6) and whether the track is hidden (M2)');
   assert.match(src, /if \(!v && k && load\(k\) !== null\) drop\(k\)/);
-  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\), open: boardOpen\(trackDef\(\), keyOn\(trackDef\(\)\)\) \}\)/, 'marked with its board\'s state (I3)');
+  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\), open: boardOpen\(trackDef\(\), keyOn\(trackDef\(\)\)\), hidden: !!trackDef\(\)\.hidden \}\)/, 'marked with its board\'s state (I3) and the hidden flag (M2)');
 });
 
 // ── Traces in each track's own frame (tracks in one world, 7 Nov 2026) ──
@@ -226,4 +226,21 @@ test('RealFi trace samples are unchanged byte for byte (world frame, rounded as 
   }
   const tr = [[0, 1.5, -2.5, 0.25], [100, 3, 4, 1]];
   assert.deepEqual(ghostTrace(REALFI, tr), tr);
+});
+
+test('a best set while the track is hidden (a preview under a key) is kept apart: never loaded or offered once the track opens; open tracks unchanged (final review M2)', async () => {
+  const { loadBest, bestKey, recordBest: rec } = await import('../ecosystem/js/race-post.js');
+  const store = new Map(), read = (k) => store.get(k) ?? null;
+  const pre = rec(null, { ms: 40000, splits: [1], trace: null, len: 900, open: true, hidden: true });
+  assert.equal(pre.hidden, true, 'marked when set on a hidden track');
+  store.set(bestKey('enzo-v1'), pre);
+  assert.equal(loadBest(read, 'enzo-v1', 900, { open: true, hidden: true })?.ms, 40000, 'still the organiser\'s while the track is hidden');
+  assert.equal(loadBest(read, 'enzo-v1', 900, { open: true, hidden: false }), null, 'dropped once the track opens');
+  const after = rec(null, { ms: 41000, splits: [1], trace: null, len: 900, open: true, hidden: false });
+  assert.ok(!('hidden' in after), 'a best set on an open track carries no mark');
+  store.set(bestKey('enzo-v1'), after);
+  assert.equal(loadBest(read, 'enzo-v1', 900, { open: true, hidden: false })?.ms, 41000);
+  // the Raceway and the Lagoon: a saved best with no mark loads exactly as before
+  for (const id of ['realfi-v1', 'lagoon-v2']) { store.set(bestKey(id), { ms: 23000, splits: [1], trace: null, posted: false, len: 500, open: true }); assert.equal(loadBest(read, id, 500, { open: true, hidden: false })?.ms, 23000, id); }
+  assert.match(readFileSync(new URL('../ecosystem/js/race.js', import.meta.url), 'utf8'), /hidden: !!trackDef\(\)\.hidden/, 'finish records the mark from the track');
 });

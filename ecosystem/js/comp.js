@@ -4,7 +4,7 @@
 // is made here on first use and appended to the body, so ecosystem/index.html and every generated page stay as they were.
 // Every way in (the stop sheet's, the lap sheet's and the Map card's buttons, ?enter=1) asks state() first, which is sheetState.
 // No DOM is touched at the top level, so node imports this for qa/comp-wiring-unit.mjs.
-import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, doneLines, lapNote, enteredLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit } from "./comp-math.js";
+import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, doneLines, lapNote, enteredLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit, afterNotEntered } from "./comp-math.js";
 import { API, deviceToken } from "./race-post.js";
 import { visitorFlags } from "./track-math.js";
 
@@ -19,6 +19,10 @@ const btn = (label, cls = "br-button br-button--secondary", type = "button") => 
 const setLabel = (b, label) => { b.querySelector(".br-button-label").textContent = label; };
 const readFlag = () => { try { return localStorage.getItem(COMP_FLAG) === "1"; } catch { return false; } };
 const writeFlag = (on) => { try { if (on) localStorage.setItem(COMP_FLAG, "1"); else localStorage.removeItem(COMP_FLAG); } catch {} };
+// When this device last saved an entry, and when the worker first said it holds none (the stale-read rule, comp-math.js afterNotEntered)
+const SAVED_AT = `${COMP_FLAG}:saved`, NO_AT = `${COMP_FLAG}:no`;
+const readTime = (k) => { try { const v = Number(localStorage.getItem(k)); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; } };
+const writeTime = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch {} };
 const device = () => { try { return deviceToken(localStorage); } catch { return null; } };
 
 /** `show` is the runner's show(dialog); `register(dialog)` adds the new sheet to the runner's list (pause, backdrop, data-close);
@@ -113,14 +117,14 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     const actions = el("div", { className: "sheet-actions" }, general, save, yes, change, close, leave);
     const title = el("h2", { id: "comp-title" });
     const lede = el("p", { className: "entry-lede" });
-    const organiser = el("p", { className: "entry-organiser", textContent: COPY.organiser }); // who runs it, under the prize and the close
+    const organiser = el("p", { className: "entry-byline", textContent: COPY.organiser }); // who runs it, under the prize and the close
     const winner = el("p", { className: "entry-winner", textContent: COPY.winner }); // how the winner is chosen, without opening the rules
     const how = el("p", { className: "muted entry-how", textContent: COPY.how });
     const body = el("div", { className: "entry-body" }, el("p", { className: "br-label", textContent: COPY.eyebrow }), title, lede, organiser, winner, how, noStore, done, confirm, form, kept, live);
     d.append(body, actions);
     document.body.append(d);
     register(d);
-    ui = { f, form, upper, lower, confirm, question, confirmLead, address, copyBtn, confirmFields, yes, change, leave, done, noStore, rules, editNote, kept, general, live, save, title, lede, how, body };
+    ui = { closeBtn: close, f, form, upper, lower, confirm, question, confirmLead, address, copyBtn, confirmFields, yes, change, leave, done, noStore, rules, editNote, kept, general, live, save, title, lede, how, body };
     // A shadow over the action row while the body has more below, so a phone shows there is more to scroll to
     const more = () => d.classList.toggle("entry-more", body.scrollTop + body.clientHeight < body.scrollHeight - 2);
     body.addEventListener("scroll", more, { passive: true });
@@ -145,7 +149,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     // lap still to post); a close the world makes (a race starting, a jump elsewhere) or another sheet taking over does not
     let byHand = false;
     close.addEventListener("click", () => { byHand = true; });
-    d.addEventListener("cancel", () => { byHand = true; });
+    d.addEventListener("cancel", (e) => { if (busy) { e.preventDefault(); return; } byHand = true; }); // the sheet stays open while it saves
     d.addEventListener("click", (e) => {
       if (e.target !== d) return;
       const r = d.getBoundingClientRect();
@@ -179,6 +183,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     busy = on;
     const { save, yes, change, form, confirm } = ui;
     for (const b of [save, yes, change]) b.disabled = on;
+    ui.closeBtn.disabled = on; // and cannot be closed, so the end of the save is seen and heard
     form.inert = confirm.inert = on; // nothing to change while it saves
     setLabel(save, on ? COPY.saving : COPY.save);
     setLabel(yes, on ? COPY.saving : COPY.yes);
@@ -214,7 +219,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     done.hidden = !(s === "closed" || ((s === "entered" || s === "corrections") && !editing));
     if (!done.hidden) {
       // Who is entered, where the prize goes and when it is sent, after a reload too (mine, from the worker; comp-math.js doneLines)
-      const kids = doneLines({ view: s, entered: readFlag(), name: mine?.name ?? null, wallet: mine?.wallet ?? null, now: Date.now() }).map((l, i) => {
+      const kids = doneLines({ view: s, entered: readFlag(), name: mine?.name ?? null, wallet: mine?.wallet ?? null, lap: mine?.lap ?? null, now: Date.now() }).map((l, i) => {
         const cls = i === 0 ? "entry-done-line" : l.muted ? "muted" : "";
         if (!l.mono) return el("p", { className: cls, textContent: l.text });
         const at = l.text.indexOf(l.mono); // the sentence in the body face, the short address in the mono one
@@ -267,9 +272,10 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     st = nextStep(st, reply);
     if (st.step === "entered") {
       writeFlag(true);
+      writeTime(SAVED_AT, Date.now()); writeTime(NO_AT, null);
       editing = false;
       setName(v.name.replace(/\s+/gu, " ").trim());
-      mine = { name: v.name.replace(/\s+/gu, " ").trim(), wallet: st.address ? elide(st.address) : null };
+      mine = { name: v.name.replace(/\s+/gu, " ").trim(), wallet: st.address ? elide(st.address) : null, lap: mine?.lap ?? null };
       relabel();
     }
     render();
@@ -312,15 +318,19 @@ export function initComp({ show, register, track, key = null, getName = () => ""
       const body = res.ok ? await res.json() : null;
       const typed = ui.f.x.input.value || ui.f.wallet.input.value || ui.f.follows.input.checked || ui.f.adult.input.checked;
       if (body?.entered === true) {
-        mine = { name: typeof body.name === "string" ? body.name : null, wallet: typeof body.wallet === "string" ? body.wallet : null };
+        mine = { name: typeof body.name === "string" ? body.name : null, wallet: typeof body.wallet === "string" ? body.wallet : null, lap: typeof body.lap === "boolean" ? body.lap : null };
+        writeTime(NO_AT, null);
         const was = readFlag();
         if (!was) { writeFlag(true); relabel(); }
         // the entered view, now with the name and where the prize goes; from the form only when nothing has been typed yet
         if (d.open && !busy && (was ? !editing : !typed)) render();
       } else if (body?.entered === false && readFlag()) {
-        // The worker holds no entry for this device (deleted, as after the organiser's preview): the form again
-        writeFlag(false); mine = null; relabel();
-        if (d.open && !busy && !editing) render();
+        // The worker holds no entry for this device (deleted, as after the organiser's preview): the form again, but only once
+        // the answer has held for two minutes and never just after a save here (entries live in KV, which can read stale)
+        const decision = afterNotEntered({ now: Date.now(), savedAt: readTime(SAVED_AT), noAt: readTime(NO_AT) });
+        writeTime(NO_AT, decision.noAt);
+        if (decision.clear) { writeFlag(false); mine = null; relabel(); if (d.open && !busy && !editing) render(); }
+        else synced = false; // ask again on the next opening
       }
     } catch { synced = false; }
   }

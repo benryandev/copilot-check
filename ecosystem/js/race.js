@@ -6,7 +6,7 @@
 
 import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose, ghostLevel } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
-import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, keyed, NAME_TAKEN, closeTrace } from "./race-post.js";
+import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, keyed, NAME_TAKEN, COPIED_PATH, closeTrace } from "./race-post.js";
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
 import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE, trackLabel, visitorFlags } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
@@ -57,7 +57,7 @@ function bestOf(id) {
   if (!t) return null;
   const len = layoutLen(t), slot = `${id}|${len}`;
   if (!bests.has(slot)) {
-    const v = loadBest(load, id, len, { open: boardOpen(t, keyOn(t)) }); // a best set while the board was closed is dropped once it opens
+    const v = loadBest(load, id, len, { open: boardOpen(t, keyOn(t)), hidden: !!t.hidden }); // a best set while the board was closed, or the track hidden, is dropped once it opens
     const k = bestKey(id);
     if (!v && k && load(k) !== null) drop(k);
     bests.set(slot, v);
@@ -169,7 +169,7 @@ function finish(t) {
   const k = Math.ceil(trace.length / TRACE_MAX);
   const path = k > 1 ? trace.filter((_, i) => i % k === 0 || i === trace.length - 1) : trace;
   const id = trackId(), prevBest = curBest();
-  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef(), keyOn(trackDef())) });
+  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef(), keyOn(trackDef())), hidden: !!trackDef().hidden });
   if (nb !== prevBest) setBest(id, nb);
   finished = { track: id, ms, splits, trace: path, prevBest, posted: false };
   hooks.sound?.("lapFinish");
@@ -277,6 +277,7 @@ const REASONS = {
   origin: "The leaderboard only takes times posted from this site.",
   address_full: "This network already has five names on the board.",
   name_taken: NAME_TAKEN, // another device holds this name on this track's board
+  copied_path: COPIED_PATH, // the lap's path matches a lap another device has on the board
 };
 // The device's best, when it beats this lap and never made the board (a 429 between two quick laps, a missed
 // tap): one button posts it from here

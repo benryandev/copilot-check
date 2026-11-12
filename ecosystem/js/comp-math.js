@@ -2,7 +2,6 @@
 // rules copy. The values and the parsing rules copy the worker's src/comp.js (qa/comp-math-unit.mjs compares them when the
 // worker checkout is beside this one). Reader-facing strings follow the sheet copy style: no colon, semicolon or dash inside a sentence.
 import { isHidden } from "./track-math.js";
-import { NAME_TAKEN } from "./race-post.js";
 
 export const COMP = Object.freeze({
   id: "enzo-2026",
@@ -76,7 +75,7 @@ export const LABELS = Object.freeze({
   adult: "I am 18 or over and agree to the rules",
 });
 
-const NAME_MAX = 20; // the worker's RACE_NAME_MAX
+export const NAME_MAX = 20; // the worker's RACE_NAME_MAX (qa/comp-math-unit.mjs ties them)
 
 /** Check an entry as typed. Surrounding whitespace is ignored. `errors` maps each failing field to its message. */
 export function checkEntry(entry) {
@@ -144,14 +143,19 @@ export const RULES = Object.freeze([
   "The board stays open after that, and the prize is decided on the board as it stood at the close.",
   "A lap counts if it was posted from a device that has an entry when the competition closes.",
   "You can enter after driving on the same device, and a second device needs its own entry and its own board name.",
+  "Entries and laps are tied to this browser on this device, so clearing its site data or changing browser starts again.",
   "An entry needs a board name, an X handle, a Cardano wallet address or ADA handle, a tick to say you follow @StrikeDriveX and @strikeperps on X, and a tick to say you are 18 or over and agree to these rules.",
   `The ${countWord(COMP.top)} fastest eligible laps are checked against their recorded paths and what the car can do, and the fastest one that passes wins.`,
   "If two laps tie, the earlier lap wins.",
   "The organiser and the Strike team cannot win.",
+  "The winner is named by @StrikeDriveX on X after the laps are checked.",
   `The prize is sent to the wallet on the winning entry, and the organiser aims to send it on ${brisbaneDate(COMP.payAt)}.`,
+  "Nobody will ask you to connect a wallet, sign anything or pay anything to claim the prize.",
   "This is a competition of skill.",
   "The organiser's decision is final.",
 ]);
+/** The two rules the entered views repeat: how the winner hears, and what nobody will ask. */
+const ANNOUNCE = RULES[10], NO_ASK = RULES[12];
 
 /** What is kept, why, who sees it and when it goes. */
 export const KEPT_NOTE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if you gave one. The entry is tied to this device by a code made from a random number kept in this browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
@@ -187,12 +191,13 @@ export const COPY = Object.freeze({
   confirmLeave: "Keep driving leaves without saving.",
   copy: "Copy address",
   copied: "Copied",
-  fullAddress: "The full address",
   entered: "You're entered on this device.",
   closed: "Entries are no longer taken.",
-  nameTaken: NAME_TAKEN,
+  lapOn: "A lap from this device is on the board.",
+  lapOff: "No lap from this device is on the board yet.",
   // the worker's refusals, in words (nextStep)
   rudeName: "Choose a different board name.",
+  nameHeld: "That board name is held on the board by another device. Choose a different name.",
   handleUnknown: "No wallet was found for that ADA handle. Check the spelling, or enter the address that starts with addr1.",
   handleUnavailable: "The ADA handle could not be looked up just now. Try again soon, or enter the address that starts with addr1.",
   rate: "Too many entries or ADA handle checks came from this network today, so this one was not saved. Try again tomorrow.",
@@ -223,22 +228,37 @@ export function correctionsLine() {
 /** The entered, corrections and closed views' lines, in order: { text, mono? } (`mono` is the part of `text` set in the mono face).
  *  `view` is sheetState's 'entered', 'corrections' or 'closed'; `entered` says whether this device has an entry (the closed view
  *  serves both); `name` and `wallet` (already elided) come from GET /comp/entered, or null before it answers. */
-export function doneLines({ view, entered = false, name = null, wallet = null, now }) {
+export function doneLines({ view, entered = false, name = null, wallet = null, lap = null, now }) {
   const lines = [];
   const pay = brisbaneDate(COMP.payAt);
   const prize = () => { if (wallet) lines.push({ text: enteredLine(wallet), mono: elide(wallet) }); };
+  const onBoard = () => { if (lap === true || lap === false) lines.push({ text: lap ? COPY.lapOn : COPY.lapOff }); }; // from GET /comp/entered
+  const hear = () => lines.push({ text: ANNOUNCE, muted: true }, { text: NO_ASK, muted: true });
   if (view === "entered") {
     lines.push({ text: name ? enteredAs(name) : COPY.entered });
     prize();
+    onBoard();
     lines.push({ text: COPY.enteredLaps, muted: true });
+    hear();
     return lines;
   }
   if (view === "closed" && !entered) return [{ text: COPY.closed }]; // the title says it has closed
   lines.push({ text: `The competition has closed. ${name ? enteredAs(name) : "This device is entered."}` });
   prize();
+  onBoard();
   lines.push({ text: now >= COMP.payAt ? `The prize was due to be sent on ${pay}.` : `The organiser aims to send the prize on ${pay}.` });
   if (view === "corrections") lines.push({ text: correctionsLine() });
+  hear();
   return lines;
+}
+
+/** Whether one answer of entered: false from the worker clears this device's entered flag. Entries live in KV, which can serve a
+ *  stale read for a while: cleared only on two false answers at least two minutes apart (`noAt`: when the first came, or null),
+ *  and never within ten minutes of a save on this device (`savedAt`). Returns { clear, noAt } (noAt to keep). */
+export function afterNotEntered({ now, savedAt = null, noAt = null }) {
+  if (savedAt !== null && now - savedAt < 10 * 60_000) return { clear: false, noAt: null };
+  if (noAt === null) return { clear: false, noAt: now };
+  return now - noAt >= 2 * 60_000 ? { clear: true, noAt: null } : { clear: false, noAt };
 }
 
 /** The lap sheet's line beside the entry button, for sheetState `s`: whether posting this lap enters (it does not), or null. */
@@ -263,12 +283,15 @@ export function entryBody({ device, values, confirm }) {
 const FIELD_OF = Object.freeze({
   bad_name: ["name", ERRORS.name], rude_name: ["name", COPY.rudeName], bad_x: ["x", ERRORS.x], bad_wallet: ["wallet", ERRORS.wallet],
   handle_unknown: ["wallet", COPY.handleUnknown], handle_unavailable: ["wallet", COPY.handleUnavailable],
-  no_follow: ["follows", ERRORS.follows], no_adult: ["adult", ERRORS.adult],
+  no_follow: ["follows", ERRORS.follows], no_adult: ["adult", ERRORS.adult], name_held: ["name", COPY.nameHeld],
 });
 const GENERAL = Object.freeze({
-  rate: COPY.rate, full: COPY.full, closed: COPY.closedNow, origin: COPY.origin, closed_track: COPY.notOpen, unknown_comp: COPY.notOpen,
+  rate: COPY.rate, full: COPY.full, closed: COPY.closedNow, origin: COPY.origin, closed_track: COPY.notOpen, unknown_comp: COPY.notOpen, not_found: COPY.notOpen,
   board_busy: COPY.busy, bad_device: COPY.badDevice,
 });
+
+/** Every worker code the sheet has its own line for (the parity test checks the worker's against it). */
+export const refusalCodes = () => [...Object.keys(FIELD_OF), ...Object.keys(GENERAL)];
 
 /** The sheet's next state after a reply to POST /comp/enter. `state` is { step: 'form' | 'confirm' | 'entered', wallet (as typed),
  *  confirm ({ handle, address } or null), errors ({ field: line }), general (a line or ''), address (the saved one or null) };
