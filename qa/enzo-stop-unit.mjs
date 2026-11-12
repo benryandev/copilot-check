@@ -202,7 +202,8 @@ test('the gate and hoarding signs name no track, sponsor or prize, and are built
   for (const line of trackGateLines()) assert.doesNotMatch(line, /enzo|lorenzo|circuito|strike|prize|competition|wallet/i, line);
   assert.ok(TRACK_GATE.offset < 30, 'inside the trees\' 30 m margin from the track, so no trunk stands in the fence line\'s way near it');
   const src = readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(r\.kind === "track-road" && namesHidden\(r\.to\)\) buildHoarding\(/, 'built only where the track is hidden from the visitor');
+  assert.match(src, /if \(TRACK_GATE\.up && r\.kind === "track-road" && namesHidden\(r\.to\)\) buildHoarding\(/, 'built only once it is switched on, and only where the track is hidden from the visitor');
+  assert.equal(typeof TRACK_GATE.up, 'boolean');
   const run = readFileSync(new URL('../ecosystem/js/runner.js', import.meta.url), 'utf8');
   assert.match(run, /filter\(\(k\) => !hiddenDistrict\(k, world, SHOWN\)\), tracks\(\)\.filter\(\(t\) => !isHidden\(t, SHOWN\)\)/, 'and its ?track= and ?district= links go nowhere');
 });

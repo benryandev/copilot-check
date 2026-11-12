@@ -223,7 +223,9 @@ export const FLATS = (() => {
 // road to the track meets it, while the track is hidden from the visitor. All of it is gone where the track is shown. `opens`
 // is the day as the signs should say it ("1 DECEMBER"), or null for "OPENING SOON". It names nothing: not the track, not who
 // dressed it, not what it opens with.
-export const TRACK_GATE = { offset: 28, height: 6, panel: 6, poster: 5, title: "NEW TRACK", opens: null };
+// `up` false keeps the hoarding and gate out of the world altogether (Ben, 12 Nov 2026: deployed but not shown until Strike has
+// replied about the dates). Set it true the day the tease starts.
+export const TRACK_GATE = { up: false, offset: 28, height: 6, panel: 6, poster: 5, title: "NEW TRACK", opens: null };
 /** The sign's two lines: the title, and the day it opens once one is set. */
 export const trackGateLines = (g = TRACK_GATE) => [g.title, g.opens ? `OPENS ${g.opens}` : "OPENING SOON"];
 // Token & Governance's third exit, on its rim straight out from HQ: the layout's pads stand at 100, 153 and 207 and 260

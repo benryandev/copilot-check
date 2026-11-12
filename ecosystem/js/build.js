@@ -1156,7 +1156,7 @@ export function buildRoadSigns(scene) {
   // A track road (tracks-in-world): a signpost on its verge 12 m short of the track, naming it and pointing on to it, in the
   // track's own group so it is culled with it; on whichever side has room
   roads.forEach((r) => {
-    if (r.kind === "track-road" && namesHidden(r.to)) buildHoarding(scene, r); // not open yet: a hoarding round the track, its gate across this road (in the scene itself: no district's culling hides a fence this long)
+    if (TRACK_GATE.up && r.kind === "track-road" && namesHidden(r.to)) buildHoarding(scene, r); // not open yet: a hoarding round the track, its gate across this road (in the scene itself: no district's culling hides a fence this long)
     if (r.kind !== "track-road" || namesHidden(r.to)) return;
     const to = districts()[r.to], t = Math.max(0, 1 - 12 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t), s = r.half + 1.6;
