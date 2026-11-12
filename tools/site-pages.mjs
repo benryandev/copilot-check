@@ -7,7 +7,7 @@
 //   node tools/site-pages.mjs --check  write nothing; exit 1 if any committed file differs
 // qa/site-pages-unit.mjs runs the same comparison in the test suite, so a stale page fails the build.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STOPS, DISTRICTS, TRACKS } from '../ecosystem/js/content.js';
@@ -114,18 +114,37 @@ export function buildAll({ state = readState(), today = isoToday(), guidesFile =
   ];
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const check = process.argv.includes('--check');
+/** Files the build must not leave behind: the rules page while the track is hidden, so a page left from a rehearsal or a rollback
+ *  is never deployed (final site review M5). */
+export function absentPaths({ trackList = TRACKS } = {}) {
+  return competitionOpen(trackList) ? [] : ['ecosystem/competition/index.html'];
+}
+
+/** Write `files` under `root` and remove the `absent` ones; with `check`, change nothing and count what differs. Returns the stale count. */
+export function applyPages({ files, absent = [], root = ROOT, check = false, log = console.log }) {
   let stale = 0;
-  for (const { path, content } of buildAll()) {
-    const abs = join(ROOT, path);
+  for (const { path, content } of files) {
+    const abs = join(root, path);
     let current = null;
     try { current = readFileSync(abs, 'utf8'); } catch {}
-    if (current === content) { console.log(`${path}: up to date`); continue; }
-    if (check) { console.log(`${path}: STALE`); stale++; continue; }
+    if (current === content) { log(`${path}: up to date`); continue; }
+    if (check) { log(`${path}: STALE`); stale++; continue; }
     mkdirSync(dirname(abs), { recursive: true });
     writeFileSync(abs, content);
-    console.log(`${path}: written`);
+    log(`${path}: written`);
   }
+  for (const path of absent) {
+    const abs = join(root, path);
+    if (!existsSync(abs)) continue;
+    if (check) { log(`${path}: STALE (must not exist while the track is hidden)`); stale++; continue; }
+    unlinkSync(abs);
+    log(`${path}: removed`);
+  }
+  return stale;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const check = process.argv.includes('--check');
+  const stale = applyPages({ files: buildAll(), absent: absentPaths(), check });
   if (check && stale) { console.error(`${stale} stale file(s): run node tools/site-pages.mjs`); process.exit(1); }
 }

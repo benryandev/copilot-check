@@ -163,3 +163,21 @@ test('the slug is owned by routes.mjs', () => {
   assert.equal(COMPETITION_SLUG, 'competition');
   assert.match(PAGE_PATH, new RegExp(`/${COMPETITION_SLUG}/index\\.html$`));
 });
+
+test('while hidden the generator removes a leftover rules page, and --check fails on one (M5)', async () => {
+  const { absentPaths, applyPages } = await import('../tools/site-pages.mjs');
+  const { mkdtempSync, mkdirSync: mk, writeFileSync: wf, existsSync: ex, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  assert.deepEqual(absentPaths({ trackList: closedTracks }), [PAGE_PATH]);
+  assert.deepEqual(absentPaths({ trackList: openTracks }), []);
+  const dir = mkdtempSync(join(tmpdir(), 'pages-'));
+  try {
+    mk(join(dir, 'ecosystem/competition'), { recursive: true }); wf(join(dir, PAGE_PATH), 'left over');
+    const log = [];
+    assert.equal(applyPages({ files: [], absent: absentPaths({ trackList: closedTracks }), root: dir, check: true, log: (l) => log.push(l) }), 1, 'check counts it stale');
+    assert.ok(ex(join(dir, PAGE_PATH)), 'check removes nothing');
+    assert.match(log.join('\n'), /ecosystem\/competition\/index\.html: STALE/);
+    assert.equal(applyPages({ files: [], absent: absentPaths({ trackList: closedTracks }), root: dir, check: false, log: () => {} }), 0);
+    assert.ok(!ex(join(dir, PAGE_PATH)), 'the generator removed it');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
