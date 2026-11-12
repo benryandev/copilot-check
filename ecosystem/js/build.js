@@ -298,7 +298,7 @@ const SHAPES = {
   // a ground floor with two garage doors and a 1-2-3 podium under the terrace, a glass upper deck behind a railed terrace that
   // looks over the start straight, a roof band with the wordmark front and back, flags at the corners, and the disc on a tall
   // mast so it shows over the gantry. Everything solid stays inside one 17 by 8.5 m footprint, which is its collider. The
-  // forecourt and the cobbled path to the straight are laid after the collider is measured (userData.ground, buildStops).
+  // forecourt and the cobbled path to the straight are laid after the collider is measured (userData.after, buildStops).
   racecontrol(g, A, stop) {
     const deep = LORENZO_MAT.deep(), teal = LORENZO_MAT.teal();
     // Ground floor
@@ -328,16 +328,21 @@ const SHAPES = {
     }
     // The podium, under the terrace between the middle columns
     for (const [x, h, n] of [[0, 1.3, "1"], [-1.9, 0.95, "2"], [1.9, 0.65, "3"]]) {
-      g.add(box(1.9, h, 1.5, M.build, x, 0, 2.85));
+      g.add(box(1.9, h - 0.14, 1.5, M.build, x, 0, 2.85)); // the step stops under its teal top, so no two faces share a plane
       g.add(box(1.92, 0.14, 1.52, teal, x, h - 0.14, 2.85));
       const face = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), podiumNumber(n));
       face.position.set(x, (h - 0.14) / 2, 3.61);
       g.add(face);
     }
     // Flags at the four corners
+    // Flags at the four corners, all flying the one way in the wind (Ben, 12 Nov 2026: "can we make the flags wave?"). The
+    // cloth is hung after the collider is measured (userData.after), so a flag flying past a corner never widens it.
+    const cloths = [];
     for (const [x, z] of [[-8.2, 3.6], [8.2, 3.6], [-8.2, -4.2], [8.2, -4.2]]) {
       g.add(cyl(0.07, 9.5, M.trim, x, 0, z, 6));
-      g.add(box(1.9, 1.15, 0.04, teal, x - Math.sign(x) * 1.0, 8.3, z));
+      const cloth = markKeep(new THREE.Mesh(flagGeo(), flagMaterial()));
+      cloth.position.set(x + 0.07, 8.3 + 0.575, z);
+      cloths.push(cloth);
     }
     // The disc on its mast
     g.add(cyl(0.22, 4.4, M.trim, 0, 9, -1.7, 8));
@@ -358,7 +363,8 @@ const SHAPES = {
     const discGeo2 = new THREE.CircleGeometry(F.radius, 64), pathLen = F.pathTo - F.centre, pathGeo = new THREE.PlaneGeometry(F.pathHalf * 2, pathLen);
     metreUVs(discGeo2); metreUVs(pathGeo);
     const line = new THREE.MeshBasicMaterial({ color: 0x0095ab });
-    g.userData.ground = [
+    g.userData.after = [
+      ...cloths,
       flat(discGeo2, cobble, 0.08, F.centre),
       flat(pathGeo, cobble, 0.075, F.centre + pathLen / 2),
       flat(new THREE.RingGeometry(F.radius - 0.45, F.radius, 96), line, 0.12, F.centre),
@@ -880,6 +886,27 @@ const LORENZO_MAT = (() => {
     field: () => (field ??= new THREE.MeshBasicMaterial({ color: 0x005e72, toneMapped: false })),
   };
 })();
+// A flag's cloth: 1.9 by 1.15 m from its pole edge (local x = 0), in Lorenzo's teal, rippling along its length in the vertex
+// shader, more towards the free end. One geometry and one material for every flag; still, in its rippled shape, under
+// reduced motion.
+let flagGeoOne = null, flagMat = null;
+const flagGeo = () => (flagGeoOne ??= new THREE.PlaneGeometry(1.9, 1.15, 12, 3).translate(0.95, 0, 0));
+function flagMaterial() {
+  if (flagMat) return flagMat;
+  const uTime = { value: 0 };
+  flagMat = new THREE.MeshStandardMaterial({ color: 0x0095ab, roughness: 0.7, side: THREE.DoubleSide });
+  flagMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        float along = uv.x;
+        transformed.z += sin(along * 7.0 - uTime * 5.0) * 0.16 * along + sin(along * 3.0 - uTime * 2.3 + uv.y * 2.0) * 0.08 * along;
+        transformed.y += sin(along * 5.0 - uTime * 3.4) * 0.05 * along - along * along * 0.08;`);
+  };
+  if (!reduceMotion) animated.push((t) => (uTime.value = t));
+  return flagMat;
+}
 const podiumFaces = new Map();
 function podiumNumber(n) {
   if (!podiumFaces.has(n)) {
@@ -920,7 +947,7 @@ export function buildStops(scene) {
     const height = SHAPES[shape](g, A, stop);
     parent.add(g);
     const bb = addCollider(g); // before the label, whose sprite would widen the box
-    for (const m of g.userData.ground ?? []) g.add(m); // paving laid round a building, never part of its collider
+    for (const m of g.userData.after ?? []) g.add(m); // paving laid round a building and cloth flying past it, never part of its collider
     const colliderIndex = colliders.length - 1;
     if (!isMonument(stop)) makeLabel(stop.name, d.colour, height + 2.2, g); // a monument's name is on its base
     const modelFile = MODELS[stop.shape] || MODELS[shape]; // a landmark may have no blockout shape of its own
