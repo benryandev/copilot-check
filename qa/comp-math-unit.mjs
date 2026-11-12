@@ -144,9 +144,9 @@ test('every line of copy obeys the copy rule and says nothing about who runs it'
 });
 
 // ---- the entry sheet's own copy (Task 6) ----
-import { COPY, confirmLine, enteredLine, correctionsLine } from '../ecosystem/js/comp-math.js';
+import { COPY, confirmLine, confirmFor, enteredLine, correctionsLine } from '../ecosystem/js/comp-math.js';
 test('the sheet\'s new lines obey the copy rule, use they/them and say nothing about who runs it', () => {
-  const lines = [...Object.values(COPY), confirmLine('ben'), enteredLine(GOOD), correctionsLine()];
+  const lines = [...Object.values(COPY), confirmLine('ben'), confirmFor('Aveli', '@aveli'), enteredLine(GOOD), correctionsLine()];
   for (const l of lines) {
     assert.equal(typeof l, 'string');
     assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l);

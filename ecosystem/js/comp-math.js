@@ -2,6 +2,7 @@
 // rules copy. The values and the parsing rules copy the worker's src/comp.js (qa/comp-math-unit.mjs compares them when the
 // worker checkout is beside this one). Reader-facing strings follow the sheet copy style: no colon, semicolon or dash inside a sentence.
 import { isHidden } from "./track-math.js";
+import { NAME_TAKEN } from "./race-post.js";
 
 export const COMP = Object.freeze({
   id: "enzo-2026",
@@ -165,6 +166,10 @@ export const COPY = Object.freeze({
   titleClosed: "The competition has closed",
   how: "Enter once on this device and every lap it posts to this board counts, before or after you enter.",
   noStorage: "This browser blocks site storage, so it cannot enter the competition. Your laps still post to the board.",
+  noStorageHelp: "To enter, allow site data for this site or use another browser.",
+  editNote: "Fill in every field again. Saving replaces your entry.",
+  enteredLaps: "Every lap this device posts to the board counts.",
+  saved: "Entry saved.",
   button: "Enter the competition",
   buttonEntered: "Your entry",
   save: "Save entry",
@@ -180,12 +185,12 @@ export const COPY = Object.freeze({
   fullAddress: "The full address",
   entered: "You're entered on this device.",
   closed: "No more entries or changes are taken.",
-  nameTaken: "That name is taken on this track. Use a different name on this device.",
+  nameTaken: NAME_TAKEN,
   // the worker's refusals, in words (nextStep)
   rudeName: "Choose a different board name.",
   handleUnknown: "No wallet was found for that ADA handle. Check the spelling, or enter the address that starts with addr1.",
   handleUnavailable: "The ADA handle could not be looked up just now. Try again soon, or enter the address that starts with addr1.",
-  rate: "This network has saved too many entries today. Try again tomorrow.",
+  rate: "This network has made too many entries or handle lookups today. Try again tomorrow.",
   full: "The competition has all the entries it can take.",
   closedNow: "Entries have closed, so this entry was not saved.",
   notOpen: "Entries are not open yet.",
@@ -198,6 +203,8 @@ export const COPY = Object.freeze({
 
 /** The confirm step's line for the ADA handle `handle` (bare, as the worker returns it). */
 export const confirmLine = (handle) => `The ADA handle $${handle} points to this address.`;
+/** The confirm step's quiet line for the two fields it locks. */
+export const confirmFor = (name, x) => `Board name ${name} and X handle @${String(x).replace(/^@/, "")}.`;
 /** The entered view's line for the prize wallet, shown short. */
 export const enteredLine = (address) => `If a lap from this device wins, the prize goes to ${elide(address)}.`;
 /** After the close, for an entered device: until when it can still be corrected. */
@@ -206,8 +213,8 @@ export function correctionsLine() {
   return `You can still correct your entry until ${p.clock} Brisbane time on ${p.date}.`;
 }
 
-/** Whether the ways in (the stop sheet's, the lap sheet's and the Map card's buttons) show for state `s` (compState). */
-export const entryShown = (s) => s === "open" || s === "entered" || s === "corrections";
+/** Whether the ways in (the stop sheet's, the lap sheet's and the Map card's buttons) show for view `s` (sheetState). */
+export const entryShown = (s) => s === "form" || s === "entered" || s === "corrections" || s === "nostore";
 
 /** The body of POST /comp/enter for what was typed (`values`), trimmed; `confirm` the address the entrant said yes to. */
 export function entryBody({ device, values, confirm }) {
@@ -237,7 +244,8 @@ export function nextStep(state, reply) {
   if (!reply || reply.network) return { ...base, general: COPY.network };
   const body = reply.body && typeof reply.body === "object" ? reply.body : {};
   if (body.ok === true && body.entered === true) {
-    const address = state.confirm ? state.confirm.address : typeof state.wallet === "string" ? state.wallet.trim() : null;
+    const typed = typeof state.wallet === "string" ? state.wallet.trim() : "";
+    const address = state.confirm ? state.confirm.address : typed && !typed.startsWith("$") ? typed : null; // a handle is never shown as the address
     return { ...base, step: "entered", confirm: null, address };
   }
   if (body.ok === false && body.confirm && typeof body.confirm.address === "string") {
@@ -247,4 +255,38 @@ export function nextStep(state, reply) {
   const back = { ...base, step: "form", confirm: null };
   if (Object.hasOwn(FIELD_OF, code)) return { ...back, errors: { [FIELD_OF[code][0]]: FIELD_OF[code][1] } };
   return { ...back, general: Object.hasOwn(GENERAL, code) ? GENERAL[code] : COPY.failed };
+}
+
+// ---- the organiser's key (Task 4b), read only here, in the module the page loads behind its gate ----
+
+/** The header that carries the key; the worker treats the closed track as open for a request with the right one. */
+export const PREVIEW_HEADER = "x-race-preview";
+const KEY = /^[0-9a-f]{16}$/;
+/** `#preview=<16 lower-case hex>` out of a fragment (location.hash): { key, hash } with the rest of the fragment as it was, or null.
+ *  The key travels in the fragment so it never reaches a server log or a Referer. The query is never read. */
+export function takePreview(hash) {
+  const parts = String(hash ?? "").replace(/^#/, "").split("&").filter(Boolean);
+  const i = parts.findIndex((p) => p.startsWith("preview="));
+  if (i < 0 || !KEY.test(parts[i].slice(8))) return null;
+  const key = parts[i].slice(8);
+  parts.splice(i, 1);
+  return { key, hash: parts.length ? "#" + parts.join("&") : "" };
+}
+/** Whether a request for `track` carries the key: a key, a track still flagged hidden (an open one needs none), and a visitor
+ *  who may see it (isHidden `flags`). A key never opens anything to a visitor the track is hidden from. */
+export const previewOn = (track, key, flags) => !!key && !!track?.hidden && !isHidden(track, flags);
+/** fetch's init with the key's header added, or `init` itself (the very object) when there is no key. */
+export function previewInit(init, key) {
+  if (!key) return init;
+  return { ...init, headers: { ...(init?.headers ?? {}), [PREVIEW_HEADER]: key } };
+}
+
+/** What the sheet shows: 'hidden' (nothing at all), 'form', 'entered', 'corrections', 'closed', or 'nostore' (the browser keeps
+ *  no device token, so it cannot enter). compState with the key checked by previewOn, then storage. */
+export function sheetState({ track, flags, now, entered, key, storage }) {
+  if (!track) return "hidden";
+  const s = compState(track, flags, now, entered, previewOn(track, key, flags));
+  if (s === "hidden" || s === "closed") return s;
+  if (!storage) return "nostore";
+  return s === "open" ? "form" : s;
 }

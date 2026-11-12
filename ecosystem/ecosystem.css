@@ -733,38 +733,49 @@ body.is-focus :is(.hud:not(.focus-bar), .touch) { visibility: hidden; }
   .map-district-name { font-size: 1.0625rem; }
 }
 
-/* ── The competition's entry sheet (comp.js, made in the page on first use) ── */
-.sheet-comp { width: min(32rem, calc(100vw - 2rem)); }
-.sheet-comp [hidden] { display: none !important; }
-.sheet-comp .comp-lede { font-weight: 600; }
-.sheet-comp .comp-how { margin-top: var(--space-2xs); }
-.comp-form, .comp-upper, .comp-lower, .comp-confirm { display: flex; flex-direction: column; gap: var(--space-md); }
-.comp-form > * { margin: 0; }
-.comp-field .br-input { min-height: 44px; }
-.comp-field .br-input[readonly] { color: var(--text-secondary); }
-.comp-field .br-input::placeholder { color: transparent; } /* labels above every field: no placeholder stands in for one */
-.comp-error { margin: var(--space-2xs) 0 0; padding-left: var(--space-xs); border-left: 3px solid var(--color-base-500); font-size: 0.9rem; font-weight: 600; line-height: 1.4; color: var(--text-primary); }
-.sheet .comp-error { font-size: 0.9rem; }
-.sheet .comp-general { flex: 1 1 100%; margin: 0 0 var(--space-2xs); padding: var(--space-xs) var(--space-sm); border-left: 3px solid var(--color-base-500); background: var(--bg-page); font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
-.comp-tick { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; font-size: 1rem; line-height: 1.4; }
-.comp-tick input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--color-base-500); cursor: pointer; }
-.comp-lower .comp-field + .comp-field { margin-top: calc(-1 * var(--space-sm)); } /* the two ticks sit together */
-.comp-rules summary { min-height: 44px; display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; font-weight: 600; list-style: none; }
-.comp-rules summary::-webkit-details-marker { display: none; }
-.comp-rules summary::before { content: ""; flex: none; width: 0; height: 0; border-block: 0.35rem solid transparent; border-left: 0.5rem solid currentColor; transition: transform 0.15s ease; }
-.comp-rules[open] summary::before { transform: rotate(90deg); }
-.comp-rules ol { margin: var(--space-2xs) 0 0; padding-left: 1.25rem; }
-.comp-rules li { font-size: 0.95rem; line-height: 1.5; }
-.sheet .comp-kept { font-size: 0.85rem; line-height: 1.45; }
-.comp-address, .comp-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.comp-address { font-size: 1.125rem; }
-.comp-full { font-size: 0.85rem; }
-@media (pointer: coarse) { .comp-full { font-size: 1rem; } }
-.comp-question { font-weight: 600; }
-.comp-confirm-actions, .comp-done-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-.comp-done { display: flex; flex-direction: column; gap: var(--space-sm); }
-.comp-done > * { margin: 0; }
-.comp-done-line { font-weight: 600; }
-.sheet-comp .br-button[disabled] { opacity: 0.6; cursor: progress; }
-.map-comp { margin-top: var(--space-xs); }
-@media (prefers-reduced-motion: reduce) { .sheet-comp .br-input, .comp-rules summary::before { transition: none; } }
+/* ── A sheet with a form (made in the page on first use) ──
+   Its body scrolls and its action row sits below it, never over it: a sticky row covered the last field's line at 375 */
+.sheet-entry { width: min(32rem, calc(100vw - 2rem)); padding: 0; overflow: hidden; }
+.sheet-entry[open] { display: flex; flex-direction: column; }
+.sheet-entry [hidden] { display: none !important; }
+.sheet-entry > .entry-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-xl) var(--space-xl) var(--space-md); }
+.entry-body > * { margin: 0; }
+.entry-body > * + * { margin-top: var(--space-md); }
+.sheet-entry > .sheet-actions { position: static; flex: none; margin: 0; padding: var(--space-sm) var(--space-xl) var(--space-xl); border-top: 1px solid var(--border-subtle); background: var(--bg-surface); }
+.sheet-entry > .sheet-actions::before { content: none; }
+@media (max-width: 1000px) {
+  .sheet-entry > .entry-body { padding: var(--space-lg) var(--space-lg) var(--space-md); }
+  .sheet-entry > .sheet-actions { padding: var(--space-sm) var(--space-lg) var(--space-lg); }
+}
+.entry-lede { font-weight: 600; }
+.entry-body > .entry-how { margin-top: var(--space-2xs); }
+.entry-form, .entry-upper, .entry-lower, .entry-confirm, .entry-nostore { display: flex; flex-direction: column; gap: var(--space-md); }
+.entry-form > *, .entry-upper > *, .entry-lower > *, .entry-confirm > *, .entry-nostore > * { margin: 0; }
+.entry-field .br-input { min-height: 44px; }
+.entry-field .br-input::placeholder { color: transparent; } /* labels above every field: no placeholder stands in for one */
+.sheet .entry-error { margin: var(--space-3xs) 0 0; padding-left: var(--space-xs); border-left: 3px solid var(--color-base-500); font-size: 0.9rem; font-weight: 600; line-height: 1.35; color: var(--text-primary); }
+.sheet .entry-general { flex: 1 1 100%; margin: 0 0 var(--space-2xs); padding: var(--space-xs) var(--space-sm); border-left: 3px solid var(--color-base-500); background: var(--bg-page); font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
+.entry-ticks { display: flex; flex-direction: column; }
+.entry-tick { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; font-size: 1rem; line-height: 1.4; }
+.entry-tick input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--color-base-500); cursor: pointer; }
+.entry-rules summary { min-height: 44px; display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; font-weight: 600; list-style: none; }
+.entry-rules summary::-webkit-details-marker { display: none; }
+.entry-rules summary::before { content: ""; flex: none; width: 0; height: 0; border-block: 0.35rem solid transparent; border-left: 0.5rem solid currentColor; transition: transform 0.15s ease; }
+.entry-rules[open] summary::before { transform: rotate(90deg); }
+.entry-rules ol { margin: var(--space-2xs) 0 0; padding-left: 1.25rem; }
+.entry-rules li { font-size: 0.95rem; line-height: 1.5; }
+.sheet .entry-kept { font-size: 0.85rem; line-height: 1.45; }
+.entry-mono, .entry-address { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.sheet .entry-address { flex: 1 1 12rem; min-width: 0; font-size: 1rem; line-height: 1.5; }
+.entry-address-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-sm); }
+.entry-address-row .br-button { flex: none; }
+.sheet .entry-question { font-size: 1.25rem; font-weight: 700; }
+.entry-question:focus { outline: none; }
+.entry-done { display: flex; flex-direction: column; gap: var(--space-sm); }
+.entry-done > * { margin: 0; }
+.entry-done-line { font-weight: 600; }
+.entry-done-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.entry-general:focus { outline: none; }
+.sheet-entry .br-button[disabled] { opacity: 0.6; cursor: progress; }
+.map-entry { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .sheet-entry .br-input, .entry-rules summary::before { transition: none; } }

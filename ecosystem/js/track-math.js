@@ -60,9 +60,13 @@ export function shownStops(stops, tracks, flags) {
 
 /** Whether the leaderboard has a board for `track`. A track still flagged `hidden: true` is closed on the worker (it answers 404
  * unknown_track), so race.js makes no board, ghost, event or lap request for it, whoever may see it; removing the flag opens it.
- * `preview` true (race-post.js previewOn: the organiser's key, for a visitor who may see the track) opens it before then, as the
- * worker does for a request carrying the key. A track this world does not hold (null) keeps the old behaviour. */
-export const boardOpen = (track, preview = false) => !track?.hidden || preview === true;
+ * `keyOn` true (a key the worker knows, held by a visitor who may see the track: race.js keyFor) opens it before then, as the
+ * worker does for a request that carries the key. A track this world does not hold (null) keeps the old behaviour. */
+export const boardOpen = (track, keyOn = false) => !track?.hidden || keyOn === true;
+/** Whether this visitor's page may load the code for what a track's sheet offers beyond its board: the track is shown to them
+ * (isHidden `flags`) and either its `hidden` flag is off or the page holds a key (race-post.js heldKey). A visitor the track is
+ * hidden from never passes. */
+export const gateOpen = (track, flags, held) => !!track && !isHidden(track, flags) && (!track.hidden || !!held);
 /** What a closed board says in place of its times (the sign, the Map card, the board list). */
 export const BOARD_CLOSED_NOTE = "This board opens with the track";
 

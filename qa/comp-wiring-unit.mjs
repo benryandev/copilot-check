@@ -1,19 +1,20 @@
 // The competition's entry sheet and its wiring (Task 6): node --test qa/comp-wiring-unit.mjs
-// The sheet is made in JavaScript on first use, so nothing in the page names it; every way in asks compState first; the
-// organiser's preview key changes nothing for a visitor without one; the submit step's replies, each in plain words.
-// Each test holds in both states of Circuito Enzo's flag (ENZO.hidden), as qa/enzo-where-unit.mjs does.
+// The sheet is made in JavaScript on first use and its modules load only behind a gate (qa/comp-graph-unit.mjs), so nothing in
+// the page names it; every way in asks sheetState first; the organiser's key changes nothing for a visitor without one; the
+// submit step's replies, each in plain words. Each test holds in both states of Circuito Enzo's flag (ENZO.hidden).
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ENZO, LAGOON, TRACK as REALFI } from '../ecosystem/js/content.js';
-import { boardOpen } from '../ecosystem/js/track-math.js';
-import { API, PREVIEW_HEADER, PREVIEW_STORE, takePreview, previewInit, previewOn } from '../ecosystem/js/race-post.js';
-import { COMP, ERRORS, COPY, compState, elide, enteredLine } from '../ecosystem/js/comp-math.js';
+import { boardOpen, gateOpen } from '../ecosystem/js/track-math.js';
+import { API, KEY_STORE, NAME_TAKEN, heldKey, keyed } from '../ecosystem/js/race-post.js';
+import { COMP, ERRORS, COPY, compState, elide, enteredLine, sheetState, PREVIEW_HEADER, takePreview, previewInit, previewOn } from '../ecosystem/js/comp-math.js';
 import { nextStep, entryBody, entryShown, COMP_FLAG } from '../ecosystem/js/comp.js';
 
 const src = (p) => readFileSync(p, 'utf8');
 const HIDDEN = ENZO.hidden === true;
 const PLAIN = { local: false, search: '' }, FLAG = { local: false, search: '?enzo=1' }, LOCAL = { local: true, search: '' };
 const KEY = '0123456789abcdef';
+const HID = { ...ENZO, hidden: true }, OPEN = { ...ENZO, hidden: false };
 
 // ---- nothing in the page names it ----
 test('the page itself never names the competition: no comp id, no word "competition"', () => {
@@ -29,94 +30,136 @@ test('comp.js makes its dialog with createElement and appends it to the body on 
   // and no DOM at its top level: this file imports it in node (the import above would throw)
 });
 
-// ---- every way in asks compState ----
-test('the sheet, its buttons and ?enter=1 all go through compState, and a hidden or closed state makes no button', () => {
-  const s = src('ecosystem/js/comp.js'), r = src('ecosystem/js/runner.js'), race = src('ecosystem/js/race.js');
-  assert.match(s, /compState\(/, 'comp.js reads the state from compState');
-  assert.match(s, /function button\([^)]*\) \{\s*const s = state\(\);\s*if \(!entryShown\(s\)\) return null;/, 'button() asks the state first');
-  assert.match(s, /function open\(\) \{\s*const s = state\(\);\s*if \(s === "hidden"\) return false;/, 'open() asks the state first');
-  // the three entry points and ?enter=1, each through the comp object (whose button and open ask compState)
-  assert.match(r, /function openStop\(stop\) \{[\s\S]*?comp\.button\(\)[\s\S]*?show\(\$\("stop"\)\);/, 'the stop sheet');
-  assert.match(r, /function fillTrackGroup\(g, t\) \{[\s\S]*?comp\.button\(\)/, "the Map's Tracks card");
-  assert.match(r, /compButton: \(id\) => \(id === COMP\.track \? comp\.button\(\) : null\)/, 'the lap sheet, through race.js hooks');
-  assert.match(race, /hooks\.compButton\?\.\(f\.track\)/, 'race.js asks for the button on the lap sheet');
-  assert.match(r, /get\("enter"\) === "1"/); assert.match(r, /comp\.open\(\)/, '?enter=1 opens through comp.open');
-  assert.match(r, /stop\.track && trackAtDistrict\(stop\.district\)\?\.id === COMP\.track/, "only the Enzo stop's sheet");
+// ---- the gate: whether this visitor's page may load the sheet's code at all ----
+test('gateOpen: a visitor the track is hidden from never passes; one who sees it passes once the flag is off or with a key', () => {
+  for (const held of [null, KEY]) {
+    assert.equal(gateOpen(HID, PLAIN, held), false, 'plain visitor, flag on');
+    assert.equal(gateOpen(OPEN, PLAIN, held), true, 'after launch everyone passes');
+  }
+  for (const f of [FLAG, LOCAL]) { assert.equal(gateOpen(HID, f, null), false, 'sees the track, no key'); assert.equal(gateOpen(HID, f, KEY), true); }
+  assert.equal(gateOpen(null, LOCAL, KEY), false, 'no such track');
+  assert.equal(gateOpen(ENZO, PLAIN, KEY), !HIDDEN, 'the real track in whichever state its flag stands');
+});
+test('heldKey: a 16 hex value in the fragment, else the one kept for the tab, else none', () => {
+  assert.equal(heldKey(`#preview=${KEY}`, null), KEY);
+  assert.equal(heldKey(`#owner&preview=${KEY}`, null), KEY);
+  assert.equal(heldKey('', KEY), KEY); assert.equal(heldKey('#owner', KEY), KEY);
+  for (const [h, st] of [['', null], ['#owner', null], ['#preview=0123', null], [`#preview=${KEY}0`, null], ['', 'nope'], ['', KEY.toUpperCase()]]) assert.equal(heldKey(h, st), null, `${h} ${st}`);
+  assert.equal(KEY_STORE, 'eco-key');
+});
+test('the runner reads the held key from the fragment and the tab, and loads comp.js only when the gate is open', () => {
+  const r = src('ecosystem/js/runner.js');
+  assert.match(r, /heldKey\(location\.hash, /);
+  assert.match(r, /sessionStorage\.getItem\(KEY_STORE\)/);
+  assert.match(r, /gateOpen\(extraTrack\(\), visitorFlags\(\), held\) \? import\("\.\/comp\.js"\)/);
+  assert.doesNotMatch(r, /^import[^\n]*comp(-math)?\.js/m, 'no static import');
+});
+
+// ---- the organiser's key: in the fragment only ----
+test('takePreview takes #preview=<16 hex> out of the fragment and keeps the rest of it', () => {
+  assert.deepEqual(takePreview(`#preview=${KEY}`), { key: KEY, hash: '' });
+  assert.deepEqual(takePreview(`#owner&preview=${KEY}`), { key: KEY, hash: '#owner' });
+  assert.deepEqual(takePreview(`#preview=${KEY}&a=1`), { key: KEY, hash: '#a=1' });
+  for (const h of ['', '#owner', '#preview=', '#preview=0123', `#preview=${KEY}0`, '#preview=0123456789ABCDEF', `?preview=${KEY}`, `#key=${KEY}`]) assert.equal(takePreview(h), null, h);
+});
+test('comp.js reads the key from location.hash only, keeps it under KEY_STORE and cleans the fragment, never the query', () => {
+  const s = src('ecosystem/js/comp.js');
+  assert.match(s, /takePreview\(location\.hash\)/);
+  assert.match(s, /sessionStorage\.setItem\(KEY_STORE, /);
+  assert.match(s, /history\.replaceState\(history\.state, "", location\.pathname \+ location\.search \+ taken\.hash\)/);
+  assert.doesNotMatch(s, /takePreview\(location\.search\)/);
+});
+
+// ---- the sheet's state, the whole matrix (M6) ----
+const VISITORS = { plain: PLAIN, flag: FLAG, local: LOCAL };
+const T = { before: COMP.closesAt - 1, atClose: COMP.closesAt, beforePay: COMP.payAt - 1, atPay: COMP.payAt };
+// The rule, written out independently of the code: who may see it, then the clock, then storage
+function expected(v, hiddenFlag, key, entered, at, storage) {
+  if (v === 'plain' && hiddenFlag) return 'hidden';
+  if (hiddenFlag && !key) return 'hidden';
+  const now = T[at];
+  if (now >= COMP.closesAt && !(entered && now < COMP.payAt)) return 'closed';
+  if (!storage) return 'nostore';
+  if (now < COMP.closesAt) return entered ? 'entered' : 'form';
+  return 'corrections';
+}
+test('sheetState over every visitor, flag, key, entered state, clock boundary and storage', () => {
+  let n = 0;
+  for (const [v, flags] of Object.entries(VISITORS)) for (const hiddenFlag of [true, false]) for (const key of [null, KEY]) for (const entered of [false, true]) for (const at of Object.keys(T)) for (const storage of [true, false]) {
+    const got = sheetState({ track: hiddenFlag ? HID : OPEN, flags, now: T[at], entered, key, storage });
+    assert.equal(got, expected(v, hiddenFlag, key, entered, at, storage), JSON.stringify({ v, hiddenFlag, key: !!key, entered, at, storage }));
+    n++;
+  }
+  assert.equal(n, 192);
+  assert.equal(sheetState({ track: null, flags: LOCAL, now: T.before, entered: false, key: KEY, storage: true }), 'hidden');
+});
+test('the ways in follow the view: none while hidden or closed', () => {
   for (const st of ['hidden', 'closed']) assert.equal(entryShown(st), false, st);
-  for (const st of ['open', 'entered', 'corrections']) assert.equal(entryShown(st), true, st);
+  for (const st of ['form', 'entered', 'corrections', 'nostore']) assert.equal(entryShown(st), true, st);
 });
-test('a plain visitor gets the hidden state, with or without a preview key, while the flag stands', () => {
-  const now = COMP.closesAt - 1;
-  for (const preview of [false, true]) assert.equal(compState(ENZO, PLAIN, now, false, preview), HIDDEN ? 'hidden' : 'open');
-  assert.equal(compState(ENZO, FLAG, now, false, false), HIDDEN ? 'hidden' : 'open', 'the track shown, the board still closed');
-  assert.equal(compState(ENZO, LOCAL, now, false, true), 'open', 'the key and a visitor who sees the track');
+test('comp.js draws from sheetState, and every way in asks it first', () => {
+  const s = src('ecosystem/js/comp.js'), r = src('ecosystem/js/runner.js'), race = src('ecosystem/js/race.js');
+  assert.match(s, /sheetState\(\{/);
+  assert.match(s, /function button\([^)]*\) \{[^}]*const s = state\(\);\s*if \(!entryShown\(s\)\) return null;/);
+  assert.match(s, /function open\([^)]*\) \{\s*const s = state\(\);\s*if \(s === "hidden"\) return false;/);
+  assert.match(r, /function openStop\(stop\) \{[\s\S]*?comp\?\.button\(/, 'the stop sheet');
+  assert.match(r, /function fillTrackGroup\(g, t\) \{[\s\S]*?comp\?\.button\(t\.id/, "the Map's Tracks card");
+  assert.match(r, /compButton: \(id\) => comp\?\.button\(id\) \?\? null/, 'the lap sheet, through race.js hooks');
+  assert.match(race, /hooks\.compButton\?\.\(f\.track\)/);
+  assert.match(r, /get\("enter"\) === "1"/); assert.match(r, /\.open\(\)/);
 });
 
-// ---- the lap sheet's name_taken ----
-test('race.js says a taken name in plain words, from comp-math.js', () => {
+// ---- the lap sheet's name_taken, with no static import of comp-math.js ----
+test('race.js says a taken name in plain words, from race-post.js', () => {
   const race = src('ecosystem/js/race.js');
-  assert.match(race, /name_taken: COPY\.nameTaken/);
-  assert.equal(COPY.nameTaken, 'That name is taken on this track. Use a different name on this device.');
+  assert.match(race, /name_taken: NAME_TAKEN/);
+  assert.doesNotMatch(race, /comp-math|comp\.js/);
+  assert.equal(NAME_TAKEN, 'That name is taken on this track. Use a different name on this device.');
+  assert.equal(COPY.nameTaken, NAME_TAKEN);
 });
 
-// ---- the organiser's preview ----
-test('takePreview takes a 16 hex key out of the query and keeps every other parameter', () => {
-  assert.deepEqual(takePreview(`?track=enzo&enter=1&preview=${KEY}`), { key: KEY, search: '?track=enzo&enter=1' });
-  assert.deepEqual(takePreview(`?preview=${KEY}`), { key: KEY, search: '' });
-  assert.deepEqual(takePreview(`?preview=${KEY}&enzo=1`), { key: KEY, search: '?enzo=1' });
-  for (const s of ['', '?track=enzo', '?preview=', '?preview=0123', `?preview=${KEY}0`, '?preview=0123456789ABCDEG', '?preview=zzzzzzzzzzzzzzzz']) assert.equal(takePreview(s), null, s);
-  assert.equal(PREVIEW_STORE, 'eco-preview'); assert.equal(PREVIEW_HEADER, 'x-race-preview');
-});
-test('with no key every request is built exactly as before: the same init object, no header', () => {
+// ---- requests ----
+test('with no key every request is built exactly as before: the same init object', () => {
+  const add = previewInit;
   for (const init of [undefined, { cache: 'no-store' }, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }]) {
-    assert.equal(previewInit(init, null), init, 'the very same object');
-    assert.equal(previewInit(init, ''), init);
+    assert.equal(keyed(init, null, add), init, 'the very same object');
+    assert.equal(keyed(init, KEY, null), init, 'no key function installed');
+    assert.equal(previewInit(init, null), init);
   }
   assert.equal(API, 'https://copilot-watch.benryan.workers.dev');
 });
 test('with a key the header is added and nothing else changes', () => {
-  assert.deepEqual(previewInit({ cache: 'no-store' }, KEY), { cache: 'no-store', headers: { [PREVIEW_HEADER]: KEY } });
+  assert.equal(PREVIEW_HEADER, 'x-race-preview');
+  assert.deepEqual(keyed({ cache: 'no-store' }, KEY, previewInit), { cache: 'no-store', headers: { [PREVIEW_HEADER]: KEY } });
   const post = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
-  const out = previewInit(post, KEY);
-  assert.deepEqual(out, { method: 'POST', headers: { 'Content-Type': 'application/json', [PREVIEW_HEADER]: KEY }, body: '{}' });
-  assert.deepEqual(post.headers, { 'Content-Type': 'application/json' }, 'the caller\'s headers untouched');
+  assert.deepEqual(previewInit(post, KEY), { method: 'POST', headers: { 'Content-Type': 'application/json', [PREVIEW_HEADER]: KEY }, body: '{}' });
+  assert.deepEqual(post.headers, { 'Content-Type': 'application/json' }, "the caller's headers untouched");
 });
 test('previewOn: only with a key, on a hidden track, for a visitor who may see it', () => {
-  const HID = { ...ENZO, hidden: true };
-  assert.equal(previewOn(HID, null, LOCAL), false, 'no key: never');
-  assert.equal(previewOn(HID, KEY, PLAIN), false, 'a visitor the track is hidden from: never');
+  assert.equal(previewOn(HID, null, LOCAL), false);
+  assert.equal(previewOn(HID, KEY, PLAIN), false);
   assert.equal(previewOn(HID, KEY, FLAG), true); assert.equal(previewOn(HID, KEY, LOCAL), true);
-  assert.equal(previewOn({ ...ENZO, hidden: false }, KEY, LOCAL), false, 'an open track needs no preview');
-  for (const t of [LAGOON, REALFI, null]) assert.equal(previewOn(t, KEY, LOCAL), false, 'the other tracks are never touched');
+  assert.equal(previewOn(OPEN, KEY, LOCAL), false, 'an open track needs no key');
+  for (const t of [LAGOON, REALFI, null]) assert.equal(previewOn(t, KEY, LOCAL), false);
 });
-test('boardOpen takes the preview as a second argument and keeps its old meaning without it', () => {
+test('boardOpen takes the key as a second argument and keeps its old meaning without it', () => {
   assert.equal(boardOpen({ hidden: true }), false); assert.equal(boardOpen({ hidden: true }, false), false);
   assert.equal(boardOpen({ hidden: true }, true), true);
   assert.equal(boardOpen({}), true); assert.equal(boardOpen(null), true);
   assert.equal(boardOpen(ENZO), !HIDDEN);
 });
-test('race.js: every boardOpen call passes the preview, every worker fetch goes through previewInit, and beacons skip a preview', () => {
+test('race.js: boardOpen gets the key state, worker fetches go through keyed(), beacons skip a keyed track, the key function is installed later', () => {
   const race = src('ecosystem/js/race.js');
-  const calls = race.match(/boardOpen\([^)]*\)?\)/g) || [];
-  assert.ok(calls.length >= 3, 'closed, bestOf, finish');
-  for (const c of race.match(/boardOpen\((?!track\b)[^\n]*/g)) assert.match(c, /boardOpen\([^,()]+(?:\([^)]*\))?, previewed\(/, c);
+  for (const c of race.match(/boardOpen\((?!track\b)[^\n]*/g)) assert.match(c, /boardOpen\([^,()]+(?:\([^)]*\))?, (?:keyFor|keyOn)\(/, c);
   const fetches = race.match(/fetch\(`\$\{API\}[^\n]*/g);
   assert.equal(fetches.length, 4, 'event, time, top, ghost');
-  for (const f of fetches.filter((x) => !x.includes('/race/event'))) assert.match(f, /previewInit\(/, f);
-  assert.match(race, /fetch\(`\$\{API\}\/race\/event`, \{ method: "POST", body, keepalive: true \}\)/, 'the funnel event as before (never sent while previewing)');
-  assert.match(race, /function countStage\(kind\) \{\s*const track = trackId\(\);\s*if \(closed\(track\) \|\| previewed\(trackOf\(track\)\)\) return;/, 'no beacon while previewing');
-  assert.match(race, /import \{[^}]*\bAPI\b[^}]*\} from "\.\/race-post\.js"/, 'one API constant');
-  assert.doesNotMatch(race, /copilot-watch\.benryan/, 'the host typed once');
+  for (const f of fetches.filter((x) => !x.includes('/race/event'))) assert.match(f, /withKey\(/, f);
+  assert.match(race, /fetch\(`\$\{API\}\/race\/event`, \{ method: "POST", body, keepalive: true \}\)/);
+  assert.match(race, /function countStage\(kind\) \{\s*const track = trackId\(\);\s*if \(closed\(track\) \|\| keyFor\(track\)\) return;/);
+  assert.match(race, /export function setBoardKey\(/);
   const comp = src('ecosystem/js/comp.js');
   for (const f of comp.match(/fetch\(`\$\{API\}[^\n]*/g)) assert.match(f, /previewInit\(/, f);
   assert.doesNotMatch(comp, /sendBeacon/);
-});
-test('the preview key is read once, stored for the tab and taken out of the address bar', () => {
-  const p = src('ecosystem/js/preview.js');
-  assert.match(p, /takePreview\(loc\.search\)/); assert.match(p, /const loc = globalThis\.location;/);
-  assert.match(p, /sessionStorage\.setItem\(PREVIEW_STORE/);
-  assert.match(p, /history\.replaceState\(/);
-  assert.match(src('ecosystem/js/race.js'), /from "\.\/preview\.js"/, 'race.js loads it before any request');
 });
 
 // ---- the submit step ----
@@ -162,3 +205,10 @@ test('nextStep: a network failure keeps the step (the form keeps what was typed)
 });
 test('the entered flag is stored under the competition id', () => assert.equal(COMP_FLAG, 'eco-comp:enzo-2026'));
 test('the entered line shows the address elided', () => { assert.ok(enteredLine(ADDR).includes(elide(ADDR))); assert.doesNotMatch(enteredLine(ADDR), new RegExp(ADDR)); });
+test('nextStep: a handle never shows as the saved address (M10)', () => {
+  const s = nextStep({ ...S0, wallet: '$ben' }, res(200, { ok: true, entered: true }));
+  assert.equal(s.step, 'entered'); assert.equal(s.address, null);
+});
+test('the rate line covers saves and handle lookups and names no limit (M8)', () => {
+  assert.match(COPY.rate, /entries or handle lookups/); assert.doesNotMatch(COPY.rate, /\d/);
+});

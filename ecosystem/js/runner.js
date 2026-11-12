@@ -8,7 +8,7 @@ import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from 
 import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
-import { shownTrackName, roadEndName, visitorFlags, trackLabel } from "./track-math.js";
+import { shownTrackName, roadEndName, visitorFlags, trackLabel, gateOpen } from "./track-math.js";
 import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, shownRacewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
 import { deckBoxes } from "./overpass-math.js";
 import { activeFor } from "./track-switch-math.js";
@@ -38,10 +38,10 @@ import { myCarDesign } from "./car-design.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
 import { celebrationNote, raceTrackHere, placeName } from "./race-live-math.js";
-import { celebrateOnce } from "./race-post.js";
+import { celebrateOnce, heldKey, KEY_STORE } from "./race-post.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
-import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
+import { setBoardKey, initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
 import { trackMapGroup, trackCountLine, placeCount, nextTab, mapTracks } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
@@ -54,8 +54,6 @@ import { initArcade, openArcade, arcadeOpen, injectArcadeBoard } from "./arcade.
 import { createFps } from "./fps.js";
 import { TIERS, startTier, nextTier, SLOW_MS, WINDOW } from "./quality-math.js";
 import { markLive, freezeStatic } from "./freeze.js";
-import { initComp } from "./comp.js";
-import { COMP } from "./comp-math.js";
 import { mergeStatic, collapseStatic, disposeOrphans, pruneEmpty } from "./merge.js";
 
 // The body below is the hub's world as it was in main.js, wrapped: `entry` (entries.js) says which world it builds, where
@@ -759,7 +757,7 @@ export async function runWorld(entry) {
 
   const dialogs = ["intro", "stop", "map", "race", "peers", "arcade", "guide"].map($);
   const anyOpen = () => dialogs.some((d) => d.open);
-  // A sheet made later in JavaScript (comp.js, the competition's) joins the list the same way: registerSheet
+  // A sheet made later in JavaScript (comp.js) joins the list the same way: registerSheet
   const wireSheet = (d) => {
     d.addEventListener("close", () => {
       paused = anyOpen();
@@ -777,13 +775,23 @@ export async function runWorld(entry) {
   };
   dialogs.forEach(wireSheet);
   const registerSheet = (d) => { dialogs.push(d); wireSheet(d); };
-  // The Circuito Enzo competition's entry sheet (comp.js): made on first use, and only where compState says it may show
-  const comp = initComp({
-    show: (d) => show(d), register: registerSheet,
-    track: () => tracks().find((t) => t.id === COMP.track) ?? null,
-    getName: () => { try { return JSON.parse(localStorage.getItem("eco-race-name")) || ""; } catch { return ""; } },
-    setName: (name) => { try { localStorage.setItem("eco-race-name", JSON.stringify(name)); } catch {} $("race-name").value = name; }, // the entry's name is the one its laps post under (race.js NAME_KEY)
-  });
+  // A track's extra sheet (comp.js): its code loads only when this visitor passes the gate (track-math.js gateOpen: the track is
+  // shown to them, and its hidden flag is off or the page holds a key), so a visitor it is hidden from downloads none of it.
+  // Until it has loaded (and for everyone else) `comp` is null and no button for it is drawn.
+  const EXTRA_TRACK = "enzo-v1";
+  let comp = null;
+  const held = (() => { let stored = null; try { stored = sessionStorage.getItem(KEY_STORE); } catch {} return heldKey(location.hash, stored); })();
+  const extraTrack = () => tracks().find((t) => t.id === EXTRA_TRACK) ?? null;
+  const compReady = (gateOpen(extraTrack(), visitorFlags(), held) ? import("./comp.js") : Promise.resolve(null)).then((m) => {
+    if (!m) return null;
+    comp = m.initComp({
+      show: (d) => show(d), register: registerSheet, track: extraTrack, setBoardKey,
+      getName: () => { try { return JSON.parse(localStorage.getItem("eco-race-name")) || ""; } catch { return ""; } },
+      setName: (name) => { try { localStorage.setItem("eco-race-name", JSON.stringify(name)); } catch {} $("race-name").value = name; }, // the entry's name is the one its laps post under (race.js NAME_KEY)
+    });
+    return comp;
+  }).catch((err) => { console.warn("[eco] extra sheet", err); return null; });
+
   // The stop labels floating over the world (build.js makeLabel) hide while a sheet is open: a large one at the sheet's
   // top edge read as the sheet's own heading. Visibility only, so nothing frozen moves.
   function setWorldLabels(visible) {
@@ -852,10 +860,10 @@ export async function runWorld(entry) {
       a.setAttribute("data-guide-link", "");
       return a;
     }));
-    // Circuito Enzo's stop: the competition's button beside Keep driving, while it takes entries (comp.button: null otherwise)
-    $("stop").querySelector(".comp-entry")?.remove();
-    const enter = stop.track && trackAtDistrict(stop.district)?.id === COMP.track ? comp.button() : null; // a track's stop sits in its district
-    if (enter) { enter.classList.add("comp-entry"); $("stop").querySelector(".sheet-actions [data-close]").before(enter); }
+    // A track's stop: its extra sheet's button beside Keep driving, when there is one (comp.button: null otherwise)
+    $("stop").querySelector(".entry-open")?.remove();
+    const enter = stop.track ? comp?.button(trackAtDistrict(stop.district)?.id) ?? null : null; // a track's stop sits in its district
+    if (enter) { enter.classList.add("entry-open"); $("stop").querySelector(".sheet-actions [data-close]").before(enter); }
     show($("stop"));
   }
 
@@ -1005,7 +1013,7 @@ export async function runWorld(entry) {
     checkPads();
     updateWhere();
   }
-  initRace({ show, compButton: (id) => (id === COMP.track ? comp.button() : null), place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: () => { boardId = trackDef()?.id ?? boardId; focusBoard(); } }); // "See it on the board": the raced track's
+  initRace({ show, compButton: (id) => comp?.button(id) ?? null, place: placeCar, car, scene, record: (rec) => celebrate(rec, { self: true }), sound: (cue) => sound[cue]?.(), live: onLap, focus: () => { boardId = trackDef()?.id ?? boardId; focusBoard(); } }); // "See it on the board": the raced track's
   initArcade({ show, sound, isDark: () => dark });
   initEmotes({ send: sendEmote, myGroup: car.group, groupFor: peerGroup });
   let raceHere = null; // the race track under the car, or null (race-live-math.js raceTrackHere), set in the 16-frame block
@@ -1165,20 +1173,23 @@ export async function runWorld(entry) {
       top.append(li);
     }
     g.append(top);
-    // The competition's button on its track's card, while it takes entries (comp.button: null otherwise)
-    g.querySelector(".map-comp")?.remove();
-    const enter = t.id === COMP.track ? comp.button() : null;
-    if (enter) {
-      const row = Object.assign(document.createElement("div"), { className: "map-group-row map-comp" });
-      row.append(enter);
-      g.append(row);
-    }
-    if (!m.offer) return;
+    if (!m.offer) return fillTrackExtra(g, t);
     const row = Object.assign(document.createElement("div"), { className: "map-group-row map-best" });
     const post = Object.assign(document.createElement("button"), { type: "button", className: "map-read", textContent: "Post my best" });
     post.setAttribute("aria-label", `Post your best ${t.name} lap, ${formatTime(deviceBest(t.id).ms)}, to the leaderboard`);
     post.addEventListener("click", () => { $("map").close(); openBest(t.id); });
     row.append(Object.assign(document.createElement("p"), { className: "muted", textContent: m.offer.text }), post);
+    g.append(row);
+    fillTrackExtra(g, t);
+  }
+  // A track's extra sheet on its card: a chip like the card's others, after the best row (comp.button: null for most tracks)
+  function fillTrackExtra(g, t) {
+    g.querySelector(".map-entry")?.remove();
+    const enter = comp?.button(t.id) ?? null;
+    if (!enter) return;
+    enter.className = "map-read entry-open";
+    const row = Object.assign(document.createElement("div"), { className: "map-group-row map-entry" });
+    row.append(enter);
     g.append(row);
   }
   // Map view's three tabs (Places, Tracks, Settings): one panel shown, arrow keys move between tabs (map-math.js nextTab)
@@ -1570,10 +1581,11 @@ export async function runWorld(entry) {
       onDone,
     });
   };
-  // ?enter=1 opens the competition's entry sheet once the visitor has landed (comp.open asks compState: nothing while it is hidden)
+  // ?enter=1 opens the track's extra sheet once the visitor has landed (comp.open asks its state: nothing while it is hidden,
+  // and no sheet at all for a visitor whose page never loaded it)
   const wantsEnter = new URLSearchParams(location.search).get("enter") === "1";
   let entered = false;
-  const openEnter = () => { if (wantsEnter && !entered) { entered = true; comp.open(); } };
+  const openEnter = () => { if (wantsEnter && !entered) { entered = true; compReady.then((c) => c?.open()); } };
   if (deepLink.kind === "track") {
     if (deepLink.key !== trackDef()?.id && setActiveTrack(deepLink.key)) onTrackChange(deepLink.key); // its board and ghost fetched
     toStart(); // the active track's grid, the chase camera behind it
