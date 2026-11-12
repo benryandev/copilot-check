@@ -16,7 +16,7 @@ const LAUNCH = /\b(chromium|webkit|firefox)\.launch(PersistentContext)?\(/;
 const scripts = readdirSync(dir).filter((f) => f.endsWith('.mjs') && LAUNCH.test(readFileSync(new URL(f, dir), 'utf8')));
 
 test('the browser scripts are found', () => {
-  for (const f of ['shoot-eco.mjs', 'scene-walk-smoke.mjs', 'deeplink-smoke.mjs', 'peers-smoke.mjs']) assert.ok(scripts.includes(f), f);
+  for (const f of ['shoot-eco.mjs', 'scene-walk-smoke.mjs', 'deeplink-smoke.mjs', 'peers-smoke.mjs', 'shoot-comp.mjs']) assert.ok(scripts.includes(f), f);
 });
 
 for (const f of scripts) {
