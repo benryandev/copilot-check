@@ -31,7 +31,7 @@ for (const f of scripts) {
   });
 }
 
-test('noLiveRoom closes outside sockets, aborts outside writes and lets reads and local traffic through', async () => {
+test('noLiveRoom closes outside sockets, holds outside writes with a local 204 and lets reads and local traffic through', async () => {
   const { noLiveRoom } = await import('./offline-guard.mjs');
   const routes = [], sockets = [];
   const fake = { route: async (glob, fn) => routes.push(fn), routeWebSocket: async (pred, fn) => sockets.push({ pred, fn }) };
@@ -43,12 +43,12 @@ test('noLiveRoom closes outside sockets, aborts outside writes and lets reads an
   let closed = false;
   ws.fn({ url: () => 'wss://x', close: () => { closed = true; } });
   assert.ok(closed, 'a caught socket is closed');
-  const run = (method, url) => { let did = null; routes[0]({ request: () => ({ method: () => method, url: () => url }), fallback: () => { did = 'through'; }, abort: () => { did = 'aborted'; } }); return did; };
+  const run = (method, url) => { let did = null; routes[0]({ request: () => ({ method: () => method, url: () => url }), fallback: () => { did = 'through'; }, abort: () => { did = 'aborted'; }, fulfill: (r) => { did = r.status === 204 ? 'held' : 'other'; } }); return did; };
   assert.equal(run('GET', 'https://copilot-watch.benryan.workers.dev/race/top?track=realfi-v1'), 'through');
-  assert.equal(run('POST', 'https://copilot-watch.benryan.workers.dev/race/event'), 'aborted');
-  assert.equal(run('POST', 'https://copilot-watch.benryan.workers.dev/comp/enter'), 'aborted');
-  assert.equal(run('DELETE', 'https://copilot-watch.benryan.workers.dev/race/time'), 'aborted');
-  assert.equal(run('PUT', 'https://example.com/x'), 'aborted');
+  assert.equal(run('POST', 'https://copilot-watch.benryan.workers.dev/race/event'), 'held');
+  assert.equal(run('POST', 'https://copilot-watch.benryan.workers.dev/comp/enter'), 'held');
+  assert.equal(run('DELETE', 'https://copilot-watch.benryan.workers.dev/race/time'), 'held');
+  assert.equal(run('PUT', 'https://example.com/x'), 'held');
   assert.equal(run('POST', 'https://api.hyperliquid.xyz/info'), 'through', 'the one read sent as a POST');
   assert.equal(run('POST', 'http://localhost:8787/kick'), 'through', 'local writes are the script\'s own');
   assert.equal(run('POST', 'http://127.0.0.1:8766/x'), 'through');
