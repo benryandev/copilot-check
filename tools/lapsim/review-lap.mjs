@@ -7,6 +7,13 @@
 //
 //   node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]
 //
+// Its tests, qa/review-lap-unit.mjs, run in two modes. By default (in the suite, under a minute): a seeded sample of each honest
+// set (laps driven on the real car), the fixed-position fake search, the claimed-entry search on a coarse grid, and for each
+// lap its stored fastest fake (qa/fixtures/comp/fakes) replayed just under the measured limit (passes) and 0.3% faster (fails).
+// With LAPSIM_SLOW=1 (about 6 minutes): the full honest counts and the long re-sampling fake search, asserting the per-lap
+// limits in the table below; add LAPSIM_WRITE_FAKES=1 to rewrite the stored fakes from it. Run the slow mode after any change
+// to this file, car.js, car-math.js, boost-math.js, terrain.js or a track's layout, and before the competition opens.
+//
 // What a PASS means: nothing in the trace is beyond what the car could do there. The car could have driven it. It does not
 // mean a person drove it: a program steering the real physics (the lap simulator itself, or a bot in the page) posts a lap
 // that passes, and so does a lap replayed from someone else's trace under another name. The owner accepts this (Task 8 brief).

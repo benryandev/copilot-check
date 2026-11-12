@@ -2,7 +2,7 @@
 // the three floor laps as the page would post them and the human laps on the boards (the Raceway's two, the Lagoon's one).
 // Each tampered copy fails on the check named for it, and a lap under the floor is flagged.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os'; import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { makeSim, trackForCli } from '../tools/lapsim/sim.mjs';
@@ -14,6 +14,11 @@ import { placeLevel, groundHeight } from '../ecosystem/js/terrain.js';
 import { reviewLap, reviewer, floorMsOf, review, WIDE_LINE } from '../tools/lapsim/review-lap.mjs';
 
 const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
+// LAPSIM_SLOW=1: the full honest-lap counts and the long re-sampling fake search (about 5 minutes); by default a seeded sample
+// of each honest set and, for each lap, its stored fastest fake replayed (just under the measured limit: passes) and the same
+// fake run 0.3% faster (just over it: fails), in under a minute. LAPSIM_WRITE_FAKES=1 (with LAPSIM_SLOW=1) rewrites the stored
+// fakes, qa/fixtures/comp/fakes/<lap>.json, from the search.
+const SLOW = process.env.LAPSIM_SLOW === '1', WRITE_FAKES = SLOW && process.env.LAPSIM_WRITE_FAKES === '1';
 const floorLine = { realfi: 'line-realfi-22914.json', lagoon: 'line-lagoon-29694.json', enzo: `line-enzo-${json('tools/lapsim/results/enzo.json').floorMs}.json` };
 const ids = { realfi: 'realfi-v1', lagoon: 'lagoon-v2', enzo: 'enzo-v1' };
 
@@ -292,7 +297,8 @@ test('the CLI on the worker\'s standings answer (track and splits on each row): 
 // finish frame; either can round to a few centimetres behind the line. Honest laps on every track, at every frame rate the
 // page can run at, from many start phases (so the line falls at every point of a frame's step), each one must pass.
 const seeded = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-const RATES = [['60 Hz', 1 / 60, 32], ['30 Hz', 1 / 30, 4], ['36 Hz', 1 / 36, 4], ['90 Hz', 1 / 90, 4], ['120 Hz', 1 / 120, 4], ['144 Hz', 1 / 144, 4], ['an uneven mix of 30 to 144 Hz', 'mix', 4]];
+const RATES = SLOW ? [['60 Hz', 1 / 60, 32], ['30 Hz', 1 / 30, 4], ['36 Hz', 1 / 36, 4], ['90 Hz', 1 / 90, 4], ['120 Hz', 1 / 120, 4], ['144 Hz', 1 / 144, 4], ['an uneven mix of 30 to 144 Hz', 'mix', 4]]
+  : [['60 Hz', 1 / 60, 6], ['30 Hz', 1 / 30, 1], ['36 Hz', 1 / 36, 1], ['90 Hz', 1 / 90, 1], ['120 Hz', 1 / 120, 1], ['144 Hz', 1 / 144, 1], ['an uneven mix of 30 to 144 Hz', 'mix', 1]];
 for (const name of ['realfi', 'lagoon', 'enzo']) {
   test(`honest flat-out laps on ${name} at 30 to 144 Hz and an uneven mix, from ${RATES.reduce((a, r) => a + r[2], 0)} start phases: every one passes`, async (t) => {
     const ctx = await reviewer(ids[name]), failed = [];
@@ -307,7 +313,7 @@ for (const name of ['realfi', 'lagoon', 'enzo']) {
       if (!res.pass) failed.push(`${label} phase ${k}: ${JSON.stringify(res.fails)}`);
     }
     t.diagnostic(`${name}: ${driven} honest laps driven, ${failed.length} failed`);
-    assert.ok(driven >= 40, `enough laps driven (${driven})`); // the pursuit cannot always finish on the centreline at 30 and 36 Hz
+    assert.ok(driven >= (SLOW ? 40 : 8), `enough laps driven (${driven})`); // the pursuit cannot always finish on the centreline at 30 and 36 Hz
     assert.deepEqual(failed, [], `${failed.length} of ${driven} failed`);
   });
 }
@@ -332,10 +338,10 @@ test('honest laps from a standing start just behind the line, and backing over a
 // least 20 per track must.
 const FLY = [['60 Hz', 1 / 60], ['90 Hz', 1 / 90], ['120 Hz', 1 / 120], ['144 Hz', 1 / 144], ['30 Hz', 1 / 30], ['36 Hz', 1 / 36], ['a 30 to 144 Hz mix', 'mix']];
 for (const name of ['realfi', 'lagoon', 'enzo']) {
-  test(`flying laps on ${name}: laps 1, 2 and 3 at 30 to 144 Hz and a mix, every one passes`, async (t) => {
+  test(`flying laps on ${name}: ${SLOW ? 'laps 1, 2 and 3, two start phases' : 'lap 2'} at 30 to 144 Hz and a mix, every one passes`, async (t) => {
     const ctx = await reviewer(ids[name]), failed = [];
     let driven = 0, boosted = 0;
-    for (const [label, rate] of FLY) for (const laps of [1, 2, 3]) for (const phase of [0, 1]) {
+    for (const [label, rate] of FLY) for (const laps of SLOW ? [1, 2, 3] : [2]) for (const phase of SLOW ? [0, 1] : [0]) {
       const rnd = seeded(laps * 7 + phase * 31 + 3), dt = rate === 'mix' ? () => 1 / (30 + rnd() * 114) : rate;
       const r = await drive(name, () => null, { dt, laps, startBack: 40 + phase * 0.29, latScale: rate === 1 / 30 || rate === 1 / 36 ? 0 : 1, need: false });
       if (!r) continue;
@@ -352,9 +358,9 @@ for (const name of ['realfi', 'lagoon', 'enzo']) {
       }
     }
     t.diagnostic(`${name}: ${driven} flying laps driven (${boosted} crossing the line over the top), ${failed.length} failed`);
-    assert.ok(driven >= 20, `enough laps driven (${driven})`);
+    assert.ok(driven >= (SLOW ? 20 : 4), `enough laps driven (${driven})`);
     assert.deepEqual(failed, [], `${failed.length} of ${driven} failed`);
-    if (name === 'enzo') assert.ok(boosted >= 5, `Enzo's flying laps carry the ramp's boost over the line (${boosted})`);
+    if (name === 'enzo') assert.ok(boosted >= (SLOW ? 5 : 2), `Enzo's flying laps carry the ramp's boost over the line (${boosted})`);
   });
 }
 
@@ -447,12 +453,12 @@ for (const [name, E0] of [['realfi', 29.75], ['enzo', 34.75]]) {
 
 // 1. Slow entries at uneven frame rates: the turning bound must hold the 1 ms rounding of each stamp. The car starts 6 m behind
 // the line at 4 m/s; each frame lasts 1/60 to 1/144 s, with a hitch of 1/30 or 1/45 s now and then. Seeded, 100 laps a track,
-// so a 2 in 95 failure (the re-review's) would show.
+// so a 2 in 95 failure (the re-review's) would show (LAPSIM_SLOW=1; 12 a track by default).
 for (const name of ['realfi', 'lagoon', 'enzo']) {
-  test(`slow entries on ${name} at uneven 60 to 144 Hz with hitches, 100 seeded laps: every one passes`, async (t) => {
+  test(`slow entries on ${name} at uneven 60 to 144 Hz with hitches, ${SLOW ? 100 : 12} seeded laps: every one passes`, async (t) => {
     const ctx = await reviewer(ids[name]), failed = [];
     let driven = 0;
-    for (let k = 0; k < 100; k++) {
+    for (let k = 0; k < (SLOW ? 100 : 12); k++) {
       const rnd = seeded(1000 + k), dt = () => { const u = rnd(); return u < 0.02 ? 1 / 30 : u < 0.04 ? 1 / 45 : 1 / (60 + rnd() * 84); };
       const r = await drive(name, () => null, { dt, startBack: 6 + (k % 7) * 0.13, startSpeed: 4, need: false });
       if (!r) continue;
@@ -461,7 +467,7 @@ for (const name of ['realfi', 'lagoon', 'enzo']) {
       if (!res.pass) failed.push(`seed ${k}: ${JSON.stringify(res.fails)}`);
     }
     t.diagnostic(`${name}: ${driven} slow-entry laps driven, ${failed.length} failed`);
-    assert.ok(driven >= 80, `enough laps driven (${driven})`);
+    assert.ok(driven >= (SLOW ? 80 : 9), `enough laps driven (${driven})`);
     assert.deepEqual(failed, [], `${failed.length} of ${driven} failed`);
   });
 }
@@ -523,8 +529,9 @@ const LIMITS = {
   'flying lap 2 (enzo)': [0.8, 2.65], 'flying lap 2 (lagoon)': [0.3, 0.95], 'flying lap 2 (realfi)': [1.4, 4.35],
   'ninja1 23.034': [2.0, 2.95], 'Raceway top 23.022': [1.35, 2.85], 'Lagoon top 30.091': [1.15, 1.15],
 };
+const fakeFile = (label) => `qa/fixtures/comp/fakes/${label.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.json`;
 for (const [label, name, file] of RESAMPLE) {
-  test(`fakes of the ${label} lap that pick their own samples: within the measured gap, unflagged and flagged`, async (t) => {
+  test(`fakes of the ${label} lap that pick their own samples: within the measured gap, unflagged and flagged`, { skip: !SLOW && 'LAPSIM_SLOW=1 runs the long fake search' }, async (t) => {
     const check = await workerCheck();
     if (!check) return t.skip('no copilot-watch checkout beside this one (WATCH_DIR)');
     const src0 = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
@@ -533,6 +540,7 @@ for (const [label, name, file] of RESAMPLE) {
     const clean = resampleFake(ctx, src, (c) => check(ids[name], c) && !review(ctx, c).flags.includes('fast_entry'));
     const any = resampleFake(ctx, src, (c) => check(ids[name], c));
     const greedy = greedyFake(ctx, src, (c) => check(ids[name], c) && !review(ctx, c).flags.includes('fast_entry'));
+    if (WRITE_FAKES) { mkdirSync('qa/fixtures/comp/fakes', { recursive: true }); const f = clean.ms <= greedy.ms ? clean : greedy; writeFileSync(fakeFile(label), JSON.stringify({ track: ids[name], source: src.ms, ...f }) + '\n'); }
     const u = Math.max(pct(clean), pct(greedy)), a = Math.max(u, pct(any));
     t.diagnostic(`${label}: ${src.ms} ms; unflagged ${Math.min(clean.ms, greedy.ms)} (${u.toFixed(2)}%); flag allowed ${Math.min(any.ms, clean.ms, greedy.ms)} (${a.toFixed(2)}%)`);
     const [lu, la] = LIMITS[label] ?? [Infinity, Infinity];
@@ -558,12 +566,35 @@ for (const [label, name, file] of CLAIM) {
     const approach = review(ctx, src, { measure: true }).entry.approach, ap = repath(src, (q, tt) => Math.min(36, approach - tt));
     const allowed = Math.max(0, base.ms - ap.ms);
     let worst = 0;
-    for (const cut of [30, 50, 70, 100, 150, Infinity]) for (let v0 = 20; v0 <= 36; v0 += 0.25) {
+    for (const cut of SLOW ? [30, 50, 70, 100, 150, Infinity] : [70, Infinity]) for (let v0 = 20; v0 <= 36; v0 += SLOW ? 0.25 : 1) {
       const c = repath(src, (q, tt, d) => (d < cut ? Math.min(36, v0 - tt) : 0)), res = review(ctx, c);
       if (!res.pass || res.flags.includes('fast_entry')) continue;
       worst = Math.max(worst, base.ms - c.ms);
     }
     t.diagnostic(`${label}: an unflagged claimed entry gains at most ${worst} ms; claiming the approach itself (${approach.toFixed(2)} m/s) gains ${allowed} ms`);
     assert.ok(worst <= allowed + 5, `an unflagged claimed entry gains ${worst} ms, more than the approach's ${allowed} ms`); // + the ms rounding of the re-sampling
+  });
+}
+
+
+// Always: each lap's stored fastest unflagged fake (from the slow search; LAPSIM_WRITE_FAKES=1 rewrites them). Just under the
+// measured limit it passes the review and the worker with no flag; the same path run 0.3% faster (re-timed along its length,
+// sampled every 100 ms as the search samples) fails on the car's physics. So a review loosened by more than that fails here
+// without the slow search.
+for (const [label, name] of RESAMPLE) {
+  test(`the stored fake of the ${label} lap passes as it stands and fails 0.3% faster`, async (t) => {
+    if (!existsSync(fakeFile(label))) return t.skip(`no ${fakeFile(label)} (LAPSIM_SLOW=1 LAPSIM_WRITE_FAKES=1 writes it)`);
+    const f = json(fakeFile(label)), ctx = await reviewer(f.track), body = { ms: f.ms, splits: f.splits, trace: f.trace };
+    const under = review(ctx, body);
+    assert.ok(under.pass && !under.flags.includes('fast_entry'), `the stored fake passes unflagged: ${JSON.stringify(under.fails)}`);
+    const pct = ((f.source - f.ms) / f.source) * 100, [lu] = LIMITS[label];
+    assert.ok(pct < lu, `it sits under the limit (${pct.toFixed(2)}% against ${lu}%)`);
+    const check = await workerCheck();
+    if (check) assert.ok(check(f.track, body), 'the worker accepts it');
+    const over = repath(body, (q) => 1.003 * Math.hypot(body.trace[q + 1][1] - body.trace[q][1], body.trace[q + 1][2] - body.trace[q][2]) / ((body.trace[q + 1][0] - body.trace[q][0]) / 1000));
+    assert.ok(over.ms < body.ms, 'the over copy is faster');
+    const res = review(ctx, over);
+    assert.ok(!res.pass, `0.3% faster (${over.ms}) must fail`);
+    assert.ok(res.fails.some((x) => ['speed', 'accel', 'turning', 'heading', 'brake'].includes(x.check)), `on the car's physics: ${JSON.stringify(res.fails)}`);
   });
 }
