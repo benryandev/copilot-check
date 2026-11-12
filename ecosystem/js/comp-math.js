@@ -6,8 +6,8 @@ import { isHidden } from "./track-math.js";
 export const COMP = Object.freeze({
   id: "enzo-2026",
   track: "enzo-v1",
-  closesAt: Date.parse("2026-12-24T00:00:00Z"), // new entries stop
-  payAt: Date.parse("2026-12-25T00:00:00Z"), // corrections stop
+  closesAt: Date.parse("2026-12-16T00:00:00Z"), // new entries stop
+  payAt: Date.parse("2026-12-17T00:00:00Z"), // corrections stop
   expiresAt: Date.parse("2027-01-31T00:00:00Z"), // entries and the frozen board expire
   top: 5,
   prize: "500 STRIKE",

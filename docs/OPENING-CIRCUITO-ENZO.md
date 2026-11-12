@@ -166,7 +166,7 @@ Before the opening each request carries the key: `K=$(curl -s -H "x-race-admin: 
 - [ ] On that phone the entered flag clears itself after two answers of `entered: false` at least two minutes apart (open
       the sheet, wait two minutes, open it again), or clear `eco-comp:enzo-2026` in the browser's site data.
 
-## 6. At the close (00:00 UTC 24 December 2026, 10:00 Brisbane)
+## 6. At the close (00:00 UTC 16 December 2026, 10:00 Brisbane)
 
 - [ ] Between the close and the payout, leave the board writer on (`BOARD_WRITER = "do"` in the worker's `wrangler.toml`):
       on the KV fallback the board put aside at the close is written by whichever post races first and can be wrong. Do not
@@ -195,7 +195,7 @@ Before the opening each request carries the key: `K=$(curl -s -H "x-race-admin: 
     it: pay neither without a look, and the earlier lap is the original.
   - Not detectable: a copy of a lap that has since left the board (its driver posted a faster one, so the original is gone).
 - [ ] Pass over the organiser's and the Strike team's laps by hand (the rules say they cannot win; standings do not know who they are).
-- [ ] Corrections stay open until 00:00 UTC on 25 December 2026 (10:00 Brisbane), so an entry's address can still change
+- [ ] Corrections stay open until 00:00 UTC on 17 December 2026 (10:00 Brisbane), so an entry's address can still change
       until then. After that moment read the standings again (`snapshot=1`, as above) and pay the address on the winning
       entry as it stands in that answer.
 - [ ] For a handle entry, check `handleMoved` (the handle now points somewhere other than the address saved at entry) and
