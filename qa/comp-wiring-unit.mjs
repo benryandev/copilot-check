@@ -275,3 +275,10 @@ test("the lap sheet's eyebrow names the lap's track while the entry button is on
   assert.match(b, /eb\.dataset\.eyebrowWas = eb\.textContent; eb\.textContent = COPY\.eyebrow;/);
   assert.ok(b.indexOf('restoreEyebrow();') >= 0 && b.indexOf('restoreEyebrow();') < b.indexOf('if (!entryShown(s)) return null;'), 'put back on every lap sheet, whatever its track or state');
 });
+test('a click on the backdrop cannot close the entry sheet while it saves; the runner\'s backdrop rule is unchanged for every sheet (site re-review N1)', () => {
+  assert.match(compSrc(), /d\.addEventListener\("click", \(e\) => \{ if \(busy && e\.target === d\) e\.stopImmediatePropagation\(\); \}, \{ capture: true \}\);/);
+  const r = src('ecosystem/js/runner.js');
+  assert.match(r, /if \(e\.clientX < r\.left \|\| e\.clientX > r\.right \|\| e\.clientY < r\.top \|\| e\.clientY > r\.bottom\) d\.close\(\);/);
+  const wire = r.slice(r.indexOf('const wireSheet = (d) => {'), r.indexOf('dialogs.forEach(wireSheet);'));
+  assert.ok(wire.length > 100); assert.doesNotMatch(wire, /busy|stopImmediatePropagation/, 'every sheet\'s backdrop rule is as on main');
+});

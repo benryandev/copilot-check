@@ -150,6 +150,8 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     let byHand = false;
     close.addEventListener("click", () => { byHand = true; });
     d.addEventListener("cancel", (e) => { if (busy) { e.preventDefault(); return; } byHand = true; }); // the sheet stays open while it saves
+    // and a backdrop click: this capture listener runs before the runner's own (registerSheet) and stops it, on this sheet only
+    d.addEventListener("click", (e) => { if (busy && e.target === d) e.stopImmediatePropagation(); }, { capture: true });
     d.addEventListener("click", (e) => {
       if (e.target !== d) return;
       const r = d.getBoundingClientRect();
