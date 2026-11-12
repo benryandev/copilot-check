@@ -262,7 +262,7 @@ test('the CLI prints one line per row of a standings-shaped file, splits uncheck
     assert.match(lines[1], /driver2.*23\.034.*PASS/);
     assert.match(lines[2], /^#3 notrace 24\.000 FAIL: cannot be reviewed: the lap has no usable trace; needs a look$/);
     assert.match(lines[3], /^#4 notime \? FAIL: cannot be reviewed: the lap has no time; needs a look$/);
-    assert.match(lines[4], /^#5 scaled 20\.720 FAIL \[under_floor, no_splits, fast_entry: crosses the line at [\d.]+ m\/s or more[^\]]*\] first: sampling \d+ ms short of the page's 100 ms gap, against 0 \(at [\d.]+ s, \d+ m round the lap\).*; also .*speed.*; needs a look$/); // units on a fail
+    assert.match(lines[4], /^#5 scaled 20\.720 FAIL \[under_floor, no_splits, fast_entry: crosses the line at [\d.]+ m\/s or more[^\]]*\] first: sampling \d+ ms short of the page's 100 ms gap, against 0 ms \(at [\d.]+ s, \d+ m round the lap\).*; also .*speed.*; needs a look$/); // units on a fail
     assert.match(out, /splits/i);
     assert.match(out, /A FAIL is evidence for the organiser to inspect, not a verdict\. A PASS means the car could have driven it/);
     // a wrong or short track, or a missing file: one line on stderr and exit 2
@@ -288,7 +288,7 @@ test('the CLI on the worker\'s standings answer (track and splits on each row): 
   assert.match(lines[0], /^#1 fixture1 23\.022 PASS$/);
   assert.match(lines[1], /^#2 fixture2 23\.034 PASS$/);
   assert.match(lines[2], /^#3 fixture3 23\.022 PASS \[no_splits\]$/);
-  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL first: splits [\d.]+ ms between split and trace against [\d.]+ \(at [\d.]+ s, \d+ m round the lap, gate 3, .*\); needs a look$/);
+  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL first: splits [\d.]+ ms between split and trace against [\d.]+ ms \(at [\d.]+ s, \d+ m round the lap, gate 3, .*\); needs a look$/);
   assert.match(run('--track', 'lagoon-v2'), /--track lagoon-v2 ignored: the file says realfi-v1\nrealfi-v1: floor/);
 });
 

@@ -638,7 +638,8 @@ const describe = (f) => {
   const { what, t, s: sAt, from, ...rest } = f.at ?? {};
   const where = [t !== undefined ? `at ${(t / 1000).toFixed(3)} s` : "", sAt !== undefined ? `${sAt} m round the lap` : "", from !== undefined ? `from ${(from / 1000).toFixed(3)} s` : "",
     ...Object.entries(rest).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(", ");
-  return `${f.check} ${f.value} ${what ?? ""}${/against,?$/.test(what ?? "") ? "" : " against"} ${f.limit}`.replace(/\s+/g, " ") + (where ? ` (${where})` : "") + (f.count > 1 ? `, ${f.count} windows over` : "");
+  const unit = /^(ms|m\/s²|m\/s|m|rad\/s|rad)\b/.exec(what ?? "")?.[1]; // the limit in the value's own unit (final site review M11)
+  return `${f.check} ${f.value} ${what ?? ""}${/against,?$/.test(what ?? "") ? "" : " against"} ${f.limit}${unit ? " " + unit : ""}`.replace(/\s+/g, " ") + (where ? ` (${where})` : "") + (f.count > 1 ? `, ${f.count} windows over` : "");
 };
 const fail = (msg) => { console.error(msg); return 2; };
 export async function main(argv) {
