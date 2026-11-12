@@ -3,7 +3,7 @@
 
 import * as THREE from "../vendor/three.module.min.js";
 import { createCobbles, metreUVs } from "./cobbles.js";
-import { DISTRICTS, ROADS, JUMPS, STOPS, TRACKS, RIVER as HUB_RIVER, WATERS } from "./content.js";
+import { DISTRICTS, ROADS, JUMPS, STOPS, TRACKS, RIVER as HUB_RIVER, WATERS, FLATS } from "./content.js";
 import { tint } from "./colours.js";
 import { ridgeProfile } from "./ridge-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
@@ -543,6 +543,7 @@ export function lapDistance(x, z, level) {
 
 // ── Height field ───────────────────────────────────────────────────────
 const plazas = [];
+const flats = []; // cfg.flats: level discs { x, z, r } for a stop that stands outside any plaza (content.js FLATS)
 function flatMask(x, z, d, half = ROAD_HALF) {
   let m = smooth(half + 2, half + 16, d);
   for (const p of plazas) {
@@ -551,6 +552,7 @@ function flatMask(x, z, d, half = ROAD_HALF) {
   }
   for (const b of builderSlots) m *= smooth(7, 16, Math.hypot(x - b.x, z - b.z));
   for (const j of freeJumpPads) m *= smooth(j.r, j.r + 8, Math.hypot(x - j.x, z - j.z));
+  for (const f of flats) m *= smooth(f.r, f.r + 8, Math.hypot(x - f.x, z - f.z));
   return m;
 }
 function noiseHills(x, z) {
@@ -1191,6 +1193,7 @@ export function configureTerrain(cfg) {
   jumps.splice(0, jumps.length, ...(cfg.jumps || []).map(placeJump), ...ramps);
   freeJumpPads.splice(0, freeJumpPads.length, ...jumps.filter((j) => j.road == null).map(freeJumpPad));
   builderSlots.splice(0, builderSlots.length, ...placeBuilderSlots(cfg.stops || []));
+  flats.splice(0, flats.length, ...(cfg.flats || []));
   plazas.splice(0, plazas.length, ...Object.values(cfg.districts || {}).filter((d) => d.plaza !== false));
 
   for (const rec of recs) {
@@ -1217,6 +1220,6 @@ export function worldRadiusFor(tracks) {
 // The hub, from content.js: one config object, so terrainConfig() === hubConfig() says the hub is what is configured.
 // A track's stop is in its list only where the track is shown: localhost, or ?<slug>=1 (track-math.js visitorFlags and isHidden, the
 // rule the signs and the Map use). Read once at load, as the world is built once.
-const HUB = { world: { cx: 0, cz: 0, radius: worldRadiusFor(TRACKS.map((t) => t.track)) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, stops: shownStops(STOPS, TRACKS, visitorFlags()) };
+const HUB = { world: { cx: 0, cz: 0, radius: worldRadiusFor(TRACKS.map((t) => t.track)) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, flats: FLATS, stops: shownStops(STOPS, TRACKS, visitorFlags()) };
 export const hubConfig = () => HUB;
 configureTerrain(HUB);

@@ -163,3 +163,14 @@ test('the pit box wears the brand of its own stop: Lorenzo\'s wordmark on Circui
   assert.match(svg, /lorenzo-protocol\.xyz\/brand-kit/, 'its source is written in the file');
   assert.match(src, /function lorenzoPanel\(\)[\s\S]{0,900}lorenzo-logo\.svg/);
 });
+
+// Ben, 12 Nov 2026: the pad's ring was under the infield's hills and the box cut into the slope. The stop and its pad stand on
+// level ground (content.js FLATS, terrain.js flatMask), and the tarmac beside them is where it was.
+test('the stop and its pad stand on level ground, and the start straight is untouched', () => {
+  const [sx, sz] = stop.pos, [fx, fz] = stop.face, l = Math.hypot(fx - sx, fz - sz), dx = (fx - sx) / l, dz = (fz - sz) / l;
+  for (let along = -5; along <= 13; along += 1) for (let across = -5; across <= 5; across += 2.5) {
+    const x = sx + dx * along - dz * across, z = sz + dz * along + dx * across;
+    assert.ok(Math.abs(T.terrainHeight(x, z)) < 0.02, `level at ${along} m along, ${across} m across: ${T.terrainHeight(x, z).toFixed(3)}`);
+  }
+  assert.ok(Math.abs(T.terrainHeight(fx, fz)) < 0.02, 'the straight it faces is level, as a road is');
+});
