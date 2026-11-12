@@ -1,18 +1,20 @@
 // The gate teaser (Ben, 13 Nov 2026): a short night clip for the first tease post. The car comes up the road out of Token &
 // Governance and stops at the closed gate, the sign holds, then the camera lifts over the hoarding for a look at what is behind
 // it and the picture fades. On tools/cine.mjs as tools/enzo-shots.mjs is.
-//   node tools/gate-teaser.mjs http://127.0.0.1:8766 [--shots a,b] [--no-audio] [--size=WxH]
+//   node tools/gate-teaser.mjs http://127.0.0.1:8766 [--day] [--shots a,b] [--no-audio] [--size=WxH]
 //     → tools/out/showcase/gate-teaser.mp4, copied to the clips folder
 // Serve the site as 127.0.0.1, NOT localhost (PORT=8766 node qa/serve.mjs): on localhost the hidden track shows open and there
 // is no hoarding to film.
 import { createKit } from './cine.mjs';
 import { copyFileSync, mkdirSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 
 const args = process.argv.slice(2);
 if (!args.some((a) => a.startsWith('http'))) args.unshift('http://127.0.0.1:8766');
 const sized = args.some((a) => a.startsWith('--size='));
-const kit = await createKit({ name: 'gate-teaser', args, size: [1920, 1080], query: '&car=2' });
-const { OUT, rec, skip, nightPage, render, finish } = kit;
+const DAY = args.includes('--day'), NAME = DAY ? 'gate-teaser-day' : 'gate-teaser'; // --day: the same three shots in daylight
+const kit = await createKit({ name: NAME, args, size: [1920, 1080], query: '&car=2' });
+const { OUT, rec, skip, nightPage, dayPage, render, finish } = kit;
 const CLIPS = process.env.CLIPS || new URL('../../Strike/data/x-clips/', import.meta.url).pathname;
 
 // Page-side: where the gate stands (as build.js buildHoarding works it out), the road to it, and the track's middle
@@ -37,7 +39,7 @@ async function GATE() {
 
 let ready = false;
 async function page0() {
-  const page = await nightPage();
+  const page = DAY ? await dayPage() : await nightPage();
   if (!ready) { console.log(JSON.stringify(await page.evaluate(GATE))); ready = true; }
   return page;
 }
@@ -113,5 +115,10 @@ const SHOTS = [
 
 await render(SHOTS);
 const { out } = await finish(SHOTS, {});
-if (!sized) { mkdirSync(CLIPS, { recursive: true }); copyFileSync(out, `${CLIPS}gate-teaser.mp4`); console.log(`copied to ${CLIPS}gate-teaser.mp4`); }
+if (!sized) { mkdirSync(CLIPS, { recursive: true }); copyFileSync(out, `${CLIPS}${NAME}.mp4`); console.log(`copied to ${CLIPS}${NAME}.mp4`);
+  // The look over the hoarding alone (the last shot, with the cut's sound), for the day-before post
+  const peek = `${CLIPS}${NAME}-peek.mp4`;
+  execSync(`ffmpeg -y -loglevel error -ss 7.8 -i ${out} -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -movflags +faststart ${peek}`);
+  console.log(`copied to ${peek}`);
+}
 process.exit(0);
