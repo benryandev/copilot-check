@@ -111,12 +111,12 @@ test("compState holds for the real track in whichever state its flag stands", ()
 });
 
 // ---- copy ----
-test('closeText gives the visitor\'s time and Brisbane time', () => {
-  const t = closeText(C.closesAt - 86400000, 'Europe/London');
-  assert.match(t, /24 December 2026/); assert.match(t, /10:00 Brisbane time/); assert.match(t, /00:00/);
-  assert.equal(closeText(C.closesAt - 1, 'Australia/Brisbane'), 'Entries close at 10:00 Brisbane time on 24 December 2026.', 'said once when the zones read the same');
-  assert.equal(closeText(C.closesAt + 1, 'Australia/Brisbane'), 'Entries closed at 10:00 Brisbane time on 24 December 2026.');
-  assert.match(t, /in your time, which is 10:00 Brisbane time/);
+test('closeText gives the visitor\'s time and UTC', () => {
+  const t = closeText(C.closesAt - 86400000, 'Australia/Brisbane');
+  assert.equal(t, 'Entries close at 10:00 on 24 December 2026 in your time, which is 00:00 UTC on 24 December 2026.');
+  assert.equal(closeText(C.closesAt - 1, 'Europe/London'), 'Entries close at 00:00 UTC on 24 December 2026.', 'said once when the zones read the same');
+  assert.equal(closeText(C.closesAt + 1, 'UTC'), 'Entries closed at 00:00 UTC on 24 December 2026.');
+  assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), /Brisbane/);
   assert.match(closeText(C.closesAt + 1, 'Europe/London'), /closed/i);
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
   assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
