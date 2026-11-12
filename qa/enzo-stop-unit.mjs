@@ -149,6 +149,9 @@ test('the pit box wears the brand of its own stop: Lorenzo\'s wordmark on Circui
   assert.match(fn, /stop\?\.brand === "lorenzo"/);
   assert.match(fn, /lorenzoPanel\(\)/);
   assert.match(fn, /stop\?\.brand === "lorenzo" \? lorenzoPanel\(\) : realfiPanel\(\)/, 'the panel is one or the other');
-  assert.ok(fn.indexOf('if (stop?.brand === "lorenzo") return') > 0 && fn.indexOf('if (stop?.brand === "lorenzo") return') < fn.indexOf('realfiCoin()'), 'a Lorenzo box returns before RealFi\'s coin is made');
+  // Ben, 12 Nov: a plain teal disc turns on the pole where RealFi's coin is on the Raceway's box
+  assert.match(fn, /stop\?\.brand === "lorenzo" \? plainCoin\(0x0095ab, 0x005e72\) : realfiCoin\(\)/, 'Lorenzo\'s primary on the faces, its deep teal on the rim, and no mark');
+  assert.match(src, /function plainCoin\(face, rim\) \{[\s\S]{0,600}CylinderGeometry\(1\.9, 1\.9, 0\.36, 48\)/, 'the same size as RealFi\'s coin');
+  assert.doesNotMatch(/function plainCoin\(face, rim\) \{[\s\S]*?\n\}\n/.exec(src)[0], /canvasTexture|Image\(|realfi|logo/i, 'plain: no texture, no mark');
   assert.match(src, /function lorenzoPanel\(\)[\s\S]{0,900}lorenzo-logo\.svg/);
 });

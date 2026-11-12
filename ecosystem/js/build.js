@@ -284,10 +284,10 @@ const SHAPES = {
       if (side < 0) panel.rotation.y = Math.PI;
       g.add(panel);
     }
-    if (stop?.brand === "lorenzo") return 8.2; // Circuito Enzo's box: Lorenzo's wordmark on the glass and no coin (its kit has no round mark of its own)
-    // RealFi's full logo above (Ben, 30 Oct) and its mark turning on a pole above the roof, like Strike's on HQ (Ben, 30 Oct)
+    // A coin turning on a pole above the roof, like Strike's on HQ (Ben, 30 Oct): RealFi's mark on the Raceway's box, a plain
+    // teal disc on Circuito Enzo's (Lorenzo's kit has no round mark of its own; Ben, 12 Nov 2026)
     g.add(cyl(0.18, 2.2, M.trim, 0, 6.3, 0, 8));
-    const coin = realfiCoin();
+    const coin = stop?.brand === "lorenzo" ? plainCoin(0x0095ab, 0x005e72) : realfiCoin();
     coin.position.y = 6.3 + 2.2 + 1.9;
     g.add(coin);
     if (!reduceMotion) { markLive(coin); animated.push((t) => (coin.rotation.y = t * 0.9)); }
@@ -1242,6 +1242,17 @@ function realfiCoin() {
   const rim = new THREE.MeshStandardMaterial({ color: REALFI.accent, roughness: 0.4 });
   // Cylinder groups: side, top cap, bottom cap. Turned so the caps face the front and back.
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.36, 48), [rim, faceMat, faceMat]);
+  disc.rotation.x = Math.PI / 2;
+  disc.castShadow = true;
+  const holder = new THREE.Group();
+  holder.add(disc);
+  return holder;
+}
+// A coin the size of RealFi's with plain faces and no mark: `face` and `rim` are colours
+function plainCoin(face, rim) {
+  const faceMat = new THREE.MeshStandardMaterial({ color: face, roughness: 0.5, emissive: face, emissiveIntensity: 0.25 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: rim, roughness: 0.4 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.36, 48), [rimMat, faceMat, faceMat]);
   disc.rotation.x = Math.PI / 2;
   disc.castShadow = true;
   const holder = new THREE.Group();
