@@ -242,7 +242,8 @@ covered by `test/comp-api.test.js` "snapshot=1 ranks the pre-close laps from the
   (`/?track=enzo&enzo=1#key=<key>`). The page holds the key's SHA-256 in `track-math.js VIEW_KEY_SHA256`. If the worker's admin
   token is changed the key changes with it: fetch the new key (`GET /comp/preview-key` with the admin header), put
   `printf '<key>' | shasum -a 256` in that constant, and redeploy the site, or the preview link shows a fence.
-- The hoarding and gate are switched by `TRACK_GATE.up` in `content.js`. It ships `false` (12 Nov 2026: deployed, not shown).
+- The hoarding and gate are switched by `TRACK_GATE.up` in `content.js`. It is `true` since 13 Nov 2026 (Ben: the fence
+  shows less than an invisible line does). Set `false`, nothing is drawn but the line stays solid.
   Set it `true` and redeploy the site the day the tease starts. The key rule and the blocked links apply either way.
 - To put a day on the signs, set `TRACK_GATE.opens` (for example `"1 DECEMBER"`); the gate and every poster then read
   "OPENS 1 DECEMBER".
