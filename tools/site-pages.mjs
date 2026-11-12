@@ -107,7 +107,7 @@ export function buildAll({ state = readState(), today = isoToday(), guidesFile =
     { path: 'ecosystem/js/guides.js', content: renderGuidesModule(guidesFile) },
     { path: 'sitemap.xml', content: renderSitemap(checkEntries) },
     { path: 'ecosystem/sitemap.xml', content: renderSitemap(worldEntries) },
-    { path: 'llms.txt', content: renderLlmsTxt({ competition }) },
+    { path: 'llms.txt', content: renderLlmsTxt() },
     { path: 'ecosystem/llms.txt', content: renderWorldLlmsTxt(base) },
     { path: 'docs/stops-review.md', content: renderReview(ctx) },
     { path: STATE_PATH, content: JSON.stringify(next, null, 2) + '\n' },

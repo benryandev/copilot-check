@@ -209,13 +209,13 @@ ${entries.map((e) => `  <url>\n    <loc>${esc(e.loc)}</loc>\n    <lastmod>${esc(
 export const COMPETITION_PATH = '/competition/';
 const llmsEntry = (name, url, line) => `- [${name}](${url}): ${line}`;
 
-export function renderLlmsTxt({ competition = false } = {}) {
+export function renderLlmsTxt() {
   const entry = llmsEntry;
   return `# Copilot Check
 
 > Independent tools for copy trading on Strike Finance, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets: check a wallet before copying it, paper-copy it with your own settings, and get an alert when a copy needs a look.
 
-Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice; past results do not predict future ones. The tools run in the browser against Strike's and Hyperliquid's public APIs and store nothing about a visitor${competition ? ', ' + STORED_APART : ''}; a paper copy keeps only the wallet and its settings, for 30 days. Source: https://github.com/benryandev/copilot-check.
+Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice; past results do not predict future ones. The tools run in the browser against Strike's and Hyperliquid's public APIs and store nothing about a visitor; a paper copy keeps only the wallet and its settings, for 30 days. Source: https://github.com/benryandev/copilot-check.
 
 ## Tools
 

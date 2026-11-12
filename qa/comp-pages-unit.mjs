@@ -93,13 +93,13 @@ test('open build: the sitemap gains exactly the competition page and the state f
   assert.deepEqual(keys(openBuild).filter((k) => !keys(hiddenBuild).includes(k)), ['strikedrive.xyz/competition/']);
 });
 
-test('open build: the storage line changes in exactly the two places, and llms.txt gains one competition line', () => {
+test("open build: the world's storage line changes (Check's does not), and llms.txt gains one competition line", () => {
   assert.match(STORED_APART, /^apart from competition entries \(a board name, an X handle and a wallet address, deleted on 31 January 2027\)$/);
   const w = find(openBuild, 'ecosystem/llms.txt'), w0 = find(hiddenBuild, 'ecosystem/llms.txt');
   assert.match(w, /stores nothing about a visitor, apart from competition entries \(a board name, an X handle and a wallet address, deleted on 31 January 2027\)\. Made by/);
   const c = find(openBuild, 'llms.txt'), c0 = find(hiddenBuild, 'llms.txt');
-  assert.match(c, /store nothing about a visitor, apart from competition entries \(a board name, an X handle and a wallet address, deleted on 31 January 2027\); a paper copy keeps only the wallet and its settings, for 30 days\./);
-  assert.equal(c.replace(`, ${STORED_APART}`, ''), c0, 'Check\'s llms.txt differs only by the storage clause');
+  assert.equal(c, c0, 'Copilot Check\'s root llms.txt is identical in both builds: the competition lives only on the world');
+  assert.doesNotMatch(c, /competition/i);
   assert.equal(w.replace(`, ${STORED_APART}`, '').replace(/## Competition\n\n.*\n\n/, ''), w0, 'the world\'s llms.txt differs only by the storage clause and the one competition entry');
   assert.ok(w.includes(`[${PAGE.llmsName}](${WORLD_ORIGIN}/competition/): ${PAGE.llms}`));
   assert.equal((w.match(/competition\//g) || []).length, 1, 'one line');
