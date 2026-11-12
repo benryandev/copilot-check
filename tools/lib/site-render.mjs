@@ -282,7 +282,7 @@ export function renderReview(ctx) {
 }
 
 // The competition's rules page (/competition/), made only once Circuito Enzo is open (tools/lib/competition-open.mjs). The guide page's
-// shell and classes; the rules and the kept note are comp-math.js's own sentences, verbatim. The close is written in Brisbane time,
+// shell and classes; the rules and the kept note are comp-math.js's own sentences, verbatim. The close is written in UTC,
 // as RULES has it, so the page needs no script. The link lands on the track with the entry sheet open (/?track=enzo&enter=1).
 export function renderCompetitionPage({ districts }) {
   const canonical = `${WORLD_ORIGIN}${COMPETITION_PATH}`;

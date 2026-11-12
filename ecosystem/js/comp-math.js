@@ -122,13 +122,13 @@ function parts(ms, timeZone) {
 }
 const brisbaneDate = (ms) => parts(ms, BRISBANE).date;
 
-/** The close in the visitor's own timezone (or `timeZone`) and in Brisbane time. Past tense once it has closed. */
+/** The close in the visitor's own timezone (or `timeZone`) and in UTC (Ben, 12 Nov 2026). Past tense once it has closed. */
 export function closeText(now, timeZone) {
-  const own = parts(COMP.closesAt, timeZone), bne = parts(COMP.closesAt, BRISBANE);
+  const own = parts(COMP.closesAt, timeZone), utc = parts(COMP.closesAt, "UTC");
   const verb = now >= COMP.closesAt ? "closed" : "close";
-  const brisbane = `${bne.clock} Brisbane time on ${bne.date}`;
-  if (own.clock === bne.clock && own.date === bne.date) return `Entries ${verb} at ${brisbane}.`;
-  return `Entries ${verb} at ${own.clock} on ${own.date} in your time, which is ${brisbane}.`;
+  const inUtc = `${utc.clock} UTC on ${utc.date}`;
+  if (own.clock === utc.clock && own.date === utc.date) return `Entries ${verb} at ${inUtc}.`;
+  return `Entries ${verb} at ${own.clock} on ${own.date} in your time, which is ${inUtc}.`;
 }
 
 const utc = parts(COMP.closesAt, "UTC");
@@ -225,8 +225,8 @@ export const enteredAs = (name) => `This device is entered as ${name}.`;
 export const enteredLine = (address) => `If a lap from this device wins, the prize goes to ${elide(address)}.`;
 /** After the close, for an entered device: until when it can still be corrected. */
 export function correctionsLine() {
-  const p = parts(COMP.payAt, BRISBANE);
-  return `You can still correct your entry until ${p.clock} Brisbane time on ${p.date}.`;
+  const p = parts(COMP.payAt, "UTC");
+  return `You can still correct your entry until ${p.clock} UTC on ${p.date}.`;
 }
 
 /** The entered, corrections and closed views' lines, in order: { text, mono? } (`mono` is the part of `text` set in the mono face).
