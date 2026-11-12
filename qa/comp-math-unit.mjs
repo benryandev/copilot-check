@@ -161,3 +161,11 @@ test('the sheet\'s new lines obey the copy rule, use they/them and say nothing a
   assert.ok(enteredLine(GOOD).includes(elide(GOOD)));
   assert.match(confirmLine('ben'), /\$ben/);
 });
+
+// Ben, 12 Nov 2026: the sheet's way out reads as every other sheet's does.
+test('the entry sheet closes with "Keep driving", as the other sheets do', async () => {
+  const { COPY } = await import('../ecosystem/js/comp-math.js');
+  const { readFileSync } = await import('node:fs');
+  assert.equal(COPY.close, 'Keep driving');
+  assert.match(readFileSync('ecosystem/index.html', 'utf8'), /data-close><span class="br-button-label">Keep driving<\/span>/, 'the label the lap sheet uses');
+});

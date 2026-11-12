@@ -169,7 +169,7 @@ export const COPY = Object.freeze({
   buttonEntered: "Your entry",
   save: "Save entry",
   saving: "Saving",
-  close: "Close",
+  close: "Keep driving",
   edit: "Edit entry",
   rules: "The rules",
   confirmQ: "Is this your wallet?",
