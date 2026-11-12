@@ -149,9 +149,17 @@ test('the pit box wears the brand of its own stop: Lorenzo\'s wordmark on Circui
   assert.match(fn, /stop\?\.brand === "lorenzo"/);
   assert.match(fn, /lorenzoPanel\(\)/);
   assert.match(fn, /stop\?\.brand === "lorenzo" \? lorenzoPanel\(\) : realfiPanel\(\)/, 'the panel is one or the other');
-  // Ben, 12 Nov: a plain teal disc turns on the pole where RealFi's coin is on the Raceway's box
-  assert.match(fn, /stop\?\.brand === "lorenzo" \? plainCoin\(0x0095ab, 0x005e72\) : realfiCoin\(\)/, 'Lorenzo\'s primary on the faces, its deep teal on the rim, and no mark');
-  assert.match(src, /function plainCoin\(face, rim\) \{[\s\S]{0,600}CylinderGeometry\(1\.9, 1\.9, 0\.36, 48\)/, 'the same size as RealFi\'s coin');
-  assert.doesNotMatch(/function plainCoin\(face, rim\) \{[\s\S]*?\n\}\n/.exec(src)[0], /canvasTexture|Image\(|realfi|logo/i, 'plain: no texture, no mark');
+  // Ben, 12 Nov: a teal disc turns on the pole where RealFi's coin is on the Raceway's box, wearing Lorenzo's graphic mark in white
+  // (as on Lorenzo's own X profile; "A, everything Teal")
+  assert.match(fn, /stop\?\.brand === "lorenzo" \? lorenzoCoin\(\) : realfiCoin\(\)/);
+  const coin = /function lorenzoCoin\(\) \{[\s\S]*?\n\}\n/.exec(src)[0];
+  assert.match(coin, /lorenzo-mark\.svg/, 'the kit\'s own mark');
+  assert.match(coin, /#0095ab/i, 'Lorenzo\'s primary on the faces');
+  assert.match(coin, /CylinderGeometry\(1\.9, 1\.9, 0\.36, 48\)/, 'the same size as RealFi\'s coin');
+  assert.doesNotMatch(coin, /realfi-(logo|mark)\.svg|REALFI\./, 'none of RealFi\'s assets or colours');
+  const svg = readFileSync('ecosystem/img/lorenzo-mark.svg', 'utf8');
+  assert.equal((svg.match(/<path /g) || []).length, 3, 'the mark\'s three paths');
+  assert.doesNotMatch(svg, /<script|href=|on\w+=/i);
+  assert.match(svg, /lorenzo-protocol\.xyz\/brand-kit/, 'its source is written in the file');
   assert.match(src, /function lorenzoPanel\(\)[\s\S]{0,900}lorenzo-logo\.svg/);
 });

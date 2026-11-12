@@ -284,10 +284,10 @@ const SHAPES = {
       if (side < 0) panel.rotation.y = Math.PI;
       g.add(panel);
     }
-    // A coin turning on a pole above the roof, like Strike's on HQ (Ben, 30 Oct): RealFi's mark on the Raceway's box, a plain
-    // teal disc on Circuito Enzo's (Lorenzo's kit has no round mark of its own; Ben, 12 Nov 2026)
+    // A coin turning on a pole above the roof, like Strike's on HQ (Ben, 30 Oct): RealFi's mark on the Raceway's box, Lorenzo's
+    // graphic mark in white on its teal on Circuito Enzo's, as on Lorenzo's own profile picture (Ben, 12 Nov 2026)
     g.add(cyl(0.18, 2.2, M.trim, 0, 6.3, 0, 8));
-    const coin = stop?.brand === "lorenzo" ? plainCoin(0x0095ab, 0x005e72) : realfiCoin();
+    const coin = stop?.brand === "lorenzo" ? lorenzoCoin() : realfiCoin();
     coin.position.y = 6.3 + 2.2 + 1.9;
     g.add(coin);
     if (!reduceMotion) { markLive(coin); animated.push((t) => (coin.rotation.y = t * 0.9)); }
@@ -1248,11 +1248,30 @@ function realfiCoin() {
   holder.add(disc);
   return holder;
 }
-// A coin the size of RealFi's with plain faces and no mark: `face` and `rim` are colours
-function plainCoin(face, rim) {
-  const faceMat = new THREE.MeshStandardMaterial({ color: face, roughness: 0.5, emissive: face, emissiveIntensity: 0.25 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: rim, roughness: 0.4 });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.36, 48), [rimMat, faceMat, faceMat]);
+// Lorenzo's graphic mark on a coin the size of RealFi's (img/lorenzo-mark.svg, white, from its brand kit), on the kit's primary
+// teal with its deep teal on the rim. The mark keeps its own proportions with a clear margin round it; a failed load leaves the
+// disc plain teal.
+function lorenzoCoin() {
+  const mark = new Image();
+  const face = canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = "#0095ab"; // sponsor-math.js LORENZO.accent
+    ctx.fillRect(0, 0, w, h);
+    if (!mark.complete || !mark.naturalWidth) return;
+    const mh = 300, mw = (25 / 52) * mh; // the mark is 25 by 52
+    // A cylinder cap's UVs run a quarter-turn round from the face's upright: turn the mark to match (as realfiCoin does)
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(mark, -mw / 2, -mh / 2, mw, mh);
+    ctx.restore();
+  });
+  mark.onload = () => face.redraw();
+  mark.onerror = () => console.warn("[eco] Lorenzo mark didn't load");
+  mark.src = "/ecosystem/img/lorenzo-mark.svg";
+  face.redraw();
+  const faceMat = new THREE.MeshStandardMaterial({ map: face.tex, roughness: 0.5, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.35 });
+  const rim = new THREE.MeshStandardMaterial({ color: 0x005e72, roughness: 0.4 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.36, 48), [rim, faceMat, faceMat]);
   disc.rotation.x = Math.PI / 2;
   disc.castShadow = true;
   const holder = new THREE.Group();
