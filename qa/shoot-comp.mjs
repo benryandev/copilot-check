@@ -30,7 +30,7 @@ await mkdir(out, { recursive: true });
 
 const KEY = '0123456789abcdef';
 const API = 'https://copilot-watch.benryan.workers.dev';
-const CLOSES = Date.parse('2026-12-24T00:00:00Z'), PAY = Date.parse('2026-12-25T00:00:00Z');
+const CLOSES = Date.parse('2026-12-16T00:00:00Z'), PAY = Date.parse('2026-12-17T00:00:00Z');
 const ADDR = 'addr1qqa0ksatzfjgs7z06vn3vtt0jceaet3qtwspez7juzrh4d5r4jpugg0efeg6xuj5hl9gx8k3j65auq3zplphzp5aa9k3hvyyxj'; // a made-up address with a valid checksum
 const BOARDS = {
   'enzo-v1': [{ name: 'Aveli', ms: 45210, at: 1 }, { name: 'Kestrel', ms: 47880, at: 2 }],

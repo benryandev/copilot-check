@@ -42,9 +42,11 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
       minimum lap (`tools/lapsim/analyse.mjs --write`, then `pnpm sync-tracks` in the worker): a boost carried over the
       line would start a lap faster than any lap the floor (`tools/lapsim/results/enzo.json` `floorMs`, `minMs` 0.97 x it)
       was derived from, and beat it.
-- [ ] The prize wording: the sheet, the rules and the page say only "500 STRIKE" (`COMP.prize` in
-      `ecosystem/js/comp-math.js`, used by `RULES[0]`) until Shan approves wording about Strike matching it. Approved wording
-      goes in that one string, then `node tools/site-pages.mjs` (the rules page is rendered from `RULES`).
+- [x] The dates (Ben, 13 Nov 2026): the track opens on 2 December 2026 and the competition closes at 00:00 UTC on 16 December.
+      The gate and the fence posters read "OPENS 2 DECEMBER" from 13 Nov (`TRACK_GATE.opens` in `ecosystem/js/content.js`).
+- [x] The prize wording: Shan approved "250 from the builder, matched by Strike" on 13 Nov 2026. The first rule reads
+      "The prize is 500 STRIKE, with 250 from the organiser and 250 matched by Strike." (`COMP.prize` and `COMP.prizeFrom`
+      in `ecosystem/js/comp-math.js`). Strike sends its 250 to the organiser, who pays the winner 500 in one send.
 
 ## 0. The competition's code, while the track is still closed (the hidden deploy)
 
@@ -166,7 +168,7 @@ Before the opening each request carries the key: `K=$(curl -s -H "x-race-admin: 
 - [ ] On that phone the entered flag clears itself after two answers of `entered: false` at least two minutes apart (open
       the sheet, wait two minutes, open it again), or clear `eco-comp:enzo-2026` in the browser's site data.
 
-## 6. At the close (00:00 UTC 24 December 2026, 10:00 Brisbane)
+## 6. At the close (00:00 UTC 16 December 2026, 10:00 Brisbane)
 
 - [ ] Between the close and the payout, leave the board writer on (`BOARD_WRITER = "do"` in the worker's `wrangler.toml`):
       on the KV fallback the board put aside at the close is written by whichever post races first and can be wrong. Do not
@@ -195,7 +197,7 @@ Before the opening each request carries the key: `K=$(curl -s -H "x-race-admin: 
     it: pay neither without a look, and the earlier lap is the original.
   - Not detectable: a copy of a lap that has since left the board (its driver posted a faster one, so the original is gone).
 - [ ] Pass over the organiser's and the Strike team's laps by hand (the rules say they cannot win; standings do not know who they are).
-- [ ] Corrections stay open until 00:00 UTC on 25 December 2026 (10:00 Brisbane), so an entry's address can still change
+- [ ] Corrections stay open until 00:00 UTC on 17 December 2026 (10:00 Brisbane), so an entry's address can still change
       until then. After that moment read the standings again (`snapshot=1`, as above) and pay the address on the winning
       entry as it stands in that answer.
 - [ ] For a handle entry, check `handleMoved` (the handle now points somewhere other than the address saved at entry) and

@@ -28,7 +28,7 @@ const GOOD = makeAddr(3);
 
 test('the constants are the competition values', () => {
   assert.equal(COMP.id, 'enzo-2026'); assert.equal(COMP.track, 'enzo-v1'); assert.equal(COMP.top, 5); assert.equal(COMP.prize, '500 STRIKE');
-  assert.equal(COMP.closesAt, Date.parse('2026-12-24T00:00:00Z')); assert.equal(COMP.payAt, Date.parse('2026-12-25T00:00:00Z')); assert.equal(COMP.expiresAt, Date.parse('2027-01-31T00:00:00Z'));
+  assert.equal(COMP.closesAt, Date.parse('2026-12-16T00:00:00Z')); assert.equal(COMP.payAt, Date.parse('2026-12-17T00:00:00Z')); assert.equal(COMP.expiresAt, Date.parse('2027-01-31T00:00:00Z'));
 });
 
 const TABLE = [
@@ -113,21 +113,21 @@ test("compState holds for the real track in whichever state its flag stands", ()
 // ---- copy ----
 test('closeText gives the visitor\'s time and UTC', () => {
   const t = closeText(C.closesAt - 86400000, 'Australia/Brisbane');
-  assert.equal(t, 'Entries close at 10:00 on 24 December 2026 in your time, which is 00:00 UTC on 24 December 2026.');
-  assert.equal(closeText(C.closesAt - 1, 'Europe/London'), 'Entries close at 00:00 UTC on 24 December 2026.', 'said once when the zones read the same');
-  assert.equal(closeText(C.closesAt + 1, 'UTC'), 'Entries closed at 00:00 UTC on 24 December 2026.');
+  assert.equal(t, 'Entries close at 10:00 on 16 December 2026 in your time, which is 00:00 UTC on 16 December 2026.');
+  assert.equal(closeText(C.closesAt - 1, 'Europe/London'), 'Entries close at 00:00 UTC on 16 December 2026.', 'said once when the zones read the same');
+  assert.equal(closeText(C.closesAt + 1, 'UTC'), 'Entries closed at 00:00 UTC on 16 December 2026.');
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), /Brisbane/);
   assert.match(closeText(C.closesAt + 1, 'Europe/London'), /closed/i);
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
-  assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
+  assert.match(closeText(C.closesAt - 1, 'America/New_York'), /15 December 2026/); // 19:00 the day before, New York
 });
 test('RULES: sixteen sentences in order, dates built from COMP', () => {
   assert.equal(RULES.length, 16);
   const bneDate = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
   assert.ok(KEPT_NOTE.includes(`deleted on ${bneDate(COMP.expiresAt)}.`), 'the expiry comes from COMP');
-  assert.equal(RULES[1], 'The competition closes at 00:00 UTC on 24 December 2026.', 'pins the actual close, in UTC (Ben, 12 Nov 2026)');
+  assert.equal(RULES[1], 'The competition closes at 00:00 UTC on 16 December 2026.', 'pins the actual close, in UTC (Ben, 12 Nov 2026)');
   assert.ok(RULES[12].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
-  assert.match(RULES[0], /500 STRIKE/);
+  assert.equal(RULES[0], 'The prize is 500 STRIKE, with 250 from the organiser and 250 matched by Strike.', 'the matching wording Shan approved (13 Nov 2026)');
   assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /snapshot of the board is taken at the close/);
   assert.equal(RULES[3], 'To win, you must enter before the competition closes, on the device you post your lap from.'); assert.match(RULES[4], /second device/i);
   assert.equal(RULES[5], 'Entries and laps are tied to the browser and device you enter on, so clearing its site data or changing browser starts again.');
@@ -176,7 +176,7 @@ test('the sheet\'s new lines obey the copy rule, use they/them and say nothing a
   assert.equal(COPY.confirmQ, 'Is this your wallet?');
   assert.equal(COPY.entered, "You're entered on this device.");
   assert.equal(COPY.saving, 'Saving your entry');
-  assert.match(correctionsLine(), /25 December 2026/, 'the corrections end comes from COMP');
+  assert.match(correctionsLine(), /17 December 2026/, 'the corrections end comes from COMP');
   assert.ok(enteredLine(GOOD).includes(elide(GOOD)));
   assert.match(confirmLine('ben'), /\$ben/);
 });
@@ -220,8 +220,8 @@ test('the done view, state by state', () => {
   const hear = [RULES[11], RULES[13]];
   assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, COPY.enteredLaps, ...hear]);
   assert.deepEqual(text({ view: 'entered', name: null, wallet: null, now: open }), [COPY.entered, COPY.enteredLaps, ...hear], 'before the worker answers');
-  assert.deepEqual(text({ view: 'corrections', name: 'Aveli', wallet: W, now: mid }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The organiser aims to send the prize on 25 December 2026.', correctionsLine(), ...hear]);
-  assert.deepEqual(text({ view: 'closed', entered: true, name: 'Aveli', wallet: W, now: after }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The prize was due to be sent on 25 December 2026.', ...hear]);
+  assert.deepEqual(text({ view: 'corrections', name: 'Aveli', wallet: W, now: mid }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The organiser aims to send the prize on 17 December 2026.', correctionsLine(), ...hear]);
+  assert.deepEqual(text({ view: 'closed', entered: true, name: 'Aveli', wallet: W, now: after }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The prize was due to be sent on 17 December 2026.', ...hear]);
   assert.deepEqual(text({ view: 'closed', entered: false, now: mid }), ['Entries are no longer taken.'], 'the title already says it has closed');
   assert.deepEqual(text({ view: 'closed', entered: false, now: after }), ['Entries are no longer taken.']);
   assert.equal(doneLines({ view: 'entered', name: 'Aveli', wallet: W, now: open })[1].mono, W, 'the address in the mono face');
