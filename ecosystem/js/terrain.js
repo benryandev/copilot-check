@@ -543,7 +543,14 @@ export function lapDistance(x, z, level) {
 
 // ── Height field ───────────────────────────────────────────────────────
 const plazas = [];
-const flats = []; // cfg.flats: level discs { x, z, r } for a stop that stands outside any plaza (content.js FLATS)
+const flats = []; // cfg.flats: level ground for a stop that stands outside any plaza (content.js FLATS): a disc { x, z, r }, or with x2, z2 a strip r m either side of the line between the two points
+const flatD = (f, x, z) => {
+  if (f.x2 == null) return Math.hypot(x - f.x, z - f.z);
+  const ax = f.x2 - f.x, az = f.z2 - f.z, t = Math.max(0, Math.min(1, ((x - f.x) * ax + (z - f.z) * az) / (ax * ax + az * az)));
+  return Math.hypot(x - f.x - ax * t, z - f.z - az * t);
+};
+/** On a levelled spot (cfg.flats), or within `pad` m of one: no tree stands there (trees.js). */
+export const onFlat = (x, z, pad = 0) => flats.some((f) => flatD(f, x, z) <= f.r + pad);
 function flatMask(x, z, d, half = ROAD_HALF) {
   let m = smooth(half + 2, half + 16, d);
   for (const p of plazas) {
@@ -552,7 +559,7 @@ function flatMask(x, z, d, half = ROAD_HALF) {
   }
   for (const b of builderSlots) m *= smooth(7, 16, Math.hypot(x - b.x, z - b.z));
   for (const j of freeJumpPads) m *= smooth(j.r, j.r + 8, Math.hypot(x - j.x, z - j.z));
-  for (const f of flats) m *= smooth(f.r, f.r + 8, Math.hypot(x - f.x, z - f.z));
+  for (const f of flats) m *= smooth(f.r, f.r + 8, flatD(f, x, z));
   return m;
 }
 function noiseHills(x, z) {
@@ -1090,11 +1097,16 @@ export function buildJumps(palette) {
   return group;
 }
 
+// The plazas' cobble material, for paving that is not a plaza's own disc (build.js: the forecourt and path at Circuito Enzo's
+// stop). Null until buildPlazas has run; it follows the theme with the plazas.
+let cobbleMat = null;
+export const cobbleMaterial = () => cobbleMat;
 export function buildPlazas(palette) {
   const group = new THREE.Group();
   // Cobbled: one seamless sett tile repeated in world metres, with a relief map so the sun picks out the joints
   const cobbles = createCobbles(palette);
   const mat = new THREE.MeshStandardMaterial({ map: cobbles.map, bumpMap: cobbles.bump, bumpScale: 0.06, roughness: 0.95, metalness: 0 });
+  cobbleMat = mat;
   for (const d of plazas) {
     const geo = new THREE.CircleGeometry(d.radius, 72);
     metreUVs(geo);
