@@ -74,6 +74,8 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
 - [ ] Rollback, from the close on: never roll copilot-world back past this branch, and never run `reseed` on an older build.
       The older `reseed` deletes everything, the board put aside at the close included (`race:frozen:enzo-v1`). Rolling back
       before the close and staying back through it means no board is put aside at all.
+- [ ] On the closed Enzo track the worker counts an IPv6 address by its /64 before it checks that the track is open, so posts
+      from one /64 share the post budget (a sixth in ten seconds answers 429, not `unknown_track`). Expected, harmless.
 - [ ] While the organiser drives Enzo through the preview link, the world room's public presence shows a player in zone
       `enzo-v1` to everyone in the room (worker `src/world.js`). Tell Shan if he tests it, so it is not a surprise.
 
@@ -174,8 +176,11 @@ Before the opening each request carries the key: `K=$(curl -s -H "x-race-admin: 
       If the answer has `truncated: true`, call again with `&from=<next>&found=<nextFound>` and keep each page. `source`
       says `frozen` (the board as the writer put it aside on the first post at or after the close) or `live` (nobody has
       posted since, so the live board without rows posted at or after the close). Before the close it answers 400 `not_closed`.
-- [ ] `node tools/lapsim/review-lap.mjs standings.json` (in the site), for each page if the answer was truncated (each page
-      is its own file; the `others` in each are the rows walked without an entry), one line per lap:
+- [ ] Save the whole board too: `curl -H 'x-race-admin: …' 'https://copilot-watch.benryan.workers.dev/comp/board?comp=enzo-2026&snapshot=1' > board.json`
+      (every row, the same source as the standings: `source` says `frozen` or `live`).
+- [ ] `node tools/lapsim/review-lap.mjs standings.json --board board.json` (in the site), for each page if the answer was
+      truncated (each page is its own file; pass the same `board.json` to each), one line per lap; every lap is compared with
+      every row on the board:
   - `PASS`: nothing in the trace is beyond what the car could do there. The car could have driven it, which does not prove a person did.
   - `FAIL … needs a look`: some window of the trace is past what the car can do; the line says where and by how much. Evidence to inspect, not a verdict.
   - `under_floor`: faster than the track's floor lap. `no_splits`: the row has no splits, so the split check was skipped.
@@ -183,9 +188,12 @@ Before the opening each request carries the key: `K=$(curl -s -H "x-race-admin: 
   - `wide_line`: the path runs far off the centreline at the place given.
   - `closest:` under each lap, the other lap in the file whose path is nearest: its share of samples within 0.75 m and the
     mean distance. Honest laps, even a driver chasing the ghost, measured at most 87% and a mean of 0.38 m or more.
-  - `near_copy of <name>`: the two paths match (95% within 0.75 m both ways) and the line names the lap posted first. The
-    worker already refuses a lap that matches another device's row closely (`409 copied_path`, 95% within 0.3 m), so this
-    is a copy nudged just enough to get past it: pay neither without a look, and the earlier lap is the original.
+  - `near_copy of <name> (<signal>)`: the paths match by one of three signals, named in the brackets with where the copied
+    stretch runs: `share` (95% within 0.75 m both ways), `tight` (45% of the lap's samples within 0.05 m of the other) or `run`
+    (a stretch of 150 m within 0.1 m). The line names the lap posted first. The worker already refuses the closer matches
+    (`409 copied_path`: 95% within 0.3 m, half within 0.05 m, or 200 m within 0.1 m), so this is a copy that got just past
+    it: pay neither without a look, and the earlier lap is the original.
+  - Not detectable: a copy of a lap that has since left the board (its driver posted a faster one, so the original is gone).
 - [ ] Pass over the organiser's and the Strike team's laps by hand (the rules say they cannot win; standings do not know who they are).
 - [ ] Corrections stay open until 00:00 UTC on 25 December 2026 (10:00 Brisbane), so an entry's address can still change
       until then. After that moment read the standings again (`snapshot=1`, as above) and pay the address on the winning
