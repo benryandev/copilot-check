@@ -17,14 +17,13 @@ import { flyY } from "./peers-math.js";
 
 const trackId = () => trackDef()?.id ?? null; // the active track, read per use (null in a world with none)
 const trackOf = (id) => tracks().find((t) => t.id === id) ?? null;
-// A key for a closed board (race-post.js heldKey), installed by a module the page loads later only when it holds one
-// (setBoardKey): `keyOf(track)` gives the key to send for a track, or null, and `addKey(init, key)` adds it to a request.
-// Until then, and for every visitor without a key, nothing is installed and every request is built as before.
+// Set by setBoardKey: `keyOf(track)` gives a track's key or null, `addKey(init, key)` adds it to a request. Until it is set every
+// request is built as before.
 let keyOf = null, addKey = null;
 const keyFor = (id) => keyOf?.(trackOf(id)) ?? null;
 const keyOn = (t) => (keyOf?.(t) ?? null) !== null;
 const withKey = (init, id) => keyed(init, keyFor(id), addKey);
-const closed = (id) => !boardOpen(trackOf(id), keyFor(id) !== null); // a hidden track has no board: no race request for it (track-math.js boardOpen), unless a key opens it
+const closed = (id) => !boardOpen(trackOf(id), keyFor(id) !== null); // a hidden track has no board: no race request for it (track-math.js boardOpen)
 const cpCount = () => raceGates.length - 1; // the checkpoints, read live from the configured track
 const NAME_KEY = "eco-race-name";
 const $ = (id) => document.getElementById(id);
@@ -37,7 +36,7 @@ const drop = (k) => { try { localStorage.removeItem(k); } catch {} };
 const sent = new Set();
 function countStage(kind) {
   const track = trackId();
-  if (closed(track) || keyFor(track)) return; // a beacon cannot carry the key, and a keyed run is not a visitor's
+  if (closed(track) || keyFor(track)) return; // no beacon for a keyed track
   if (sent.has(`${track}|${kind}`)) return;
   sent.add(`${track}|${kind}`);
   // An open also says which site linked here (the host alone, nothing when typed in or from this site), for the worker's log
@@ -562,8 +561,7 @@ export function onTrackChange(id) {
   fetchGhost(id);
 }
 
-/** Install the key for closed boards (see keyOf above): each track it opens gets its board and ghost afresh, and its best is
- * read again with the board's new state. Called once, by the module the page loads when it holds a key. */
+/** Set keyOf and addKey (see above): each track that then has a key gets its board and ghost afresh, and its best is read again. */
 export function setBoardKey(of, add) {
   keyOf = of; addKey = add;
   for (const t of tracks()) {

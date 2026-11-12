@@ -1,9 +1,10 @@
 // The entry sheet gives back the sheet it was opened from (Task 6 fix round, review M5): node qa/comp-return-smoke.mjs
 // Needs `PORT=8766 node qa/serve.mjs`. A saved, unposted Circuito Enzo lap is opened on the lap sheet (Map, Post my best),
-// the entry is opened from there and closed, and the lap sheet must be back with its Post button working. Every worker
-// request and every WebSocket is stubbed, so nothing reaches the live board or the live room.
+// the entry is opened from there and closed, and the lap sheet must be back with its Post button working. The page reaches no
+// outside host (qa/offline-guard.mjs): the worker is stubbed whole, every other host aborted, every WebSocket closed.
 import { chromium } from '/opt/homebrew/lib/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
+import { offlinePage } from './offline-guard.mjs';
 
 const KEY = '0123456789abcdef';
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -15,14 +16,18 @@ try {
     localStorage.setItem('eco-race-best:enzo-v1', JSON.stringify({ ms: 45210, splits: [4000, 8000, 12000, 16000, 20000, 24000, 28000, 32000, 36000, 40000], trace: null, posted: false, len: 1181, open: true }));
   });
   const p = await ctx.newPage();
-  await p.routeWebSocket(/.*/, (ws) => ws.close());
+  await offlinePage(p);
   const posts = [];
-  await p.route('**/race/**', (r) => {
+  const json = (r, body) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body), headers: { 'access-control-allow-origin': '*' } });
+  await p.route('https://copilot-watch.benryan.workers.dev/**', (r) => {
     const u = r.request().url();
-    if (u.includes('/race/time')) { posts.push(r.request().headers()['x-race-preview'] || null); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"rank":3,"best":true,"top":[{"name":"Aveli","ms":39120}]}', headers: { 'access-control-allow-origin': '*' } }); }
-    r.fulfill({ status: 200, contentType: 'application/json', body: u.includes('/top') ? '{"top":[]}' : '{"ghost":null}', headers: { 'access-control-allow-origin': '*' } });
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' } });
+    if (u.includes('/race/time')) { posts.push(r.request().headers()['x-race-preview'] || null); return json(r, { ok: true, rank: 3, best: true, top: [{ name: 'Aveli', ms: 39120 }] }); }
+    if (u.includes('/race/top')) return json(r, { top: [] });
+    if (u.includes('/race/ghost')) return json(r, { ghost: null });
+    if (u.includes('/comp/entered')) return json(r, { entered: false });
+    return json(r, { ok: true }); // race/event, arcade/top and anything else the world asks
   });
-  await p.route('**/comp/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"entered":false}', headers: { 'access-control-allow-origin': '*' } }));
   await p.goto(`http://localhost:8766/?track=enzo#key=${KEY}`);
   await p.waitForFunction(() => window.__eco, null, { timeout: 60000 });
   await p.waitForTimeout(800);

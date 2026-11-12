@@ -38,7 +38,7 @@ import { myCarDesign } from "./car-design.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
 import { celebrationNote, raceTrackHere, placeName } from "./race-live-math.js";
-import { celebrateOnce, takeKey, KEY_STORE, KEY_RE } from "./race-post.js";
+import { celebrateOnce, takeKey, heldKey, KEY_STORE } from "./race-post.js";
 import { setBoardKey } from "./race.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
@@ -777,20 +777,21 @@ export async function runWorld(entry) {
   dialogs.forEach(wireSheet);
   const registerSheet = (d) => { dialogs.push(d); wireSheet(d); };
   // A track's extra sheet (comp.js): its code loads only when this visitor passes the gate (track-math.js gateOpen: the track is
-  // shown to them, and its hidden flag is off or the page holds a key), so a visitor it is hidden from downloads none of it.
+  // shown to them, and its hidden flag is off or the page holds a key).
   // Until it has loaded (and for everyone else) `comp` is null and no button for it is drawn.
   const EXTRA_TRACK = "enzo-v1";
   let comp = null;
-  // A key the page holds (race-post.js): #key=<16 hex> is taken out of the address bar (path, query and the rest of the fragment
-  // kept) and kept for the tab under KEY_STORE; else the one kept already. A visitor with neither holds none.
+  // The fragment's key, else the tab's (race-post.js heldKey); one in the fragment is kept for the tab and taken out of the address bar
   const held = (() => {
+    let stored = null;
+    try { stored = sessionStorage.getItem(KEY_STORE); } catch {}
+    const key = heldKey(location.hash, stored);
     const taken = takeKey(location.hash);
     if (taken) {
       try { sessionStorage.setItem(KEY_STORE, taken.key); } catch { /* storage blocked: this page load only */ }
       try { history.replaceState(history.state, "", location.pathname + location.search + taken.hash); } catch {}
-      return taken.key;
     }
-    try { const k = sessionStorage.getItem(KEY_STORE); return k && KEY_RE.test(k) ? k : null; } catch { return null; }
+    return key;
   })();
   const extraTrack = () => tracks().find((t) => t.id === EXTRA_TRACK) ?? null;
   const compReady = (gateOpen(extraTrack(), visitorFlags(), held) ? import("./comp.js") : Promise.resolve(null)).then((m) => {

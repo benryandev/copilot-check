@@ -8,14 +8,11 @@ export const API = "https://copilot-watch.benryan.workers.dev";
 /** The line for a lap refused because another device holds this board name on the track (the worker's name_taken). */
 export const NAME_TAKEN = "That name is taken on this track. Use a different name on this device.";
 
-// ── A key for a closed board ──
-// A closed track's board can be opened by a 16 hex key the worker knows. The page may hold one in its address fragment
-// as #key=<16 hex> (never sent to a server) or keep it for the tab under KEY_STORE. Nothing here sends it: a module loaded later installs
-// the function that adds it to a request (race.js setBoardKey). With no key every request is built as before.
+// ── A 16 hex value from the address fragment or the tab's storage ──
 export const KEY_STORE = "eco-key";
 export const KEY_RE = /^[0-9a-f]{16}$/;
-/** `#key=<16 lower-case hex>` out of a fragment (location.hash): { key, hash } with the rest of the fragment as it was, or null.
- *  A fragment never reaches a server or a Referer; the query is never read. */
+/** The `key` parameter of a fragment, when it is 16 lower-case hex: { key, hash } with the fragment's other parts as they were,
+ *  or null. */
 export function takeKey(hash) {
   const parts = String(hash ?? "").replace(/^#/, "").split("&").filter(Boolean);
   const i = parts.findIndex((p) => p.startsWith("key="));
@@ -24,9 +21,9 @@ export function takeKey(hash) {
   parts.splice(i, 1);
   return { key, hash: parts.length ? "#" + parts.join("&") : "" };
 }
-/** The 16 hex key this page holds: the fragment's (`hash` is location.hash), else `stored` (KEY_STORE), else null. */
+/** takeKey's value from `hash`, else `stored` when it has the same form, else null. */
 export const heldKey = (hash, stored) => takeKey(hash)?.key ?? (typeof stored === "string" && KEY_RE.test(stored) ? stored : null);
-/** fetch's init with the key added by `add(init, key)`, or `init` itself (the very object) with no key or no `add`. */
+/** `add(init, key)`, or `init` itself (the very object) with no key or no `add`. */
 export const keyed = (init, key, add) => (key && add ? add(init, key) : init);
 
 // The body of POST /race/time: the trace goes as stored (its track's frame), the device token when there is one

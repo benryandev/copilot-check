@@ -55,10 +55,12 @@ test('heldKey: the fragment\'s key, else the one kept for the tab, else none', (
 });
 test('the runner takes the key out of the fragment, keeps it for the tab, cleans the address bar, and loads comp.js only behind the gate', () => {
   const r = src('ecosystem/js/runner.js');
+  assert.match(r, /const key = heldKey\(location\.hash, stored\);/, 'the tested function, not a copy of it');
   assert.match(r, /takeKey\(location\.hash\)/);
   assert.match(r, /sessionStorage\.setItem\(KEY_STORE, taken\.key\)/);
   assert.match(r, /history\.replaceState\(history\.state, "", location\.pathname \+ location\.search \+ taken\.hash\)/);
-  assert.match(r, /sessionStorage\.getItem\(KEY_STORE\)/);
+  assert.match(r, /stored = sessionStorage\.getItem\(KEY_STORE\)/);
+  assert.doesNotMatch(r, /KEY_RE/, 'no second copy of the form check');
   assert.match(r, /gateOpen\(extraTrack\(\), visitorFlags\(\), held\) \? import\("\.\/comp\.js"\)/);
   assert.match(r, /initComp\(\{[\s\S]*?\bkey: held\b/, 'the key handed to the sheet');
   assert.doesNotMatch(r, /^import[^\n]*comp(-math)?\.js/m, 'no static import');
