@@ -480,3 +480,14 @@ sheet labels the venue row ("on …") and leaves the hub row bare, and a `4001`/
 (chip "In another tab", aria-label "This device is driving in another tab", note shown, no reconnect in 5 s) while an ordinary
 close (1006) does reconnect. `NO_ROOM=1` stops after that section. Without it the smoke goes on to the live-room checks.
 The pure parts (`hiMessage`, `safeDevice`, which keep a blocked `localStorage` from stopping the `hi`) are in `qa/peers-unit.mjs`.
+
+## The competition sheet's browser-only proofs (final review, 12 Nov 2026)
+
+`pnpm test` pins the entry sheet's behaviours in the source (`qa/comp-wiring-unit.mjs`: the busy guard on a second click, Enter
+while confirming, the return to the sheet it was opened from, the entry button only for Circuito Enzo, the key on the
+organiser's lap post, the stale-read rule for the entered flag, the sheet held open while it saves), and the pure parts in
+`qa/comp-math-unit.mjs`. A pin fails when its line is removed; it does not prove the behaviour in a browser. Only the smokes do,
+and they need the local server and a browser, so they are not in `pnpm test`: `qa/comp-return-smoke.mjs` (the return to the
+opener, the key on the lap post), `qa/comp-lap-note-smoke.mjs` (the lap sheet's note) and `qa/shoot-comp.mjs` (every state at
+360 by 640 up to 1920, each sheet's controls clear of its action row once scrolled to, tap targets, contrast; `lap-plain` is
+the Raceway's lap sheet with no competition showing). The opening checklist runs them.
