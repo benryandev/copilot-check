@@ -2,8 +2,8 @@
 // the three floor laps as the page would post them and the human laps on the boards (the Raceway's two, the Lagoon's one).
 // Each tampered copy fails on the check named for it, and a lap under the floor is flagged.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os'; import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { makeSim, trackForCli } from '../tools/lapsim/sim.mjs';
 import { postedLap } from '../tools/lapsim/post-body.mjs';
@@ -36,18 +36,23 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // An honest lap with inputs the simulator's runLap has no channel for (the brake, reverse): the real car step (a fresh copy
 // of car.js, given the simulator's own colliders) following the floor line by runLap's pursuit, timed through the gates as
 // race.js raceTick times them, and the trace taken and closed as race.js takes and closes it. keysAt(state) returns the keys,
-// or null for the line's own throttle; latShift(s) moves the line sideways. Returns the posted body, the lap's wall contacts
-// and its lowest speed (negative: it reversed).
-async function drive(name, keysAt, { latShift = () => 0, dt = 1 / 60 } = {}) {
+// or null for the line's own throttle; latShift(s) moves the line sideways and latScale scales it (1 the floor line, 0 the
+// centreline); dt is the frame time, a number or a function of the frame's index (capped at 1/30 s, as runner.js caps it);
+// the car starts startBack m before the line at startSpeed (a negative startBack starts it past the line, so the lap timed
+// is a flying one, after a whole loop). Returns the posted body, the lap's wall contacts and its lowest speed (negative: it
+// reversed), or null when the car never finishes a lap (with need false; else the test fails).
+async function drive(name, keysAt, { latShift = () => 0, latScale = 1, dt = 1 / 60, startBack = 40, startSpeed = 24, need = true } = {}) {
   const track = await trackForCli(name), sim = await makeSim({ track }), line = json(`qa/fixtures/lapsim/${floorLine[name]}`);
   const { stepCar, colliders } = await loadStepCar(); colliders.push(...sim.colliders);
-  const lat0 = sim.pathFrom(line.ctrl, line.DS), latFn = (s) => lat0(s) + latShift(s), thr = line.thr ? sim.throttleFrom(line.thr, line.DS) : () => 1;
-  const LEN = sim.LEN, N = sim.N, s0 = LEN - 40, p0 = track.at(s0), l = latFn(s0), x0 = p0.x + p0.rx * l, z0 = p0.z + p0.rz * l, level = placeLevel(x0, z0, s0);
-  const car = { s: { x: x0, y: level ? groundHeight(x0, z0, level) : 0, z: z0, heading: Math.atan2(-p0.fx, -p0.fz), speed: 24, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, level },
+  const lat0 = sim.pathFrom(line.ctrl, line.DS), latFn = (s) => lat0(s) * latScale + latShift(s), thr = line.thr && latScale === 1 ? sim.throttleFrom(line.thr, line.DS) : () => 1;
+  const dtOf = typeof dt === 'function' ? dt : () => dt;
+  const LEN = sim.LEN, N = sim.N, s0 = (((LEN - startBack) % LEN) + LEN) % LEN, p0 = track.at(s0), l = latFn(s0), x0 = p0.x + p0.rx * l, z0 = p0.z + p0.rz * l, level = placeLevel(x0, z0, s0);
+  const car = { s: { x: x0, y: level ? groundHeight(x0, z0, level) : 0, z: z0, heading: Math.atan2(-p0.fx, -p0.fz), speed: startSpeed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, level },
     group: { position: { set() {} }, rotation: {} }, tilt: { rotation: {}, scale: { set() {} } }, wheels: [] };
   const S = car.s;
-  let clock = 0, hint = -1, sCar = s0, lap = { running: false, start: 0, next: 1 }, trace = [], splits = [], ms = null, wallHits = 0, minV = Infinity;
-  while (clock < 120 && ms === null) {
+  let clock = 0, frame = 0, hint = -1, sCar = s0, lap = { running: false, start: 0, next: 1 }, trace = [], splits = [], ms = null, wallHits = 0, minV = Infinity;
+  while (clock < 150 && ms === null) {
+    const h = Math.min(1 / 30, dtOf(frame++));
     const pr = sim.project(S.x, S.z, hint); hint = pr.i;
     let ds = pr.s - (sCar % LEN); if (ds < -LEN / 2) ds += LEN; if (ds > LEN / 2) ds -= LEN; sCar += ds;
     const tgt = sCar + Math.max(5, 9 * Math.max(0.6, Math.abs(S.speed) / 24)), tp = track.at(tgt), tl = latFn(((tgt % LEN) + LEN) % LEN);
@@ -55,7 +60,7 @@ async function drive(name, keysAt, { latShift = () => 0, dt = 1 / 60 } = {}) {
     const steer = Math.max(-1, Math.min(1, (2 * Math.max(Math.abs(S.speed), 1) * Math.sin(err)) / Math.max(L, 1) / 2.2)) * (S.speed < 0 ? -1 : 1);
     const sLap = ((sCar % LEN) + LEN) % LEN, keys = keysAt({ sLap, speed: S.speed, running: lap.running, clock }) ?? { up: thr(sLap) >= 0.5 };
     const px = S.x, pz = S.z, t0 = clock, was = !!S.wall;
-    stepCar(car, { ...keys, steer }, dt, sim.physics); clock += dt;
+    stepCar(car, { ...keys, steer }, h, sim.physics); clock += h;
     if (S.wall && !was && lap.running) wallHits++;
     if (lap.running) minV = Math.min(minV, S.speed);
     let started = false;
@@ -64,7 +69,7 @@ async function drive(name, keysAt, { latShift = () => 0, dt = 1 / 60 } = {}) {
       if (a < 0 === b < 0) continue;
       const u = a / (a - b), mx = px + (S.x - px) * u, mz = pz + (S.z - pz) * u;
       if (Math.abs((mx - g.x) * g.rx + (mz - g.z) * g.rz) > g.w) continue;
-      const fwd = b > a, t = t0 + dt * u;
+      const fwd = b > a, t = t0 + h * u;
       if (g.i === 0) {
         if (fwd && lap.running && lap.next > N) ms = Math.round((t - lap.start) * 1000);
         else if (fwd) { lap = { running: true, start: t, next: 1 }; splits = []; started = true; wallHits = 0; minV = Infinity; }
@@ -75,6 +80,7 @@ async function drive(name, keysAt, { latShift = () => 0, dt = 1 / 60 } = {}) {
     else if (started) trace = [traceSample(track, 0, S.x, S.z, S.heading)];
     else if (lap.running) { const e = (clock - lap.start) * 1000; if (e - trace.at(-1)[0] >= 100) trace.push(traceSample(track, Math.round(e), S.x, S.z, S.heading)); }
   }
+  if (ms === null && !need) return null;
   assert.ok(ms !== null, `${name}: the driven lap finishes`);
   return { body: { track: track.id, ms, splits, trace }, wallHits, minV };
 }
@@ -122,7 +128,8 @@ test('a wide line is a flag with where and how far, never a fail: the Enzo floor
 
 test('the boost is earned: the Enzo floor lap moved to skirt the ramp, keeping its boosted speed, fails for speed', async () => {
   const body = copy(await floorBody('enzo')), ctx = await reviewer('enzo-v1'), { track, sim, ramps } = ctx, r = ramps[0], lip = r.s + r.length;
-  assert.deepEqual(review(ctx, body, { measure: true }).rampsUsed.map((u) => u.s), [r.s], 'the real lap goes over the ramp');
+  const honest = review(ctx, body, { measure: true });
+  assert.deepEqual(honest.rampsUsed.map((u) => u.s), [r.s], 'the real lap goes over the ramp');
   // every sample from 40 m before the ramp to 40 m past its lip pulled to 1.5 m left of the centreline (the ramp is on the
   // right half), eased in and out over 30 m; times, headings and everything else kept
   body.trace = body.trace.map((p) => {
@@ -137,7 +144,9 @@ test('the boost is earned: the Enzo floor lap moved to skirt the ramp, keeping i
   assert.equal(res.pass, false);
   const f = res.fails.find((x) => x.check === 'speed');
   assert.ok(f, JSON.stringify(res.fails));
-  assert.ok(f.at.s > lip && f.at.s < lip + 150, `past the ramp (${JSON.stringify(f.at)})`);
+  // the span that fails runs over the stretch past the lip, where the real lap was boosted
+  const past = honest.rampsUsed[0].t + 1000; // a second past the lip on the real lap
+  assert.ok(f.at.from <= past && f.at.t >= past, `the failing span covers the stretch past the ramp (${JSON.stringify(f.at)}, ${past})`);
 });
 
 // The cases no real lap shows (Task 8 fix round): hard braking, a reverse and a wall scrape, driven on the real physics.
@@ -152,7 +161,7 @@ for (const [label, name, at, rev] of [
     const r = await drive(name, brakeStop(at, rev)), ctx = await reviewer(r.body.track), res = review(ctx, r.body, { measure: true });
     assert.ok(res.samples.some((q, i, a) => i && Math.hypot(q.x - a[i - 1].x, q.z - a[i - 1].z) < 0.05), 'the car stood still');
     if (rev) assert.ok(r.minV < -3, `it reversed (${r.minV})`);
-    assert.ok(res.worst.brake.value > 30, `the brake was tried hard (${JSON.stringify(res.worst.brake)})`);
+    assert.ok(res.worst.brake.peak.value > 30, `the brake was tried hard (${JSON.stringify(res.worst.brake.peak)})`);
     assert.deepEqual(res.fails, [], JSON.stringify(res.fails));
   });
 }
@@ -228,16 +237,32 @@ test('the CLI prints one line per row of a standings-shaped file, splits uncheck
   const a = humans['ninja1 23.034 (Raceway)'](), b = humans['board top 23.022 (Raceway)']();
   const rows = [b, a].map((g, i) => ({ rank: i + 1, name: `driver${i + 1}`, ms: g.ms, postedAt: 0, eligible: true, entry: null, trace: g.trace }));
   rows.push({ rank: 3, name: 'notrace', ms: 24000, postedAt: 0, eligible: true, entry: null, trace: null });
+  rows.push({ rank: 4, name: 'notime', ms: null, postedAt: 0, eligible: true, entry: null, trace: a.trace });
+  const k = (t) => Math.round(t * 0.9);
+  rows.push({ rank: 5, name: 'scaled', ms: k(b.ms), postedAt: 0, eligible: true, entry: null, trace: b.trace.map(([t, ...r]) => [k(t), ...r]) });
   writeFileSync(join(dir, 'standings.json'), JSON.stringify({ comp: 'test', track: 'realfi-v1', rows }));
-  const out = execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', join(dir, 'standings.json')], { encoding: 'utf8' });
-  const lines = out.trim().split('\n').filter((l) => /^\s*#?\d+\s/.test(l));
-  assert.equal(lines.length, 3, out);
-  assert.match(lines[0], /driver1.*23\.022.*PASS/);
-  assert.match(lines[1], /driver2.*23\.034.*PASS/);
-  assert.match(lines[2], /notrace.*FAIL.*trace/);
-  assert.match(out, /splits/i);
-  assert.match(lines[2], /needs a look$/);
-  assert.match(out, /A FAIL is evidence for the organiser to inspect, not a verdict\. A PASS means the car could have driven it/);
+  try {
+    const out = execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', join(dir, 'standings.json')], { encoding: 'utf8' });
+    const lines = out.trim().split('\n').filter((l) => /^\s*#?\d+\s/.test(l));
+    assert.equal(lines.length, 5, out);
+    assert.match(lines[0], /driver1.*23\.022.*PASS/);
+    assert.match(lines[1], /driver2.*23\.034.*PASS/);
+    assert.match(lines[2], /^#3 notrace 24\.000 FAIL: cannot be reviewed: the lap has no usable trace; needs a look$/);
+    assert.match(lines[3], /^#4 notime \? FAIL: cannot be reviewed: the lap has no time; needs a look$/);
+    assert.match(lines[4], /^#5 scaled 20\.720 FAIL \[under_floor, no_splits\] first: sampling \d+ ms short of the page's 100 ms gap, against 0 \(at [\d.]+ s, \d+ m round the lap\).*; also .*speed.*; needs a look$/); // units on a fail
+    assert.match(out, /splits/i);
+    assert.match(out, /A FAIL is evidence for the organiser to inspect, not a verdict\. A PASS means the car could have driven it/);
+    // a wrong or short track, or a missing file: one line on stderr and exit 2
+    for (const args of [[join(dir, 'standings.json'), '--track', 'realfi'], [join(dir, 'nope.json')]]) {
+      const bad = { comp: 'test', rows }; writeFileSync(join(dir, 'notrack.json'), JSON.stringify(bad));
+      const argv = args[1] === '--track' ? [join(dir, 'notrack.json'), '--track', 'realfi'] : args;
+      let e = null;
+      try { execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', ...argv], { encoding: 'utf8', stdio: 'pipe' }); } catch (x) { e = x; }
+      assert.ok(e, `${argv.join(' ')} exits non-zero`);
+      assert.equal(e.status, 2, `${argv.join(' ')}: exit 2`);
+      assert.equal(e.stderr.trim().split('\n').length, 1, `one line: ${e.stderr}`);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the CLI on the worker\'s standings answer (track and splits on each row): the file\'s track wins, splits are checked', () => {
@@ -250,6 +275,103 @@ test('the CLI on the worker\'s standings answer (track and splits on each row): 
   assert.match(lines[0], /^#1 fixture1 23\.022 PASS$/);
   assert.match(lines[1], /^#2 fixture2 23\.034 PASS$/);
   assert.match(lines[2], /^#3 fixture3 23\.022 PASS \[no_splits\]$/);
-  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL first: splits at .*gate 3.*needs a look$/);
+  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL first: splits [\d.]+ ms between split and trace against [\d.]+ \(at [\d.]+ s, \d+ m round the lap, gate 3, .*\); needs a look$/);
   assert.match(run('--track', 'lagoon-v2'), /--track lagoon-v2 ignored: the file says realfi-v1\nrealfi-v1: floor/);
 });
+
+
+// ---- Fix round 2 (the adversarial review of 12 Nov 2026) ----
+
+// B: rounding at the line. Sample 0 stands at the end of the frame that crossed the line and the last at the end of the
+// finish frame; either can round to a few centimetres behind the line. Honest laps on every track, at every frame rate the
+// page can run at, from many start phases (so the line falls at every point of a frame's step), each one must pass.
+const seeded = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const RATES = [['60 Hz', 1 / 60, 32], ['30 Hz', 1 / 30, 4], ['36 Hz', 1 / 36, 4], ['90 Hz', 1 / 90, 4], ['120 Hz', 1 / 120, 4], ['144 Hz', 1 / 144, 4], ['an uneven mix of 30 to 144 Hz', 'mix', 4]];
+for (const name of ['realfi', 'lagoon', 'enzo']) {
+  test(`honest flat-out laps on ${name} at 30 to 144 Hz and an uneven mix, from ${RATES.reduce((a, r) => a + r[2], 0)} start phases: every one passes`, async (t) => {
+    const ctx = await reviewer(ids[name]), failed = [];
+    let driven = 0;
+    for (const [label, rate, phases] of RATES) for (let k = 0; k < phases; k++) {
+      const rnd = seeded(k + 1), dt = rate === 'mix' ? () => 1 / (30 + rnd() * 114) : rate;
+      // the floor line where the pursuit can hold it (60 Hz and up), the centreline at 30 and 36 Hz (it cannot hold the floor's)
+      const r = await drive(name, () => null, { dt, startBack: 40 + k * 0.137, latScale: rate === 1 / 30 || rate === 1 / 36 ? 0 : 1, need: false });
+      if (!r) continue;
+      driven++;
+      const res = review(ctx, r.body);
+      if (!res.pass) failed.push(`${label} phase ${k}: ${JSON.stringify(res.fails)}`);
+    }
+    t.diagnostic(`${name}: ${driven} honest laps driven, ${failed.length} failed`);
+    assert.ok(driven >= 40, `enough laps driven (${driven})`); // the pursuit cannot always finish on the centreline at 30 and 36 Hz
+    assert.deepEqual(failed, [], `${failed.length} of ${driven} failed`);
+  });
+}
+test('honest laps from a standing start just behind the line, and backing over a checkpoint, pass on every track', async () => {
+  const cp = { realfi: 300, lagoon: 364, enzo: 298 }; // a checkpoint each (tracks.json)
+  for (const name of ['realfi', 'lagoon', 'enzo']) {
+    const ctx = await reviewer(ids[name]);
+    for (const back of [0.5, 0.3, 0.1]) {
+      const r = await drive(name, () => null, { startBack: back, startSpeed: 0 });
+      assert.deepEqual(review(ctx, r.body).fails, [], `${name} standing start ${back} m back`);
+    }
+    const r = await drive(name, brakeStop(cp[name] + 3, 2), { need: false }); // stop 3 m past it, 2 s of reverse back over it, then on
+    if (r) { assert.ok(r.minV < -5, 'it reversed'); assert.deepEqual(review(ctx, r.body).fails, [], `${name} backed over checkpoint at s ${cp[name]}`); }
+  }
+});
+
+// C: a flying lap (the car comes round at speed, over any ramp before the line, and the lap starts at the line with whatever
+// speed it has): its entry is bounded by the lap's own approach (the envelope along its end, through the ramps it went over)
+// The car starts far enough back to drive the end of the track at speed: over the last ramp before the line where there is one
+// (the Raceway's at s 445, Enzo's at s 925.5, whose boost carries onto the start straight), the Lagoon's last 150 m otherwise
+for (const [name, back] of [['realfi', 642 - 435], ['lagoon', 150], ['enzo', 1181 - 915]]) {
+  test(`a flying lap on ${name}, entered at speed over the end of the track, passes`, async () => {
+    const r = await drive(name, () => null, { startBack: back, startSpeed: 24 });
+    const res = review(await reviewer(ids[name]), r.body, { measure: true });
+    assert.deepEqual(res.fails, [], JSON.stringify(res.fails));
+  });
+}
+
+// A: the adversarial re-timing (the review's own method). Keep every position and heading of a real lap and shorten single gaps
+// greedily, 16, 8, 4, 2 then 1 ms, keeping a change while the review still passes it and the worker's own lap check
+// (copilot-watch src/race.js parseTime) accepts it. Each lap's limit is the fastest fake measured after fix round 2 (12 Nov 2026),
+// rounded up: before it, fakes passed at 2.75% to 3.43% under every lap. The floor laps, flat out with the throttle held and
+// every boost used, are within 0.15%. The human laps are not within 1%: a human lifts over the grass and lands later than the
+// earliest a 10 Hz trace without heights can rule out, and a copy of the same path with the throttle held and the earliest
+// landing is a lap the car could have driven (the report has the breakdown).
+const watch = [process.env.WATCH_DIR && resolve(process.env.WATCH_DIR), resolve('../copilot-watch-enzo'), resolve('../copilot-watch')].filter(Boolean).find((d) => existsSync(resolve(d, 'src/race.js')));
+async function workerCheck() {
+  if (!watch) return null;
+  const { parseTime } = await import(pathToFileURL(resolve(watch, 'src/race.js')).href);
+  const { openTracks } = await import(pathToFileURL(resolve(watch, 'src/race-tracks.js')).href);
+  const all = openTracks(JSON.parse(readFileSync(resolve(watch, 'src/tracks.json'), 'utf8')), []); // closed tracks too
+  return (track, b) => parseTime({ track, name: 'fixture', ms: b.ms, splits: b.splits, trace: b.trace }, (id) => all[id] ?? null).ok;
+}
+/** Gap q (sample q to q + 1) shortened by d ms: every later time moves with it, a split inside the gap keeps its share of it. */
+export function retimed(body, q, d) {
+  const t0 = body.trace[q][0], t1 = body.trace[q + 1][0], g = t1 - t0;
+  const map = (t) => (t <= t0 ? t : t >= t1 ? t - d : Math.round(t0 + ((t - t0) * (g - d)) / g));
+  return { ...body, ms: body.ms - d, trace: body.trace.map(([t, x, z, h]) => [map(t), x, z, h]), splits: body.splits.map(map) };
+}
+export function greedyFake(ctx, body, ok) {
+  for (const d of [16, 8, 4, 2, 1]) for (let q = 0; q < body.trace.length - 1; q++) {
+    const g = body.trace[q + 1][0] - body.trace[q][0];
+    if (g - d < (q === body.trace.length - 2 ? 1 : 1)) continue;
+    const c = retimed(body, q, d);
+    if (review(ctx, c).pass && ok(c)) body = c;
+  }
+  return body;
+}
+const realLaps = [['realfi floor', 'realfi', null, 0.2], ['lagoon floor', 'lagoon', null, 0.2], ['enzo floor', 'enzo', null, 0.2],
+  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json', 1.95], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json', 1.35],
+  ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json', 1.15]];
+for (const [label, name, file, limit] of realLaps) {
+  test(`re-timing the ${label} lap gap by gap: the fastest fake that passes the review and the worker is within ${limit}%`, async (t) => {
+    const check = await workerCheck();
+    if (!check) return t.skip('no copilot-watch checkout beside this one (WATCH_DIR)');
+    const src = file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
+    const body = { ms: src.ms, splits: src.splits, trace: src.trace };
+    assert.ok(review(ctx, body).pass && check(ids[name], body), 'the real lap passes both');
+    const fake = greedyFake(ctx, body, (c) => check(ids[name], c)), gain = (src.ms - fake.ms) / src.ms;
+    t.diagnostic(`${label}: ${src.ms} -> ${fake.ms} ms, ${src.ms - fake.ms} ms, ${(gain * 100).toFixed(2)}%`);
+    assert.ok(gain * 100 < limit, `${src.ms} -> ${fake.ms} (${(gain * 100).toFixed(2)}%)`);
+  });
+}
