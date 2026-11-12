@@ -125,12 +125,11 @@ test('RULES: sixteen sentences in order, dates built from COMP', () => {
   assert.equal(RULES.length, 16);
   const bneDate = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
   assert.ok(KEPT_NOTE.includes(`deleted on ${bneDate(COMP.expiresAt)}.`), 'the expiry comes from COMP');
-  assert.match(RULES[1], /closes at 10:00 Brisbane time on 24 December 2026\.$/, 'pins the actual close');
-  assert.ok(RULES[1].endsWith(bneDate(COMP.closesAt) + '.'));
+  assert.equal(RULES[1], 'The competition closes at 00:00 UTC on 24 December 2026.', 'pins the actual close, in UTC (Ben, 12 Nov 2026)');
   assert.ok(RULES[12].endsWith(`on ${bneDate(COMP.payAt)}.`), 'the pay date comes from COMP');
   assert.match(RULES[0], /500 STRIKE/);
-  assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /as it stood at the close/);
-  assert.match(RULES[3], /when the competition closes/); assert.match(RULES[4], /second device/i);
+  assert.match(RULES[2], /board stays open after that/); assert.match(RULES[2], /snapshot of the board is taken at the close/);
+  assert.equal(RULES[3], 'To win, you must enter before the competition closes, on the device you post your lap from.'); assert.match(RULES[4], /second device/i);
   assert.equal(RULES[5], 'Entries and laps are tied to the browser and device you enter on, so clearing its site data or changing browser starts again.');
   assert.match(RULES[6], /@StrikeDriveX and @strikeperps/); assert.match(RULES[6], /X handle/); assert.match(RULES[6], /wallet/i); assert.match(RULES[6], /agree to these rules/);
   assert.match(RULES[7], /^The five fastest eligible laps are checked against their recorded paths and what the car can do/);
