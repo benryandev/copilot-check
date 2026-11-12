@@ -5,7 +5,7 @@
 // length (copilot-watch src/race.js parseTime, parseTrace). This is the slower, stricter look an organiser runs on the few laps
 // that win something, before paying.
 //
-//   node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]
+//   node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>] [--board <board.json>]
 //
 // Its tests, qa/review-lap-unit.mjs, run in two modes. By default (in the suite, under a minute): a seeded sample of each honest
 // set (laps driven on the real car), the fixed-position fake search, the claimed-entry search on a coarse grid, for each lap
@@ -25,6 +25,13 @@
 // (rows and the standings' others): the closest is printed, and near_copy is raised at a looser 95% within 0.75 m, naming the
 // lap posted first. Measured (final-fix-report.md): honest chases of the ghost on the real car stay at or under 87% within
 // 0.75 m; a copy wobbled sideways by 0.5 m gets past the worker and is flagged here; by 1 m it is flagged by neither.
+// Round 2: two tight signals as well, one way from the reviewed lap: the share of its samples within 0.05 m of the other path
+// (the worker refuses at 50%, near_copy at 45%) and its longest stretch within 0.1 m (200 m, 150 m), so a lap that copies most
+// of another exactly and drives its own line for a little, or splices two laps, is caught; the flag says which signal fired
+// and where the copied stretch runs. --board <file> (GET /comp/board) compares each lap with every row on the board.
+// Not caught: a copy of a lap that has since left the board (replaced by its driver's faster lap): the original is nowhere.
+// On Circuito Enzo the worker counts an IPv6 address by its /64, so posts from one /64 share the post budget even while the
+// track is closed.
 // What a FAIL means: some window of the trace is past what the car can do, after allowing for what the sampling can hide. It
 // is evidence for the organiser to inspect, with where and by how much ("needs a look"), not a verdict on its own.
 //
@@ -137,7 +144,7 @@ import { topShare, turnRate, steerSurface, easeRate, EASE_NET, BRAKE_WATER, WATE
 import { BOOST_CAP, BOOST_MIN_AIR, boostedTop, boostFor } from "../../ecosystem/js/boost-math.js";
 import { loadStepCar } from "./car-node.mjs";
 import { takeoffVy } from "../../ecosystem/js/jump-math.js";
-import { pathMatch, isCopy, NEAR_D, NEAR_SHARE } from "./path-match.mjs";
+import { pathMatch, isCopy, tightOf, NEAR_D, NEAR_SHARE, NEAR_TIGHT, NEAR_RUN, TIGHT_D, RUN_D } from "./path-match.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const P = DEFAULT_PHYSICS;
@@ -639,24 +646,35 @@ function lapsOf(j, trackArg) {
   if (Array.isArray(j?.trace)) return { track: j.track ?? trackArg, rows: [{ rank: 1, name: j.name ?? "lap", ms: j.ms, splits: j.splits, trace: j.trace }] };
   throw new Error("not a standings answer, a ghost or a lap body");
 }
-// The closest other lap in the file to `r` (rows and others; path-match.js, the worker's own comparison): its share of samples
-// within NEAR_D m both ways (the smaller), the mean distance, and `copy` past NEAR_SHARE, looser than the worker's refusal, so a
-// copy nudged just enough to get onto the board is still shown. `earlier` names the lap posted first (postedAt).
+// The closest other lap to `r` among `pool` (the file's rows and others, and every row of --board; path-match.js, the worker's
+// own comparison): its share of samples within NEAR_D m both ways (the smaller) and the mean distance. near_copy (`copy`) fires
+// on any lap of the pool by the first of: the share both ways past NEAR_SHARE (looser than the worker's refusal, so a copy
+// nudged onto the board is still shown), or the tight signals one way from r (tightOf) past NEAR_TIGHT or NEAR_RUN, lower than
+// the worker's, which catch a lap that copies most of another and drives its own line for a little, or a splice. `why` says
+// which, with where the copied stretch runs; `earlier` names the lap posted first (postedAt).
+const same = (a, b) => a === b || (a.name === b.name && a.ms === b.ms && a.postedAt === b.postedAt && a.postedAt !== undefined);
 function closestOf(r, pool) {
-  let best = null;
+  if (!Array.isArray(r.trace)) return null;
+  let best = null, copy = null;
   for (const o of pool) {
-    if (o === r || !Array.isArray(r.trace)) continue;
+    if (same(o, r)) continue;
     const m = pathMatch(r.trace, o.trace, { d: NEAR_D });
     if (!m) continue;
     const share = Math.min(m.ab, m.ba);
     if (!best || share > best.share || (share === best.share && m.mean < best.mean)) best = { other: o, share, mean: m.mean };
+    if (copy) continue;
+    const t = tightOf(r.trace, o.trace), where = `the copied stretch runs from ${t.from} to ${t.to} m round the lap`;
+    if (t.tight >= NEAR_TIGHT) copy = { other: o, why: `tight: ${Math.round(t.tight * 100)}% of its samples within ${TIGHT_D} m; ${where}` };
+    else if (t.run >= NEAR_RUN) copy = { other: o, why: `run: ${t.run} m within ${RUN_D} m; ${where}` };
+    else if (isCopy(r.trace, o.trace, { d: NEAR_D, share: NEAR_SHARE })) copy = { other: o, why: `share: ${Math.round(share * 100)}% within ${NEAR_D} m both ways` };
   }
   if (!best) return null;
-  best.copy = isCopy(r.trace, best.other.trace, { d: NEAR_D, share: NEAR_SHARE });
-  const a = r.postedAt, b = best.other.postedAt;
-  best.earlier = !(Number.isFinite(a) && Number.isFinite(b)) ? "which was posted first is not in the file"
-    : a === b ? "both posted at the same moment" : `the earlier lap is ${(a < b ? r : best.other).name}'s`;
-  return best;
+  if (copy) {
+    const a = r.postedAt, b = copy.other.postedAt;
+    copy.earlier = !(Number.isFinite(a) && Number.isFinite(b)) ? "which was posted first is not in the file"
+      : a === b ? "both posted at the same moment" : `the earlier lap is ${(a < b ? r : copy.other).name}'s`;
+  }
+  return { ...best, copy };
 }
 // A fail in words, with its units: the check, the value against its limit, where (seconds into the lap, metres round it)
 const describe = (f) => {
@@ -669,8 +687,9 @@ const describe = (f) => {
 const fail = (msg) => { console.error(msg); return 2; };
 export async function main(argv) {
   const ti = argv.indexOf("--track"), trackArg = ti >= 0 ? argv[ti + 1] : undefined;
-  const file = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--track");
-  if (!file) return fail("usage: node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]");
+  const bi = argv.indexOf("--board"), boardArg = bi >= 0 ? argv[bi + 1] : undefined; // GET /comp/board's answer: every row on the board
+  const file = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--track" && argv[i - 1] !== "--board");
+  if (!file) return fail("usage: node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>] [--board <board.json>]");
   let laps;
   try { laps = lapsOf(JSON.parse(readFileSync(file, "utf8")), trackArg); } catch (e) { return fail(`cannot read ${file}: ${e.code === "ENOENT" ? "no such file" : e.message}`); }
   const { track, rows } = laps;
@@ -681,14 +700,19 @@ export async function main(argv) {
   try { ctx = await reviewer(track); } catch { return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v2 or enzo-v1`); }
   console.log(`${track}: floor ${fmt(ctx.floorMs)}${track === "enzo-v1" ? "; no human lap on this track yet, its bounds are the car's and the rounding's, tried on its floor lap and the other tracks' human laps" : ""}`);
   if (rows.some((r) => !Array.isArray(r.splits))) console.log("splits: missing for some laps in the file; those laps are reviewed without the split check (flag no_splits)");
-  const pool = [...rows, ...(laps.others ?? [])].filter((r) => Array.isArray(r.trace));
+  let board = [];
+  if (boardArg) {
+    try { board = lapsOf(JSON.parse(readFileSync(boardArg, "utf8")), track).rows; } catch (e) { return fail(`cannot read ${boardArg}: ${e.code === "ENOENT" ? "no such file" : e.message}`); }
+    console.log(`--board: each lap is compared with the ${board.length} rows of ${boardArg} as well`);
+  }
+  const pool = [...rows, ...(laps.others ?? []), ...board].filter((r) => Array.isArray(r.trace));
   for (const r of rows) {
     const res = review(ctx, { ms: r.ms, splits: r.splits, trace: r.trace });
     const near = closestOf(r, pool);
     if (near?.copy) res.flags.push("near_copy");
     const flag = (f) => (f === "wide_line" && res.wideLine ? `wide_line ${res.wideLine.off} m off the centreline at ${res.wideLine.s} m round the lap, ${(res.wideLine.t / 1000).toFixed(3)} s`
       : f === "fast_entry" && res.fastEntry ? `fast_entry: crosses the line at ${res.fastEntry.entry} m/s or more, where a flying lap round this track carries at most ${res.fastEntry.approach}; a run-up from elsewhere, or a claimed one`
-      : f === "near_copy" ? `near_copy of ${near.other.name}, ${near.earlier}` : f);
+      : f === "near_copy" ? `near_copy of ${near.copy.other.name} (${near.copy.why}), ${near.copy.earlier}` : f);
     const flags = res.flags.length ? ` [${res.flags.map(flag).join(", ")}]` : "";
     const head = `#${r.rank} ${r.name} ${fmt(r.ms)}`;
     if (res.fails[0]?.check === "trace") { console.log(`${head} FAIL: ${res.fails[0].note}; needs a look`); continue; }

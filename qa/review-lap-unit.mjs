@@ -286,11 +286,11 @@ test('the CLI on the worker\'s standings answer (track and splits on each row): 
   assert.match(out, /^realfi-v1: floor 22\.914/m);
   assert.equal(lines.length, 4, out);
   // rows 1 and 3, and 2 and 4, are the same laps under two names: each pair is flagged near_copy (C1)
-  assert.match(lines[0], /^#1 fixture1 23\.022 PASS \[near_copy of fixture3, [^\]]+\]$/);
-  assert.match(lines[1], /^#2 fixture2 23\.034 PASS \[near_copy of fixture4, [^\]]+\]$/);
-  assert.match(lines[2], /^#3 fixture3 23\.022 PASS \[no_splits, near_copy of fixture1, [^\]]+\]$/);
+  assert.match(lines[0], /^#1 fixture1 23\.022 PASS \[near_copy of fixture3 [^\]]+\]$/);
+  assert.match(lines[1], /^#2 fixture2 23\.034 PASS \[near_copy of fixture4 [^\]]+\]$/);
+  assert.match(lines[2], /^#3 fixture3 23\.022 PASS \[no_splits, near_copy of fixture1 [^\]]+\]$/);
   assert.match(out, /^  closest: fixture3 23\.022, 100% within 0\.75 m, mean 0\.00 m$/m);
-  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL \[near_copy of fixture2, [^\]]+\] first: splits [\d.]+ ms between split and trace against [\d.]+ ms \(at [\d.]+ s, \d+ m round the lap, gate 3, .*\); needs a look$/);
+  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL \[near_copy of fixture2 [^\]]+\] first: splits [\d.]+ ms between split and trace against [\d.]+ ms \(at [\d.]+ s, \d+ m round the lap, gate 3, .*\); needs a look$/);
   assert.match(run('--track', 'lagoon-v2'), /--track lagoon-v2 ignored: the file says realfi-v1\nrealfi-v1: floor/);
 });
 
@@ -675,7 +675,7 @@ test('a copy wobbled 0.5 m passes the worker\'s copy check and the review flags 
   try {
     writeFileSync(f, JSON.stringify(file));
     const out = execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', f], { encoding: 'utf8' });
-    assert.match(out, /^#1 Copier [\d.]+ (PASS|FAIL)[^\n]*\[[^\]]*near_copy of Leader, the earlier lap is Leader's[^\]]*\]/m, out);
+    assert.match(out, /^#1 Copier [\d.]+ (PASS|FAIL)[^\n]*\[[^\]]*near_copy of Leader \(share: 100% within 0\.75 m both ways[^)]*\), the earlier lap is Leader's[^\]]*\]/m, out);
     assert.match(out, new RegExp(`^  closest: Leader [\\d.]+, 100% within ${NEAR_D} m, mean 0\\.3\\d m$`, 'm'), out);
     // an honest pair (the Raceway's two human laps) is shown as closest but not flagged
     const h1 = ghost('qa/fixtures/lapsim/ghost-ninja1-23034.json'), h2 = ghost('qa/fixtures/comp/ghost-realfi-23022.json');
@@ -689,4 +689,22 @@ test("the lap review's path comparison is the worker's src/path-match.js byte fo
   const here = new URL('..', import.meta.url).pathname, file = resolve(here, process.env.WATCH_DIR || '../copilot-watch', 'src/path-match.js');
   if (!existsSync(file)) return t.skip('no worker checkout beside this one');
   assert.equal(readFileSync(resolve(here, 'tools/lapsim/path-match.mjs'), 'utf8'), readFileSync(file, 'utf8'));
+});
+
+// ---- round 2 (N1, N2): the tight signals, and the whole board through --board ----
+test('the review flags a lap that copies 92% of another exactly, says which signal fired and where, and reads the whole board with --board', async () => {
+  const orig = await floorBody('enzo'), r1 = (v) => Math.round(v * 10) / 10, n = orig.trace.length;
+  let s = 0;
+  const part = orig.trace.map((p, i, G) => { const q = G[Math.min(n - 1, i + 1)], o = G[Math.max(0, i - 1)], dx = q[1] - o[1], dz = q[2] - o[2], L = Math.hypot(dx, dz) || 1; const u = i / (n - 1), w = u > 0.4 && u < 0.48 ? 1.5 * Math.sin((Math.PI * (u - 0.4)) / 0.08) : 0; return [p[0], r1(p[1] + (w * dz) / L), r1(p[2] - (w * dx) / L), p[3]]; });
+  const dir = mkdtempSync(join(tmpdir(), 'board-')), f = join(dir, 's.json'), b = join(dir, 'b.json');
+  try {
+    // the original is only on the board file, not in the standings
+    writeFileSync(f, JSON.stringify({ comp: 'enzo-2026', track: 'enzo-v1', rows: [{ rank: 1, name: 'Copier', ms: orig.ms, postedAt: 2000, splits: orig.splits, trace: part }], others: [] }));
+    writeFileSync(b, JSON.stringify({ comp: 'enzo-2026', track: 'enzo-v1', rows: [{ name: 'Copier', ms: orig.ms, postedAt: 2000, splits: orig.splits, trace: part }, { name: 'Leader', ms: orig.ms + 300, postedAt: 1000, splits: orig.splits, trace: orig.trace }] }));
+    const alone = execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', f], { encoding: 'utf8' });
+    assert.doesNotMatch(alone, /near_copy/, 'nothing to compare with in the standings alone');
+    const out = execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', f, '--board', b], { encoding: 'utf8' });
+    assert.match(out, /^#1 Copier [\d.]+ (PASS|FAIL)[^\n]*near_copy of Leader \(tight: 9\d% of its samples within 0\.05 m; the copied stretch runs from \d+ to \d+ m round the lap\), the earlier lap is Leader's/m, out);
+    assert.match(out, /^  closest: Leader /m);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
