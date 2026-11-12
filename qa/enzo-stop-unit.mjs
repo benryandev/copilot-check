@@ -136,3 +136,19 @@ test('shown: every other stop is listed exactly as before', () => {
   for (const key of STOPS.map((s) => s.key).filter((k) => k !== 'circuito-enzo')) assert.equal(page.includes(`id="stop-${key}"`), hid.includes(`id="stop-${key}"`), key);
   assert.match(page, /id="track-lagoon"/);
 });
+
+// Ben, 12 Nov 2026 (a screenshot of the stop on the live hidden build): Circuito Enzo's race control wore RealFi's logo and coin,
+// because the pit box shape drew them for every stop that uses it.
+test('the pit box wears the brand of its own stop: Lorenzo\'s wordmark on Circuito Enzo, RealFi\'s on the Raceway', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.equal(STOPS.find((s) => s.key === 'circuito-enzo').brand, 'lorenzo');
+  assert.equal(STOPS.find((s) => s.key === 'raceway').brand, undefined, 'the Raceway is unchanged');
+  const src = readFileSync('ecosystem/js/build.js', 'utf8');
+  const fn = /\n  pitbox\(g, A, stop\) \{[\s\S]*?\n  \},\n/.exec(src)?.[0];
+  assert.ok(fn, 'pitbox takes its stop');
+  assert.match(fn, /stop\?\.brand === "lorenzo"/);
+  assert.match(fn, /lorenzoPanel\(\)/);
+  assert.match(fn, /stop\?\.brand === "lorenzo" \? lorenzoPanel\(\) : realfiPanel\(\)/, 'the panel is one or the other');
+  assert.ok(fn.indexOf('if (stop?.brand === "lorenzo") return') > 0 && fn.indexOf('if (stop?.brand === "lorenzo") return') < fn.indexOf('realfiCoin()'), 'a Lorenzo box returns before RealFi\'s coin is made');
+  assert.match(src, /function lorenzoPanel\(\)[\s\S]{0,900}lorenzo-logo\.svg/);
+});
