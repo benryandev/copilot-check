@@ -71,6 +71,16 @@ test('nothing every visitor loads names the entry sheet, its prize or its key', 
   }
 });
 
+// The style sheets every visitor loads (ecosystem/index.html's links) say nothing of who runs the sheet or what its address is
+// for, in a rule or a comment (final site review M4)
+const CSS_WORDS = /wallet|organis|entry form|competition|prize|preview/i;
+test('the style sheets every visitor loads name no wallet, organiser, entry form or prize', () => {
+  const html = readFileSync(resolve(root, 'ecosystem/index.html'), 'utf8');
+  const sheets = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/([^"?]+\.css)/g)].map((m) => m[1]);
+  assert.ok(sheets.includes('ecosystem/ecosystem.css') && sheets.includes('css/br.css'), sheets.join());
+  for (const f of sheets) readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => assert.doesNotMatch(line, CSS_WORDS, `${f}:${i + 1} ${line.trim().slice(0, 140)}`));
+});
+
 test('the runner loads the sheet only through a dynamic import behind the gate', () => {
   const r = readFileSync(resolve(root, 'ecosystem/js/runner.js'), 'utf8');
   assert.match(r, /gateOpen\(extraTrack\(\), visitorFlags\(\), held\) \? import\("\.\/comp\.js"\)/);
