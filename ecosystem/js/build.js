@@ -272,18 +272,20 @@ const SHAPES = {
     return 9;
   },
   // The raceway's race control: a booth with a glass upper floor looking over the start straight
-  pitbox(g, A) {
+  pitbox(g, A, stop) {
     g.add(box(8, 3.4, 5, M.build, 0, 0, 0), box(8.4, 0.3, 5.4, A, 0, 3.4, 0));
     g.add(box(7.2, 2.2, 4.4, M.glass, 0, 3.7, 0), box(8.6, 0.4, 5.6, M.trim, 0, 5.9, 0));
     g.add(box(2, 2.6, 0.2, M.trim, 0, 0, 2.55));
-    // RealFi's full logo across the glass floor, front (pad and start straight) and back (Ben, 30 Oct)
+    // The logo across the glass floor, front (pad and start straight) and back, is the stop's own brand's
+    const panelMat = stop?.brand === "lorenzo" ? lorenzoPanel() : realfiPanel();
     for (const side of [1, -1]) {
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.9), realfiPanel());
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.9), panelMat);
       panel.position.set(0, 3.7 + 1.1, side * 2.21);
       if (side < 0) panel.rotation.y = Math.PI;
       g.add(panel);
     }
-    // RealFi's mark turning on a pole above the roof, like Strike's on HQ (Ben, 30 Oct)
+    if (stop?.brand === "lorenzo") return 8.2; // Circuito Enzo's box: Lorenzo's wordmark on the glass and no coin (its kit has no round mark of its own)
+    // RealFi's full logo above (Ben, 30 Oct) and its mark turning on a pole above the roof, like Strike's on HQ (Ben, 30 Oct)
     g.add(cyl(0.18, 2.2, M.trim, 0, 6.3, 0, 8));
     const coin = realfiCoin();
     coin.position.y = 6.3 + 2.2 + 1.9;
@@ -1180,6 +1182,34 @@ function realfiPanel() {
   realfiLogo.then(() => redraw());
   panelMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   return panelMat;
+}
+
+// Lorenzo's lockup (img/lorenzo-logo.svg, white, from its brand kit), white on the kit's deep teal, for Circuito Enzo's race-control
+// booth. Loaded only when that booth is built, and the track's name stands in if the file does not load.
+let lorenzoPanelMat = null;
+function lorenzoPanel() {
+  if (lorenzoPanelMat) return lorenzoPanelMat;
+  const img = new Image();
+  const { tex, redraw } = canvasTexture(1024, 286, (ctx, w, h) => {
+    ctx.fillStyle = "#005e72"; // sponsor-math.js LORENZO.band
+    ctx.fillRect(0, 0, w, h);
+    if (img.complete && img.naturalWidth) {
+      const k = Math.min((w - 240) / 194, (h - 100) / 52); // the lockup's own proportions (194 by 52), centred
+      ctx.drawImage(img, (w - 194 * k) / 2, (h - 52 * k) / 2, 194 * k, 52 * k);
+    } else {
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "600 96px 'Geist', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Circuito Enzo", w / 2, h / 2);
+    }
+  });
+  img.onload = () => redraw();
+  img.onerror = () => console.warn("[eco] Lorenzo logo didn't load");
+  img.src = "/ecosystem/img/lorenzo-logo.svg";
+  redraw();
+  lorenzoPanelMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  return lorenzoPanelMat;
 }
 
 // RealFi's mark on a coin (img/realfi-mark.svg: the rings and line from their logo), the size of HQ's
