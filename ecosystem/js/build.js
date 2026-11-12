@@ -2,9 +2,9 @@
 
 import * as THREE from "../vendor/three.module.min.js";
 import { glowIntensity } from "./post.js";
-import { ROADS, layoutStops, boardSpot, isMonument } from "./content.js";
+import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT } from "./content.js";
 import { LABELS } from "./data.js";
-import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks } from "./terrain.js";
+import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks, cobbleMaterial } from "./terrain.js";
 import { hiddenDistrict } from "./track-math.js";
 import { tint, setDark } from "./colours.js";
 import { benchSpots } from "./furniture-math.js";
@@ -12,6 +12,7 @@ import { jumpSignSpot } from "./jump-math.js";
 import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { markLive, markKeep, moved } from "./freeze.js";
 import { createColliderGrid } from "./collider-grid.js";
+import { metreUVs } from "./cobbles.js";
 
 // Everything in a district lives in its group, so far-away districts can be skipped when drawing
 export const districtGroups = {};
@@ -292,6 +293,78 @@ const SHAPES = {
     g.add(coin);
     if (!reduceMotion) { markLive(coin); animated.push((t) => (coin.rotation.y = t * 0.9)); }
     return 12.4;
+  },
+  // Circuito Enzo's race control (Ben, 12 Nov 2026: the pit box read as a shed in a field). Twice the width, in Lorenzo's teals:
+  // a ground floor with two garage doors and a 1-2-3 podium under the terrace, a glass upper deck behind a railed terrace that
+  // looks over the start straight, a roof band with the wordmark front and back, flags at the corners, and the disc on a tall
+  // mast so it shows over the gantry. Everything solid stays inside one 17 by 8.5 m footprint, which is its collider. The
+  // forecourt and the cobbled path to the straight are laid after the collider is measured (userData.ground, buildStops).
+  racecontrol(g, A, stop) {
+    const deep = LORENZO_MAT.deep(), teal = LORENZO_MAT.teal();
+    // Ground floor
+    g.add(box(16, 3.6, 6, M.build, 0, 0, -1));
+    for (const x of [-5.2, 5.2]) g.add(box(3.6, 2.7, 0.2, M.trim, x, 0, 2.05)); // garage doors
+    g.add(box(16.2, 0.3, 6.2, teal, 0, 3.3, -1)); // a teal line under the terrace
+    // The terrace: a slab over the front, on four columns, with a rail
+    g.add(box(17, 0.35, 8.4, deep, 0, 3.6, -0.3));
+    for (const x of [-7.9, -3.2, 3.2, 7.9]) g.add(box(0.5, 3.6, 0.5, M.build, x, 0, 3.5));
+    g.add(box(17, 0.1, 0.1, M.trim, 0, 4.95, 3.8));
+    for (let x = -8.4; x <= 8.41; x += 1.4) g.add(box(0.08, 1, 0.08, M.trim, x, 3.95, 3.8));
+    for (const x of [-8.45, 8.45]) g.add(box(0.1, 0.1, 5.4, M.trim, x, 4.95, 1.1));
+    // The glass upper deck, its roof band and cap
+    g.add(box(12.4, 3, 4.6, M.glass, 0, 3.95, -1.7));
+    for (const x of [-6.2, -2.1, 2.1, 6.2]) g.add(box(0.22, 3, 0.22, M.trim, x, 3.95, 0.6)); // mullions on the front
+    g.add(box(13.2, 1.8, 5.4, deep, 0, 6.95, -1.7));
+    g.add(box(13.8, 0.25, 6, M.trim, 0, 8.75, -1.7));
+    const panelMat = stop?.brand === "lorenzo" ? lorenzoPanel() : realfiPanel();
+    for (const side of [1, -1]) {
+      // The band's long faces are unlit in the panel's own teal, so the wordmark sits on one even field, not in a paler box
+      const field = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 1.8), LORENZO_MAT.field());
+      field.position.set(0, 6.95 + 0.9, -1.7 + side * 2.705);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.7), panelMat); // the lockup's canvas is 1024 by 286
+      panel.position.set(0, 6.95 + 0.9, -1.7 + side * 2.72);
+      if (side < 0) { field.rotation.y = Math.PI; panel.rotation.y = Math.PI; }
+      g.add(field, panel);
+    }
+    // The podium, under the terrace between the middle columns
+    for (const [x, h, n] of [[0, 1.3, "1"], [-1.9, 0.95, "2"], [1.9, 0.65, "3"]]) {
+      g.add(box(1.9, h, 1.5, M.build, x, 0, 2.85));
+      g.add(box(1.92, 0.14, 1.52, teal, x, h - 0.14, 2.85));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), podiumNumber(n));
+      face.position.set(x, (h - 0.14) / 2, 3.61);
+      g.add(face);
+    }
+    // Flags at the four corners
+    for (const [x, z] of [[-8.2, 3.6], [8.2, 3.6], [-8.2, -4.2], [8.2, -4.2]]) {
+      g.add(cyl(0.07, 9.5, M.trim, x, 0, z, 6));
+      g.add(box(1.9, 1.15, 0.04, teal, x - Math.sign(x) * 1.0, 8.3, z));
+    }
+    // The disc on its mast
+    g.add(cyl(0.22, 4.4, M.trim, 0, 9, -1.7, 8));
+    const coin = stop?.brand === "lorenzo" ? lorenzoCoin() : realfiCoin();
+    coin.scale.setScalar(1.35);
+    coin.position.set(0, 9 + 4.4 + 1.9 * 1.35, -1.7);
+    g.add(coin);
+    if (!reduceMotion) { markLive(coin); animated.push((t) => (coin.rotation.y = t * 0.9)); }
+    // The forecourt and the path: cobbles on the levelled ground (content.js FLATS), drawn only, so the car grips as on the
+    // grass they cover and no lap line changes. A teal rim round the forecourt and a teal line down each side of the path.
+    const F = ENZO_FORECOURT, cobble = cobbleMaterial() ?? M.build, flat = (geo, mat, y, z) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(0, y, z);
+      m.receiveShadow = true;
+      return m;
+    };
+    const discGeo2 = new THREE.CircleGeometry(F.radius, 64), pathLen = F.pathTo - F.centre, pathGeo = new THREE.PlaneGeometry(F.pathHalf * 2, pathLen);
+    metreUVs(discGeo2); metreUVs(pathGeo);
+    const line = new THREE.MeshBasicMaterial({ color: 0x0095ab });
+    g.userData.ground = [
+      flat(discGeo2, cobble, 0.08, F.centre),
+      flat(pathGeo, cobble, 0.075, F.centre + pathLen / 2),
+      flat(new THREE.RingGeometry(F.radius - 0.45, F.radius, 96), line, 0.12, F.centre),
+      ...[-1, 1].map((sd) => { const m = flat(new THREE.PlaneGeometry(0.25, F.pathTo - F.centre - F.radius), line, 0.12, (F.pathTo + F.centre + F.radius) / 2); m.position.x = sd * (F.pathHalf - 0.125); return m; }),
+    ];
+    return 9 + 4.4 + 3.8 * 1.35;
   },
   // Builders' Row: a shopfront with the project's name over the door
   shop(g, A, stop) {
@@ -798,6 +871,33 @@ const clockHand = new THREE.MeshBasicMaterial({ color: 0x111111 });
 // Resolves once every model started so far has loaded (or failed)
 export const modelsReady = () => Promise.allSettled([...loading.values()]);
 
+// Lorenzo's two teals as lit materials (sponsor-math.js LORENZO.accent and LORENZO.band), made once, the same in both themes
+const LORENZO_MAT = (() => {
+  let deep = null, teal = null, field = null;
+  return {
+    deep: () => (deep ??= new THREE.MeshStandardMaterial({ color: 0x005e72, roughness: 0.6 })),
+    teal: () => (teal ??= new THREE.MeshStandardMaterial({ color: 0x0095ab, roughness: 0.5 })),
+    field: () => (field ??= new THREE.MeshBasicMaterial({ color: 0x005e72, toneMapped: false })),
+  };
+})();
+const podiumFaces = new Map();
+function podiumNumber(n) {
+  if (!podiumFaces.has(n)) {
+    const { tex, redraw } = canvasTexture(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = "#005e72";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 96px 'Geist Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(n, w / 2, h / 2 + 6);
+    });
+    redraw();
+    document.fonts?.ready.then(() => redraw());
+    podiumFaces.set(n, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  }
+  return podiumFaces.get(n);
+}
 const FALLBACK = ["dome", "vault", "kiosk", "pillar", "coins", "arch", "tower", "twin", "cluster"];
 export function buildStops(scene) {
   const placed = layoutStops();
@@ -820,6 +920,7 @@ export function buildStops(scene) {
     const height = SHAPES[shape](g, A, stop);
     parent.add(g);
     const bb = addCollider(g); // before the label, whose sprite would widen the box
+    for (const m of g.userData.ground ?? []) g.add(m); // paving laid round a building, never part of its collider
     const colliderIndex = colliders.length - 1;
     if (!isMonument(stop)) makeLabel(stop.name, d.colour, height + 2.2, g); // a monument's name is on its base
     const modelFile = MODELS[stop.shape] || MODELS[shape]; // a landmark may have no blockout shape of its own

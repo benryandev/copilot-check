@@ -174,3 +174,22 @@ test('the stop and its pad stand on level ground, and the start straight is unto
   }
   assert.ok(Math.abs(T.terrainHeight(fx, fz)) < 0.02, 'the straight it faces is level, as a road is');
 });
+
+// Ben, 12 Nov 2026: a grander race control with a cobbled forecourt and a path to the start straight. The paving lies on level
+// ground all the way to the tarmac, and no tree stands on it.
+test('race control: its forecourt and the path to the straight are level, clear of trees, and reach the tarmac', async () => {
+  const { ENZO_FORECOURT: F } = await import('../ecosystem/js/content.js');
+  assert.equal(stop.shape, 'racecontrol');
+  const [sx, sz] = stop.pos, [fx, fz] = stop.face, l = Math.hypot(fx - sx, fz - sz), dx = (fx - sx) / l, dz = (fz - sz) / l;
+  const at = (along, across) => [sx + dx * along - dz * across, sz + dz * along + dx * across];
+  for (let along = F.centre; along <= F.pathTo; along += 1) for (const across of [-F.pathHalf, 0, F.pathHalf]) {
+    const [x, z] = at(along, across);
+    assert.ok(Math.abs(T.terrainHeight(x, z)) < 0.02, `the path is level ${along} m along, ${across} m across`);
+    assert.ok(T.onFlat(x, z), 'and counted as levelled ground, which trees keep off');
+  }
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 12) {
+    const [x, z] = at(F.centre + Math.cos(a) * F.radius, Math.sin(a) * F.radius);
+    assert.ok(Math.abs(T.terrainHeight(x, z)) < 0.02, 'the forecourt is level to its rim');
+  }
+  assert.ok(Math.abs(l - ENZO.half - F.pathTo) < 1, `the path ends at the tarmac's edge (${(l - ENZO.half).toFixed(1)} m from the stop)`);
+});

@@ -11,7 +11,7 @@
 // pure maths modules only, so node can build it (qa/trees-unit.mjs).
 
 import * as THREE from "../vendor/three.module.min.js";
-import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, racewayOf, jumps, stops, builderSlots, tracks, WORLD, RIDGE_ROAD, RIDGE_FADE, WATER_LEVEL } from "./terrain.js";
+import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, racewayOf, jumps, stops, builderSlots, tracks, WORLD, RIDGE_ROAD, RIDGE_FADE, WATER_LEVEL, onFlat } from "./terrain.js";
 import { flightRange } from "./jump-math.js";
 import { stuntPose } from "./stunt-math.js";
 import { BOOST_CAP } from "./boost-math.js";
@@ -56,6 +56,7 @@ const segD = (s, x, z) => { const vx = s.bx - s.ax, vz = s.bz - s.az, u = Math.m
 /** Whether a trunk may stand at (x, z) in the configured world. `skip` (worldClear's) leaves out a late track's roads and
  * raceway, as if it were not in the world. */
 function clear(x, z, open, skip = null) {
+  if (onFlat(x, z, 2)) return false; // levelled, paved ground (a stop's forecourt and path): no trunk on it or at its edge
   const info = roadInfo(x, z, 30);
   if (info.d - info.half <= TREES.roadClear) {
     if (!skip?.roads.has(info.road)) return false;

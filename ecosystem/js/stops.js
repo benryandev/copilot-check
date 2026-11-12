@@ -401,8 +401,8 @@ export const STOPS = [
     district: "enzo",
     track: "enzo",
     name: "Circuito Enzo",
-    shape: "pitbox",
-    brand: "lorenzo", // the pit box wears Lorenzo's wordmark, as the gantry and board do (build.js pitbox)
+    shape: "racecontrol",
+    brand: "lorenzo", // race control wears Lorenzo's wordmark, as the gantry and board do (build.js racecontrol)
     summary:
       "A time-trial track west of the river, dressed in the colours of enzoBTC, a bitcoin-backed token from Lorenzo Protocol that Strike accepts as Borrow & Earn collateral. It is a figure 8 of 1,181 m where the track crosses itself on a bridge.",
     points: [
