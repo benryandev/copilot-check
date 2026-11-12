@@ -1156,7 +1156,7 @@ export function buildRoadSigns(scene) {
   // A track road (tracks-in-world): a signpost on its verge 12 m short of the track, naming it and pointing on to it, in the
   // track's own group so it is culled with it; on whichever side has room
   roads.forEach((r) => {
-    if (TRACK_GATE.up && r.kind === "track-road" && namesHidden(r.to)) buildHoarding(scene, r); // not open yet: a hoarding round the track, its gate across this road (in the scene itself: no district's culling hides a fence this long)
+    if (r.kind === "track-road" && namesHidden(r.to)) buildHoarding(scene, r, TRACK_GATE.up); // not open yet: a hoarding round the track, its gate across this road (in the scene itself: no district's culling hides a fence this long)
     if (r.kind !== "track-road" || namesHidden(r.to)) return;
     const to = districts()[r.to], t = Math.max(0, 1 - 12 / r.len);
     const p = r.curve.getPointAt(t), tan = r.curve.getTangentAt(t), s = r.half + 1.6;
@@ -1197,7 +1197,7 @@ function gateStripes() {
 }
 // The hoarding (hoarding-math.js): dark boards with a hazard band along the top, every fifth a poster with the gate sign's two
 // lines, as two instanced meshes (two draw calls). Each panel is a collider as tall as itself, so the chase camera stays out.
-function buildHoarding(parent, road) {
+function buildHoarding(parent, road, shown = true) {
   const track = tracks().find((t) => roads.some((r) => r.kind === "track" && r.track === t.id && r.from === road.to));
   if (!track) return;
   const G = TRACK_GATE, line = offsetHull(hullOf(track.worldPoints), G.offset);
@@ -1205,8 +1205,16 @@ function buildHoarding(parent, road) {
   const spot = gateSpot(line, pts);
   if (!spot) return;
   const span = road.half + 1.4;
-  buildTrackGate(parent, spot, span);
   const panels = hoardingPanels(line, { step: G.panel, gate: { ...spot, half: span } });
+  if (!shown) {
+    // Not shown yet (TRACK_GATE.up false): the line is solid all the same, with nothing drawn, so nobody the track is hidden
+    // from drives onto it before it opens (Ben, 12 Nov 2026). No `top`: the camera has nothing to keep out of.
+    for (const p of panels) colliders.push(orientedBox(p.x, p.z, p.len / 2 + 0.15, 0.3, p.yaw));
+    colliders.push(orientedBox(spot.x, spot.z, span + 0.3, 0.3, Math.atan2(spot.tx, spot.tz)));
+    collidersChanged();
+    return;
+  }
+  buildTrackGate(parent, spot, span);
   const [title, sub] = trackGateLines();
   const board = (poster) => {
     const { tex, redraw } = canvasTexture(768, 896, (ctx, w, h) => {

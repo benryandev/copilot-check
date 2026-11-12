@@ -223,8 +223,8 @@ export const FLATS = (() => {
 // road to the track meets it, while the track is hidden from the visitor. All of it is gone where the track is shown. `opens`
 // is the day as the signs should say it ("1 DECEMBER"), or null for "OPENING SOON". It names nothing: not the track, not who
 // dressed it, not what it opens with.
-// `up` false keeps the hoarding and gate out of the world altogether (Ben, 12 Nov 2026: deployed but not shown until Strike has
-// replied about the dates). Set it true the day the tease starts.
+// `up` false draws none of it (Ben, 12 Nov 2026: deployed but not shown until Strike has replied about the dates), but the line
+// is solid all the same, so nobody the track is hidden from can drive onto it. Set it true the day the tease starts.
 export const TRACK_GATE = { up: false, offset: 28, height: 6, panel: 6, poster: 5, title: "NEW TRACK", opens: null };
 /** The sign's two lines: the title, and the day it opens once one is set. */
 export const trackGateLines = (g = TRACK_GATE) => [g.title, g.opens ? `OPENS ${g.opens}` : "OPENING SOON"];
