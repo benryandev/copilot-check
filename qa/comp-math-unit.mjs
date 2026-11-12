@@ -149,9 +149,9 @@ test('every line of copy obeys the copy rule and says nothing about who runs it'
 });
 
 // ---- the entry sheet's own copy (Task 6) ----
-import { COPY, confirmLine, confirmFor, enteredLine, correctionsLine } from '../ecosystem/js/comp-math.js';
+import { COPY, confirmLine, confirmFor, enteredLine, correctionsLine, enteredAs } from '../ecosystem/js/comp-math.js';
 test('the sheet\'s new lines obey the copy rule, use they/them and say nothing about who runs it', () => {
-  const lines = [...Object.values(COPY), confirmLine('ben'), confirmFor('Aveli', '@aveli'), enteredLine(GOOD), correctionsLine()];
+  const lines = [...Object.values(COPY), confirmLine('ben'), confirmFor('Aveli', '@aveli'), enteredLine(GOOD), correctionsLine(), enteredAs('Aveli')];
   for (const l of lines) {
     assert.equal(typeof l, 'string');
     assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l);
@@ -161,7 +161,7 @@ test('the sheet\'s new lines obey the copy rule, use they/them and say nothing a
   assert.match(COPY.noStorage, /blocks site storage/); assert.match(COPY.noStorage, /laps still post/i);
   assert.equal(COPY.confirmQ, 'Is this your wallet?');
   assert.equal(COPY.entered, "You're entered on this device.");
-  assert.equal(COPY.saving, 'Saving');
+  assert.equal(COPY.saving, 'Saving your entry');
   assert.match(correctionsLine(), /25 December 2026/, 'the corrections end comes from COMP');
   assert.ok(enteredLine(GOOD).includes(elide(GOOD)));
   assert.match(confirmLine('ben'), /\$ben/);
@@ -173,4 +173,19 @@ test('the entry sheet closes with "Keep driving", as the other sheets do', async
   const { readFileSync } = await import('node:fs');
   assert.equal(COPY.close, 'Keep driving');
   assert.match(readFileSync('ecosystem/index.html', 'utf8'), /data-close><span class="br-button-label">Keep driving<\/span>/, 'the label the lap sheet uses');
+});
+
+// The blind read (Task 9): a wallet field with no named organiser reads like phishing; Yes did not say it saves; after a reload
+// the sheet did not say who was entered or where the prize goes. The lead's wording, verbatim
+test('the sheet names its organiser, says a public address is enough, and says what each confirm button does', () => {
+  assert.equal(COPY.organiser, 'Organised by Ben Ryan, who built this map.');
+  assert.equal(COPY.walletHint, 'A public receiving address is all this needs. Nobody here will ever ask for a seed phrase or a private key.');
+  assert.equal(COPY.yes, 'Yes, save my entry');
+  assert.equal(COPY.change, 'No, change it');
+  assert.equal(COPY.confirmLeave, 'Keep driving leaves without saving.');
+  assert.equal(COPY.rulesSummary, 'The rules (12 short points)');
+  assert.equal(COPY.rules, 'The rules', 'the rules page heading is unchanged');
+  assert.equal(enteredAs('Aveli'), 'This device is entered as Aveli.');
+  const short = elide(GOOD);
+  assert.equal(enteredLine(short), enteredLine(GOOD), 'the worker sends the address already elided; elide leaves it as it is');
 });

@@ -4,7 +4,7 @@
 // is made here on first use and appended to the body, so ecosystem/index.html and every generated page stay as they were.
 // Every way in (the stop sheet's, the lap sheet's and the Map card's buttons, ?enter=1) asks state() first, which is sheetState.
 // No DOM is touched at the top level, so node imports this for qa/comp-wiring-unit.mjs.
-import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, enteredLine, correctionsLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit } from "./comp-math.js";
+import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, enteredLine, enteredAs, correctionsLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit } from "./comp-math.js";
 import { API, deviceToken } from "./race-post.js";
 import { visitorFlags } from "./track-math.js";
 
@@ -33,6 +33,9 @@ export function initComp({ show, register, track, key = null, getName = () => ""
   let d = null, ui = null, opener = null;
   // The sheet's step and what the worker last said (nextStep); the saved address is known only in the page load that saved it
   let st = { step: "form", wallet: "", confirm: null, errors: {}, general: "", address: null };
+  // This device's entry as the worker last told it (GET /comp/entered: the board name and the address elided), or as just saved;
+  // kept in the page only, never stored
+  let mine = null;
   let editing = false, busy = false;
   const buttons = new Set(); // every way in made so far, relabelled when this device's entry changes
 
@@ -46,13 +49,15 @@ export function initComp({ show, register, track, key = null, getName = () => ""
   }
 
   // ── The sheet, made once ──
-  function field(k, input) {
+  function field(k, input, hintText = "") {
     const id = `comp-${k}`;
     input.id = id;
     input.name = k;
     const err = el("p", { className: "entry-error", id: `${id}-error`, hidden: true });
-    const wrap = el("div", { className: "br-field entry-field" }, el("label", { className: "br-field-label", htmlFor: id, textContent: LABELS[k] }), input, err);
-    return { wrap, input, err };
+    const hint = hintText ? el("p", { className: "muted entry-hint", id: `${id}-hint`, textContent: hintText }) : null;
+    if (hint) input.setAttribute("aria-describedby", hint.id);
+    const wrap = el("div", { className: "br-field entry-field" }, el("label", { className: "br-field-label", htmlFor: id, textContent: LABELS[k] }), input, ...(hint ? [hint] : []), err);
+    return { wrap, input, err, hint };
   }
   function tick(k) {
     const id = `comp-${k}`;
@@ -71,11 +76,11 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     const f = {
       name: field("name", text({ maxLength: 20, autocomplete: "nickname" })),
       x: field("x", text({ maxLength: 16 })),
-      wallet: field("wallet", text({ maxLength: 108 })),
+      wallet: field("wallet", text({ maxLength: 108 }), COPY.walletHint), // a public address is enough: said where the address is asked for
       follows: tick("follows"),
       adult: tick("adult"),
     };
-    const rules = el("details", { className: "entry-rules" }, el("summary", { textContent: COPY.rules }), el("ol", {}, ...RULES.map((r) => el("li", { textContent: r }))));
+    const rules = el("details", { className: "entry-rules" }, el("summary", { textContent: COPY.rulesSummary }), el("ol", {}, ...RULES.map((r) => el("li", { textContent: r }))));
     const editNote = el("p", { className: "muted entry-edit-note", textContent: COPY.editNote, hidden: true });
     const form = el("form", { className: "entry-form", id: "comp-form", noValidate: true });
     const upper = el("div", { className: "entry-upper" }, editNote, f.name.wrap, f.x.wrap);
@@ -103,16 +108,23 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     for (const b of [yes, change]) b.setAttribute("aria-describedby", "comp-confirm-lead comp-address");
     const close = btn(COPY.close);
     close.setAttribute("data-close", "");
+    const leave = el("p", { className: "muted entry-leave", textContent: COPY.confirmLeave, hidden: true }); // under the confirm step's buttons
     // The action row sits below the scrolling body, never over it (a sticky row covered the last tick at 375)
-    const actions = el("div", { className: "sheet-actions" }, general, save, yes, change, close);
+    const actions = el("div", { className: "sheet-actions" }, general, save, yes, change, close, leave);
     const title = el("h2", { id: "comp-title" });
     const lede = el("p", { className: "entry-lede" });
+    const organiser = el("p", { className: "entry-organiser", textContent: COPY.organiser }); // who runs it, under the prize and the close
     const how = el("p", { className: "muted entry-how", textContent: COPY.how });
-    const body = el("div", { className: "entry-body" }, el("p", { className: "br-label", textContent: COPY.eyebrow }), title, lede, how, noStore, done, confirm, form, kept, live);
+    const body = el("div", { className: "entry-body" }, el("p", { className: "br-label", textContent: COPY.eyebrow }), title, lede, organiser, how, noStore, done, confirm, form, kept, live);
     d.append(body, actions);
     document.body.append(d);
     register(d);
-    ui = { f, form, upper, lower, confirm, question, confirmLead, address, copyBtn, confirmFields, yes, change, done, noStore, rules, editNote, kept, general, live, save, title, lede, how, body };
+    ui = { f, form, upper, lower, confirm, question, confirmLead, address, copyBtn, confirmFields, yes, change, leave, done, noStore, rules, editNote, kept, general, live, save, title, lede, how, body };
+    // A shadow over the action row while the body has more below, so a phone shows there is more to scroll to
+    const more = () => d.classList.toggle("entry-more", body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+    body.addEventListener("scroll", more, { passive: true });
+    addEventListener("resize", more);
+    ui.more = more;
 
     form.addEventListener("submit", (e) => { e.preventDefault(); if (st.step !== "confirm") submit(); }); // Enter in a field while confirming does not resend
     yes.addEventListener("click", () => submit(st.confirm?.address));
@@ -154,19 +166,23 @@ export function initComp({ show, register, track, key = null, getName = () => ""
       const { input, err } = f[k];
       err.textContent = msg;
       err.hidden = !msg;
-      if (msg) { input.setAttribute("aria-invalid", "true"); input.setAttribute("aria-describedby", err.id); }
-      else { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); }
+      const hint = f[k].hint?.id;
+      const by = [hint, msg ? err.id : null].filter(Boolean).join(" ");
+      if (msg) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+      if (by) input.setAttribute("aria-describedby", by); else input.removeAttribute("aria-describedby");
     }
     general.textContent = st.general;
     general.hidden = !st.general;
   }
   function setBusy(on) {
     busy = on;
-    const { save, yes, change } = ui;
+    const { save, yes, change, form, confirm } = ui;
     for (const b of [save, yes, change]) b.disabled = on;
+    form.inert = confirm.inert = on; // nothing to change while it saves
     setLabel(save, on ? COPY.saving : COPY.save);
     setLabel(yes, on ? COPY.saving : COPY.yes);
     save.setAttribute("aria-busy", String(on));
+    yes.setAttribute("aria-busy", String(on));
   }
 
   function render() {
@@ -183,7 +199,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     confirm.hidden = !confirming;
     kept.hidden = !showForm || confirming;
     save.hidden = !showForm || confirming;
-    yes.hidden = change.hidden = !confirming;
+    yes.hidden = change.hidden = ui.leave.hidden = !confirming;
     // The rules sit above the ticks in the form; with no form they follow the sheet's own lines
     if (showForm) { if (rules.parentElement !== lower) lower.insertBefore(rules, lower.lastElementChild); }
     else if (rules.parentElement !== body) body.insertBefore(rules, ui.kept);
@@ -197,11 +213,13 @@ export function initComp({ show, register, track, key = null, getName = () => ""
       const kids = [];
       if (s === "closed") kids.push(el("p", { className: "entry-done-line", textContent: COPY.closed }));
       else {
-        kids.push(el("p", { className: "entry-done-line", textContent: s === "corrections" ? correctionsLine() : COPY.entered }));
-        if (st.address) { // the sentence in the body face, the short address in the mono one
-          const line = enteredLine(st.address), short = elide(st.address), at = line.indexOf(short);
+        // Who is entered and where the prize goes, after a reload too (mine, from the worker); the flag alone says only "entered"
+        kids.push(el("p", { className: "entry-done-line", textContent: mine?.name ? enteredAs(mine.name) : COPY.entered }));
+        if (mine?.wallet) { // the sentence in the body face, the short address in the mono one
+          const line = enteredLine(mine.wallet), short = elide(mine.wallet), at = line.indexOf(short);
           kids.push(el("p", {}, line.slice(0, at), el("span", { className: "entry-mono", textContent: short }), line.slice(at + short.length)));
         }
+        if (s === "corrections") kids.push(el("p", { className: "entry-done-line", textContent: correctionsLine() }));
         if (s === "entered") kids.push(el("p", { className: "muted", textContent: COPY.enteredLaps }));
         const edit = btn(COPY.edit);
         edit.addEventListener("click", () => { editing = true; st = { ...st, step: "form", confirm: null, errors: {}, general: "" }; render(); f.name.input.focus(); });
@@ -210,6 +228,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
       done.replaceChildren(...kids);
     }
     showErrors();
+    requestAnimationFrame(ui.more);
   }
 
   // ── Saving ──
@@ -250,6 +269,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
       writeFlag(true);
       editing = false;
       setName(v.name.replace(/\s+/gu, " ").trim());
+      mine = { name: v.name.replace(/\s+/gu, " ").trim(), wallet: st.address ? elide(st.address) : null };
       relabel();
     }
     render();
@@ -279,7 +299,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     show(d);
     ui.body.scrollTop = 0;
     // A device with no flag here may have entered before (the flag cleared with the site's data, the token kept): ask once
-    if (s === "form") syncEntered();
+    if (s === "form" || s === "entered" || s === "corrections") syncEntered();
     return true;
   }
   let synced = false;
@@ -290,11 +310,17 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     try {
       const res = await fetch(`${API}/comp/entered?comp=${encodeURIComponent(COMP.id)}&device=${dev}`, previewInit({ cache: "no-store" }, previewOn(t(), key, visitorFlags()) ? key : null));
       const body = res.ok ? await res.json() : null;
-      if (body?.entered === true && !readFlag()) {
-        writeFlag(true);
-        relabel();
-        const typed = ui.f.x.input.value || ui.f.wallet.input.value || ui.f.follows.input.checked || ui.f.adult.input.checked;
-        if (d.open && !typed && !busy) render(); // nothing typed yet: show the entered view
+      const typed = ui.f.x.input.value || ui.f.wallet.input.value || ui.f.follows.input.checked || ui.f.adult.input.checked;
+      if (body?.entered === true) {
+        mine = { name: typeof body.name === "string" ? body.name : null, wallet: typeof body.wallet === "string" ? body.wallet : null };
+        const was = readFlag();
+        if (!was) { writeFlag(true); relabel(); }
+        // the entered view, now with the name and where the prize goes; from the form only when nothing has been typed yet
+        if (d.open && !busy && (was ? !editing : !typed)) render();
+      } else if (body?.entered === false && readFlag()) {
+        // The worker holds no entry for this device (deleted, as after the organiser's preview): the form again
+        writeFlag(false); mine = null; relabel();
+        if (d.open && !busy && !editing) render();
       }
     } catch { synced = false; }
   }

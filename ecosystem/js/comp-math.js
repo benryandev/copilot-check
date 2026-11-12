@@ -164,7 +164,9 @@ export const COPY = Object.freeze({
   title: "Enter the competition",
   titleEntered: "Your entry",
   titleClosed: "The competition has closed",
-  how: "Enter once on this device and every lap it posts to this board counts, before or after you enter.",
+  how: "Enter once on this device. Every lap it posts to this board counts, including laps from before you entered.",
+  organiser: "Organised by Ben Ryan, who built this map.",
+  walletHint: "A public receiving address is all this needs. Nobody here will ever ask for a seed phrase or a private key.",
   noStorage: "This browser blocks site storage, so it cannot enter the competition. Your laps still post to the board.",
   noStorageHelp: "To enter, allow site data for this site or use another browser.",
   editNote: "Fill in every field again. Saving replaces your entry.",
@@ -173,13 +175,15 @@ export const COPY = Object.freeze({
   button: "Enter the competition",
   buttonEntered: "Your entry",
   save: "Save entry",
-  saving: "Saving",
+  saving: "Saving your entry",
   close: "Keep driving",
   edit: "Edit entry",
-  rules: "The rules",
+  rules: "The rules", // the rules page's heading
+  rulesSummary: `The rules (${RULES.length} short points)`, // the sheet's closed disclosure
   confirmQ: "Is this your wallet?",
-  yes: "Yes",
-  change: "Change",
+  yes: "Yes, save my entry",
+  change: "No, change it",
+  confirmLeave: "Keep driving leaves without saving.",
   copy: "Copy address",
   copied: "Copied",
   fullAddress: "The full address",
@@ -205,7 +209,9 @@ export const COPY = Object.freeze({
 export const confirmLine = (handle) => `The ADA handle $${handle} points to this address.`;
 /** The confirm step's quiet line for the two fields it locks. */
 export const confirmFor = (name, x) => `Board name ${name} and X handle @${String(x).replace(/^@/, "")}.`;
-/** The entered view's line for the prize wallet, shown short. */
+/** The entered view's line naming the board name this device is entered as (from GET /comp/entered after a reload). */
+export const enteredAs = (name) => `This device is entered as ${name}.`;
+/** The entered view's line for the prize wallet, shown short (an address the worker sent already elided passes through). */
 export const enteredLine = (address) => `If a lap from this device wins, the prize goes to ${elide(address)}.`;
 /** After the close, for an entered device: until when it can still be corrected. */
 export function correctionsLine() {

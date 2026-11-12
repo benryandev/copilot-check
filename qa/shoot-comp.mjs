@@ -28,6 +28,11 @@ const KEY = '0123456789abcdef';
 const API = 'https://copilot-watch.benryan.workers.dev';
 const CLOSES = Date.parse('2026-12-24T00:00:00Z'), PAY = Date.parse('2026-12-25T00:00:00Z');
 const ADDR = 'addr1qqa0ksatzfjgs7z06vn3vtt0jceaet3qtwspez7juzrh4d5r4jpugg0efeg6xuj5hl9gx8k3j65auq3zplphzp5aa9k3hvyyxj'; // a made-up address with a valid checksum
+const BOARDS = {
+  'enzo-v1': [{ name: 'Aveli', ms: 45210, at: 1 }, { name: 'Kestrel', ms: 47880, at: 2 }],
+  'lagoon-v2': [{ name: 'Marlow', ms: 31840, at: 1 }, { name: 'Tove', ms: 33105, at: 2 }],
+  'realfi-v1': [{ name: 'Okafor', ms: 23310, at: 1 }],
+};
 const BEST = { ms: 45210, splits: [4000, 8000, 12000, 16000, 20000, 24000, 28000, 32000, 36000, 40000], trace: null, posted: false, len: 1181, open: true };
 
 // Each state: how it is reached and what the worker answers. `enter` is POST /comp/enter's reply (or 'hang' for saving).
@@ -139,8 +144,11 @@ for (const name of pick) {
         if (S.enter === 'hang') { await new Promise((res) => setTimeout(res, 120_000)); return r.abort().catch(() => {}); }
         return json(r, S.enter?.status ?? 200, S.enter?.body ?? { ok: true, entered: true });
       }
-      if (u.includes('/comp/entered')) return json(r, 200, { entered: !!S.entered });
-      if (u.includes('/race/top')) return json(r, 200, { top: [{ name: 'Aveli', ms: 45210 }, { name: 'Kestrel', ms: 47880 }] });
+      if (u.includes('/comp/entered')) return json(r, 200, S.entered ? { entered: true, name: 'Aveli', wallet: ADDR.slice(0, 12) + '…' + ADDR.slice(-6) } : { entered: false });
+      if (u.includes('/race/top')) { // each track its own rows (one answer for every track made the Map show Enzo's times on the Lagoon too)
+        const track = new URL(u).searchParams.get('track');
+        return json(r, 200, { track, top: BOARDS[track] ?? [] });
+      }
       if (u.includes('/race/ghost')) return json(r, 200, { ghost: null });
       return json(r, 200, { ok: true });
     });

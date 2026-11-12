@@ -758,7 +758,7 @@ body.is-focus :is(.hud:not(.focus-bar), .touch) { visibility: hidden; }
 .entry-ticks { display: flex; flex-direction: column; }
 .entry-tick { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; cursor: pointer; font-size: 1rem; line-height: 1.4; }
 .entry-tick input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--color-base-500); cursor: pointer; }
-.sheet .entry-tick + .entry-error { margin: 0 0 var(--space-xs) calc(1.25rem + var(--space-sm)); } /* under the label's text, clear of the next tick */
+.sheet .entry-tick + .entry-error { margin: 0 0 var(--space-sm) calc(1.25rem + var(--space-sm)); } /* under the label's text, clear of the next tick */
 .entry-rules summary { min-height: 44px; display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; font-weight: 600; list-style: none; }
 .entry-rules summary::-webkit-details-marker { display: none; }
 .entry-rules summary::before { content: ""; flex: none; width: 0; height: 0; border-block: 0.35rem solid transparent; border-left: 0.5rem solid currentColor; transition: transform 0.15s ease; }
@@ -779,4 +779,16 @@ body.is-focus :is(.hud:not(.focus-bar), .touch) { visibility: hidden; }
 .entry-general:focus { outline: none; }
 .sheet-entry .br-button[disabled] { opacity: 0.6; cursor: progress; }
 .map-entry { justify-content: flex-end; }
-@media (prefers-reduced-motion: reduce) { .sheet-entry .br-input, .entry-rules summary::before { transition: none; } }
+/* The blind read (Task 9): who runs it, what the address is for, a stronger field edge, a busy button at full strength, and a
+   cue that the body scrolls on */
+.entry-body > .entry-organiser { margin-top: var(--space-xs); font-size: 0.95rem; }
+.sheet .entry-hint { margin: var(--space-3xs) 0 0; font-size: 0.875rem; line-height: 1.4; }
+.sheet .entry-leave { flex: 1 1 100%; margin: 0; font-size: 0.875rem; line-height: 1.4; }
+.sheet-entry { --entry-field-border: #878e99; } /* Copilot Check's field edge (css/app.css --field-border): 3:1 on the panel */
+.dark .sheet-entry { --entry-field-border: #6b6b6b; }
+@media (prefers-color-scheme: dark) { :root:not(.light) .sheet-entry { --entry-field-border: #6b6b6b; } }
+.sheet-entry .br-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--entry-field-border); }
+.sheet-entry .br-button[aria-busy="true"] { opacity: 1; }
+.sheet-entry > .sheet-actions { transition: box-shadow 150ms ease; }
+.sheet-entry.entry-more > .sheet-actions { box-shadow: 0 -10px 14px -10px rgba(0, 0, 0, 0.35); }
+@media (prefers-reduced-motion: reduce) { .sheet-entry .br-input, .entry-rules summary::before, .sheet-entry > .sheet-actions { transition: none; } }

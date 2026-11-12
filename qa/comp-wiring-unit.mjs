@@ -210,3 +210,14 @@ test('nextStep: a handle never shows as the saved address (M10)', () => {
 test('the rate line covers saves and handle lookups and names no limit (M8)', () => {
   assert.match(COPY.rate, /entries or handle lookups/); assert.doesNotMatch(COPY.rate, /\d/);
 });
+
+// The blind read (Task 9): after a reload the entered and corrections views name the board name and where the prize goes, from
+// GET /comp/entered; the page still stores only the flag. The wallet field's hint stays in its describedby beside an error
+test('the entered view takes the name and the short address from the worker and stores nothing but the flag', () => {
+  const c = src('ecosystem/js/comp.js');
+  assert.match(c, /mine = \{ name: typeof body\.name === "string" \? body\.name : null, wallet: typeof body\.wallet === "string" \? body\.wallet : null \}/);
+  assert.match(c, /s === "form" \|\| s === "entered" \|\| s === "corrections"\) syncEntered\(\)/, 'asked in the entered and corrections views too');
+  const sets = [...c.matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => m[1]);
+  assert.deepEqual(sets, ['COMP_FLAG'], 'the flag is the only thing the sheet stores');
+  assert.match(c, /\[hint, msg \? err\.id : null\]\.filter\(Boolean\)\.join\(" "\)/);
+});
