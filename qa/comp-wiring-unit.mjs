@@ -208,7 +208,7 @@ test('nextStep: a handle never shows as the saved address (M10)', () => {
   assert.equal(s.step, 'entered'); assert.equal(s.address, null);
 });
 test('the rate line covers saves and handle lookups and names no limit (M8)', () => {
-  assert.match(COPY.rate, /entries or handle lookups/); assert.doesNotMatch(COPY.rate, /\d/);
+  assert.match(COPY.rate, /entries or ADA handle checks/); assert.match(COPY.rate, /not saved/); assert.doesNotMatch(COPY.rate, /\d/);
 });
 
 // The blind read (Task 9): after a reload the entered and corrections views name the board name and where the prize goes, from
@@ -216,7 +216,7 @@ test('the rate line covers saves and handle lookups and names no limit (M8)', ()
 test('the entered view takes the name and the short address from the worker and stores nothing but the flag', () => {
   const c = src('ecosystem/js/comp.js');
   assert.match(c, /mine = \{ name: typeof body\.name === "string" \? body\.name : null, wallet: typeof body\.wallet === "string" \? body\.wallet : null \}/);
-  assert.match(c, /s === "form" \|\| s === "entered" \|\| s === "corrections"\) syncEntered\(\)/, 'asked in the entered and corrections views too');
+  assert.match(c, /s === "form" \|\| s === "entered" \|\| s === "corrections" \|\| \(s === "closed" && readFlag\(\)\)\) syncEntered\(\)/, 'asked in the entered, corrections and entered closed views too');
   const sets = [...c.matchAll(/localStorage\.setItem\(([^,]+),/g)].map((m) => m[1]);
   assert.deepEqual(sets, ['COMP_FLAG'], 'the flag is the only thing the sheet stores');
   assert.match(c, /\[hint, msg \? err\.id : null\]\.filter\(Boolean\)\.join\(" "\)/);

@@ -4,7 +4,7 @@
 // is made here on first use and appended to the body, so ecosystem/index.html and every generated page stay as they were.
 // Every way in (the stop sheet's, the lap sheet's and the Map card's buttons, ?enter=1) asks state() first, which is sheetState.
 // No DOM is touched at the top level, so node imports this for qa/comp-wiring-unit.mjs.
-import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, enteredLine, enteredAs, correctionsLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit } from "./comp-math.js";
+import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, doneLines, lapNote, enteredLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit } from "./comp-math.js";
 import { API, deviceToken } from "./race-post.js";
 import { visitorFlags } from "./track-math.js";
 
@@ -114,8 +114,9 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     const title = el("h2", { id: "comp-title" });
     const lede = el("p", { className: "entry-lede" });
     const organiser = el("p", { className: "entry-organiser", textContent: COPY.organiser }); // who runs it, under the prize and the close
+    const winner = el("p", { className: "entry-winner", textContent: COPY.winner }); // how the winner is chosen, without opening the rules
     const how = el("p", { className: "muted entry-how", textContent: COPY.how });
-    const body = el("div", { className: "entry-body" }, el("p", { className: "br-label", textContent: COPY.eyebrow }), title, lede, organiser, how, noStore, done, confirm, form, kept, live);
+    const body = el("div", { className: "entry-body" }, el("p", { className: "br-label", textContent: COPY.eyebrow }), title, lede, organiser, winner, how, noStore, done, confirm, form, kept, live);
     d.append(body, actions);
     document.body.append(d);
     register(d);
@@ -190,7 +191,8 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     const { form, upper, lower, confirm, done, noStore, rules, editNote, kept, save, yes, change, title, lede, how, f, body } = ui;
     const showForm = s === "form" || ((s === "entered" || s === "corrections") && editing);
     const confirming = showForm && st.step === "confirm" && !!st.confirm;
-    title.textContent = s === "closed" ? COPY.titleClosed : (s === "entered" || s === "corrections") && !editing ? COPY.titleEntered : COPY.title;
+    const closedEntered = s === "closed" && readFlag();
+    title.textContent = closedEntered ? COPY.titleEntered : s === "closed" ? COPY.titleClosed : (s === "entered" || s === "corrections") && !editing ? COPY.titleEntered : COPY.title;
     lede.textContent = `${RULES[0]} ${closeText(Date.now())}`;
     how.hidden = s !== "form" || confirming;
     editNote.hidden = !(showForm && editing);
@@ -205,22 +207,20 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     else if (rules.parentElement !== body) body.insertBefore(rules, ui.kept);
     if (confirming) {
       ui.confirmLead.textContent = confirmLine(st.confirm.handle);
-      ui.address.textContent = st.confirm.address;
+      const a = st.confirm.address; // its first and last eight in bold, the parts a wallet app shows, so it can be checked by eye
+      ui.address.replaceChildren(el("b", { textContent: a.slice(0, 8) }), a.slice(8, -8), el("b", { textContent: a.slice(-8) }));
       ui.confirmFields.textContent = confirmFor(f.name.input.value.replace(/\s+/gu, " ").trim(), f.x.input.value.trim());
     }
     done.hidden = !(s === "closed" || ((s === "entered" || s === "corrections") && !editing));
     if (!done.hidden) {
-      const kids = [];
-      if (s === "closed") kids.push(el("p", { className: "entry-done-line", textContent: COPY.closed }));
-      else {
-        // Who is entered and where the prize goes, after a reload too (mine, from the worker); the flag alone says only "entered"
-        kids.push(el("p", { className: "entry-done-line", textContent: mine?.name ? enteredAs(mine.name) : COPY.entered }));
-        if (mine?.wallet) { // the sentence in the body face, the short address in the mono one
-          const line = enteredLine(mine.wallet), short = elide(mine.wallet), at = line.indexOf(short);
-          kids.push(el("p", {}, line.slice(0, at), el("span", { className: "entry-mono", textContent: short }), line.slice(at + short.length)));
-        }
-        if (s === "corrections") kids.push(el("p", { className: "entry-done-line", textContent: correctionsLine() }));
-        if (s === "entered") kids.push(el("p", { className: "muted", textContent: COPY.enteredLaps }));
+      // Who is entered, where the prize goes and when it is sent, after a reload too (mine, from the worker; comp-math.js doneLines)
+      const kids = doneLines({ view: s, entered: readFlag(), name: mine?.name ?? null, wallet: mine?.wallet ?? null, now: Date.now() }).map((l, i) => {
+        const cls = i === 0 ? "entry-done-line" : l.muted ? "muted" : "";
+        if (!l.mono) return el("p", { className: cls, textContent: l.text });
+        const at = l.text.indexOf(l.mono); // the sentence in the body face, the short address in the mono one
+        return el("p", { className: cls }, l.text.slice(0, at), el("span", { className: "entry-mono", textContent: l.mono }), l.text.slice(at + l.mono.length));
+      });
+      if (s === "entered" || s === "corrections") {
         const edit = btn(COPY.edit);
         edit.addEventListener("click", () => { editing = true; st = { ...st, step: "form", confirm: null, errors: {}, general: "" }; render(); f.name.input.focus(); });
         kids.push(el("div", { className: "entry-done-actions" }, edit));
@@ -299,7 +299,7 @@ export function initComp({ show, register, track, key = null, getName = () => ""
     show(d);
     ui.body.scrollTop = 0;
     // A device with no flag here may have entered before (the flag cleared with the site's data, the token kept): ask once
-    if (s === "form" || s === "entered" || s === "corrections") syncEntered();
+    if (s === "form" || s === "entered" || s === "corrections" || (s === "closed" && readFlag())) syncEntered();
     return true;
   }
   let synced = false;
@@ -327,12 +327,17 @@ export function initComp({ show, register, track, key = null, getName = () => ""
 
   /** A button that opens the sheet for track `id` (the competition's only), or null when the view shows none (hidden, closed). */
   function button(id = COMP.track) {
+    document.querySelectorAll(".entry-lap-note").forEach((n) => n.remove()); // a note from an earlier lap sheet goes with its button
     const s = state();
     if (!entryShown(s)) return null;
     if (id !== COMP.track) return null;
     const b = btn(buttonLabel(s));
     b.addEventListener("click", () => open(b.closest("dialog")));
     buttons.add(b);
+    // On the lap sheet (race.js puts the button in place as soon as this returns), one line beside it: posting a lap does not
+    // enter, or this device is entered. Made here, so nothing the plain visitor loads says it
+    const note = lapNote(s);
+    if (note) queueMicrotask(() => { if (b.isConnected && b.closest("#race")) b.after(el("p", { className: "muted entry-lap-note", textContent: note })); });
     return b;
   }
 

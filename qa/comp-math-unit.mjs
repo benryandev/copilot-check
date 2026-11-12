@@ -189,3 +189,29 @@ test('the sheet names its organiser, says a public address is enough, and says w
   const short = elide(GOOD);
   assert.equal(enteredLine(short), enteredLine(GOOD), 'the worker sends the address already elided; elide leaves it as it is');
 });
+
+// Blind read 2 (Task 9): how the winner is chosen shows without opening the rules; the closed views say whether this device
+// is entered, where the prize goes and when it is sent; the lap sheet says posting does not enter. The lead's wording, verbatim
+import { doneLines, lapNote } from '../ecosystem/js/comp-math.js';
+test('the winner line and the lap notes read as given', () => {
+  assert.equal(COPY.winner, 'The fastest lap on the board at the close wins, after a check of the top five.');
+  assert.equal(lapNote('form'), 'Posting a lap does not enter you. Enter once on this device and every lap it posts counts.');
+  assert.equal(lapNote('entered'), 'This device is entered, so this lap counts once it is posted.');
+  assert.equal(lapNote('corrections'), lapNote('entered'));
+  for (const s of ['hidden', 'closed', 'nostore']) assert.equal(lapNote(s), null, s);
+});
+test('the done view, state by state', () => {
+  const W = 'addr1qqa0ksa…hvyyxj', open = Date.UTC(2026, 11, 1), mid = COMP.closesAt + 3_600_000, after = COMP.payAt + 3_600_000;
+  const text = (o) => doneLines(o).map((l) => l.text);
+  assert.deepEqual(text({ view: 'entered', name: 'Aveli', wallet: W, now: open }), ['This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, COPY.enteredLaps]);
+  assert.deepEqual(text({ view: 'entered', name: null, wallet: null, now: open }), [COPY.entered, COPY.enteredLaps], 'before the worker answers');
+  assert.deepEqual(text({ view: 'corrections', name: 'Aveli', wallet: W, now: mid }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The organiser aims to send the prize on 25 December 2026.', correctionsLine()]);
+  assert.deepEqual(text({ view: 'closed', entered: true, name: 'Aveli', wallet: W, now: after }), ['The competition has closed. This device is entered as Aveli.', `If a lap from this device wins, the prize goes to ${W}.`, 'The prize was due to be sent on 25 December 2026.']);
+  assert.deepEqual(text({ view: 'closed', entered: false, now: mid }), ['Entries are no longer taken.'], 'the title already says it has closed');
+  assert.deepEqual(text({ view: 'closed', entered: false, now: after }), ['Entries are no longer taken.']);
+  assert.equal(doneLines({ view: 'entered', name: 'Aveli', wallet: W, now: open })[1].mono, W, 'the address in the mono face');
+  for (const o of [{ view: 'corrections', name: 'A', wallet: W, now: mid }, { view: 'closed', entered: true, name: 'A', wallet: W, now: after }, { view: 'closed', now: mid }]) for (const t of text(o)) assert.doesNotMatch(t, COPY_PUNCT, t);
+});
+test('the rate line says plainly that nothing was saved', () => {
+  assert.equal(COPY.rate, 'Too many entries or ADA handle checks came from this network today, so this one was not saved. Try again tomorrow.');
+});

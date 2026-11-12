@@ -166,6 +166,7 @@ export const COPY = Object.freeze({
   titleClosed: "The competition has closed",
   how: "Enter once on this device. Every lap it posts to this board counts, including laps from before you entered.",
   organiser: "Organised by Ben Ryan, who built this map.",
+  winner: "The fastest lap on the board at the close wins, after a check of the top five.",
   walletHint: "A public receiving address is all this needs. Nobody here will ever ask for a seed phrase or a private key.",
   noStorage: "This browser blocks site storage, so it cannot enter the competition. Your laps still post to the board.",
   noStorageHelp: "To enter, allow site data for this site or use another browser.",
@@ -188,13 +189,13 @@ export const COPY = Object.freeze({
   copied: "Copied",
   fullAddress: "The full address",
   entered: "You're entered on this device.",
-  closed: "No more entries or changes are taken.",
+  closed: "Entries are no longer taken.",
   nameTaken: NAME_TAKEN,
   // the worker's refusals, in words (nextStep)
   rudeName: "Choose a different board name.",
   handleUnknown: "No wallet was found for that ADA handle. Check the spelling, or enter the address that starts with addr1.",
   handleUnavailable: "The ADA handle could not be looked up just now. Try again soon, or enter the address that starts with addr1.",
-  rate: "This network has made too many entries or handle lookups today. Try again tomorrow.",
+  rate: "Too many entries or ADA handle checks came from this network today, so this one was not saved. Try again tomorrow.",
   full: "The competition has all the entries it can take.",
   closedNow: "Entries have closed, so this entry was not saved.",
   notOpen: "Entries are not open yet.",
@@ -217,6 +218,34 @@ export const enteredLine = (address) => `If a lap from this device wins, the pri
 export function correctionsLine() {
   const p = parts(COMP.payAt, BRISBANE);
   return `You can still correct your entry until ${p.clock} Brisbane time on ${p.date}.`;
+}
+
+/** The entered, corrections and closed views' lines, in order: { text, mono? } (`mono` is the part of `text` set in the mono face).
+ *  `view` is sheetState's 'entered', 'corrections' or 'closed'; `entered` says whether this device has an entry (the closed view
+ *  serves both); `name` and `wallet` (already elided) come from GET /comp/entered, or null before it answers. */
+export function doneLines({ view, entered = false, name = null, wallet = null, now }) {
+  const lines = [];
+  const pay = brisbaneDate(COMP.payAt);
+  const prize = () => { if (wallet) lines.push({ text: enteredLine(wallet), mono: elide(wallet) }); };
+  if (view === "entered") {
+    lines.push({ text: name ? enteredAs(name) : COPY.entered });
+    prize();
+    lines.push({ text: COPY.enteredLaps, muted: true });
+    return lines;
+  }
+  if (view === "closed" && !entered) return [{ text: COPY.closed }]; // the title says it has closed
+  lines.push({ text: `The competition has closed. ${name ? enteredAs(name) : "This device is entered."}` });
+  prize();
+  lines.push({ text: now >= COMP.payAt ? `The prize was due to be sent on ${pay}.` : `The organiser aims to send the prize on ${pay}.` });
+  if (view === "corrections") lines.push({ text: correctionsLine() });
+  return lines;
+}
+
+/** The lap sheet's line beside the entry button, for sheetState `s`: whether posting this lap enters (it does not), or null. */
+export function lapNote(s) {
+  if (s === "form") return "Posting a lap does not enter you. Enter once on this device and every lap it posts counts.";
+  if (s === "entered" || s === "corrections") return "This device is entered, so this lap counts once it is posted.";
+  return null;
 }
 
 /** Whether the ways in (the stop sheet's, the lap sheet's and the Map card's buttons) show for view `s` (sheetState). */

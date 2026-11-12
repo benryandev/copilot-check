@@ -58,12 +58,14 @@ const STATES = {
   corrections: { sheet: true, entered: true, shift: CLOSES + 3_600_000 },
   closed: { sheet: true, shift: CLOSES + 3_600_000 },
   'closed-after-pay': { sheet: true, entered: true, shift: PAY + 3_600_000 },
+  'closed-after-pay-noentry': { sheet: true, shift: PAY + 3_600_000 },
   nostore: { sheet: true, noStorage: true },
   'worker-field-error': { sheet: true, enter: { status: 400, body: { ok: false, error: 'handle_unknown' } }, act: async (p) => { await fill(p, '$avelli'); await save(p); await p.waitForSelector('#comp-wallet-error:not([hidden])'); } },
   'worker-general-error': { sheet: true, enter: { status: 429, body: { ok: false, error: 'rate' } }, act: async (p) => { await fill(p, ADDR); await save(p); await p.waitForSelector('#comp-general:not([hidden])'); } },
   'rude-name': { sheet: true, enter: { status: 400, body: { ok: false, error: 'rude_name' } }, act: async (p) => { await fill(p, ADDR); await save(p); await p.waitForSelector('#comp-name-error:not([hidden])'); } },
   'entry-stop': { point: 'stop' },
   'entry-lap': { point: 'lap' },
+  'entry-lap-entered': { point: 'lap', entered: true },
   'entry-map': { point: 'map' },
 };
 const pick = opt('states') || Object.keys(STATES);
