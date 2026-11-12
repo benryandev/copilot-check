@@ -145,3 +145,9 @@ from the previous best 39.417 to 39.471 and from the centreline 39.408 to 39.990
 39.417). The earlier six runs (best 39.482) disagreed by up to 1.2 s; the longer run is closer to converged, but the floor is
 still the best found: `results/targets.md` has every round.
 `qa/lapsim-unit.mjs` pins its replay to the ms, clean, and the recorded targets against the Lagoon's.
+
+Copies (final review C1, 12 Nov 2026). `path-match.mjs` is a byte copy of copilot-watch `src/path-match.js` (a test in each repo
+ties them): how closely one lap's path follows another's. The worker refuses a copy with it; `review-lap.mjs` prints each lap's
+closest other lap in the file and raises `near_copy` at a looser threshold. `runLap`'s `steerLag` models a driver's reaction time
+for the measurements of honest chases.
+

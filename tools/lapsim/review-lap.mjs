@@ -19,7 +19,12 @@
 //
 // What a PASS means: nothing in the trace is beyond what the car could do there. The car could have driven it. It does not
 // mean a person drove it: a program steering the real physics (the lap simulator itself, or a bot in the page) posts a lap
-// that passes, and so does a lap replayed from someone else's trace under another name. The owner accepts this (Task 8 brief).
+// that passes. The owner accepts this (Task 8 brief). A lap replayed from someone else's trace is a different matter (final
+// review C1): the worker refuses a lap whose path matches another device's row (path-match.mjs, a byte copy of copilot-watch
+// src/path-match.js: both ways, 95% of samples within 0.3 m), and here every lap is compared with every other lap in the file
+// (rows and the standings' others): the closest is printed, and near_copy is raised at a looser 95% within 0.75 m, naming the
+// lap posted first. Measured (final-fix-report.md): honest chases of the ghost on the real car stay at or under 87% within
+// 0.75 m; a copy wobbled sideways by 0.5 m gets past the worker and is flagged here; by 1 m it is flagged by neither.
 // What a FAIL means: some window of the trace is past what the car can do, after allowing for what the sampling can hide. It
 // is evidence for the organiser to inspect, with where and by how much ("needs a look"), not a verdict on its own.
 //
@@ -132,6 +137,7 @@ import { topShare, turnRate, steerSurface, easeRate, EASE_NET, BRAKE_WATER, WATE
 import { BOOST_CAP, BOOST_MIN_AIR, boostedTop, boostFor } from "../../ecosystem/js/boost-math.js";
 import { loadStepCar } from "./car-node.mjs";
 import { takeoffVy } from "../../ecosystem/js/jump-math.js";
+import { pathMatch, isCopy, NEAR_D, NEAR_SHARE } from "./path-match.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const P = DEFAULT_PHYSICS;
@@ -629,9 +635,28 @@ const fmt = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(3) : "?");
 // with none) turns the split check on for that row.
 function lapsOf(j, trackArg) {
   if (j?.ghost !== undefined) { const g = j.ghost; return { track: j.track ?? trackArg, rows: g ? [{ rank: 1, name: g.name, ms: g.ms, splits: g.splits, trace: g.trace }] : [] }; }
-  if (Array.isArray(j?.rows)) return { track: j.track ?? trackArg ?? COMP_TRACK[j.comp], rows: j.rows };
+  if (Array.isArray(j?.rows)) return { track: j.track ?? trackArg ?? COMP_TRACK[j.comp], rows: j.rows, others: Array.isArray(j.others) ? j.others : [] };
   if (Array.isArray(j?.trace)) return { track: j.track ?? trackArg, rows: [{ rank: 1, name: j.name ?? "lap", ms: j.ms, splits: j.splits, trace: j.trace }] };
   throw new Error("not a standings answer, a ghost or a lap body");
+}
+// The closest other lap in the file to `r` (rows and others; path-match.js, the worker's own comparison): its share of samples
+// within NEAR_D m both ways (the smaller), the mean distance, and `copy` past NEAR_SHARE, looser than the worker's refusal, so a
+// copy nudged just enough to get onto the board is still shown. `earlier` names the lap posted first (postedAt).
+function closestOf(r, pool) {
+  let best = null;
+  for (const o of pool) {
+    if (o === r || !Array.isArray(r.trace)) continue;
+    const m = pathMatch(r.trace, o.trace, { d: NEAR_D });
+    if (!m) continue;
+    const share = Math.min(m.ab, m.ba);
+    if (!best || share > best.share || (share === best.share && m.mean < best.mean)) best = { other: o, share, mean: m.mean };
+  }
+  if (!best) return null;
+  best.copy = isCopy(r.trace, best.other.trace, { d: NEAR_D, share: NEAR_SHARE });
+  const a = r.postedAt, b = best.other.postedAt;
+  best.earlier = !(Number.isFinite(a) && Number.isFinite(b)) ? "which was posted first is not in the file"
+    : a === b ? "both posted at the same moment" : `the earlier lap is ${(a < b ? r : best.other).name}'s`;
+  return best;
 }
 // A fail in words, with its units: the check, the value against its limit, where (seconds into the lap, metres round it)
 const describe = (f) => {
@@ -656,10 +681,14 @@ export async function main(argv) {
   try { ctx = await reviewer(track); } catch { return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v2 or enzo-v1`); }
   console.log(`${track}: floor ${fmt(ctx.floorMs)}${track === "enzo-v1" ? "; no human lap on this track yet, its bounds are the car's and the rounding's, tried on its floor lap and the other tracks' human laps" : ""}`);
   if (rows.some((r) => !Array.isArray(r.splits))) console.log("splits: missing for some laps in the file; those laps are reviewed without the split check (flag no_splits)");
+  const pool = [...rows, ...(laps.others ?? [])].filter((r) => Array.isArray(r.trace));
   for (const r of rows) {
     const res = review(ctx, { ms: r.ms, splits: r.splits, trace: r.trace });
+    const near = closestOf(r, pool);
+    if (near?.copy) res.flags.push("near_copy");
     const flag = (f) => (f === "wide_line" && res.wideLine ? `wide_line ${res.wideLine.off} m off the centreline at ${res.wideLine.s} m round the lap, ${(res.wideLine.t / 1000).toFixed(3)} s`
-      : f === "fast_entry" && res.fastEntry ? `fast_entry: crosses the line at ${res.fastEntry.entry} m/s or more, where a flying lap round this track carries at most ${res.fastEntry.approach}; a run-up from elsewhere, or a claimed one` : f);
+      : f === "fast_entry" && res.fastEntry ? `fast_entry: crosses the line at ${res.fastEntry.entry} m/s or more, where a flying lap round this track carries at most ${res.fastEntry.approach}; a run-up from elsewhere, or a claimed one`
+      : f === "near_copy" ? `near_copy of ${near.other.name}, ${near.earlier}` : f);
     const flags = res.flags.length ? ` [${res.flags.map(flag).join(", ")}]` : "";
     const head = `#${r.rank} ${r.name} ${fmt(r.ms)}`;
     if (res.fails[0]?.check === "trace") { console.log(`${head} FAIL: ${res.fails[0].note}; needs a look`); continue; }
@@ -668,6 +697,7 @@ export async function main(argv) {
       ? `; the entry was capped at ${res.entryCap.toFixed(1)} m/s, the most a flying lap round this track carries over the line, and a run-up from off the track can cause this` : "";
     const why = res.pass ? "" : ` first: ${describe(res.fails[0])}${res.fails.length > 1 ? `; also ${res.fails.slice(1).map((f) => f.check).join(", ")}` : ""}${early}; needs a look`;
     console.log(`${head} ${res.pass ? "PASS" : "FAIL"}${flags}${why}`);
+    if (near) console.log(`  closest: ${near.other.name} ${fmt(near.other.ms)}, ${Math.round(near.share * 100)}% within ${NEAR_D} m, mean ${near.mean.toFixed(2)} m`);
   }
   console.log("A FAIL is evidence for the organiser to inspect, not a verdict. A PASS means the car could have driven it, not that a person did.");
   return 0; // a review that ran: its verdicts are in the lines (a lap that cannot be reviewed is a FAIL that needs a look)
