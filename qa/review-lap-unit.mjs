@@ -19,6 +19,8 @@ const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
 // fake run 0.3% faster (just over it: fails), in under a minute. LAPSIM_WRITE_FAKES=1 (with LAPSIM_SLOW=1) rewrites the stored
 // fakes, qa/fixtures/comp/fakes/<lap>.json, from the search.
 const SLOW = process.env.LAPSIM_SLOW === '1', WRITE_FAKES = SLOW && process.env.LAPSIM_WRITE_FAKES === '1';
+// LAPSIM_WRITE_PINS=1 rewrites qa/fixtures/comp/review-pins.json, every check's fingerprint on the pinned laps (below)
+const WRITE_PINS = process.env.LAPSIM_WRITE_PINS === '1';
 const floorLine = { realfi: 'line-realfi-22914.json', lagoon: 'line-lagoon-29694.json', enzo: `line-enzo-${json('tools/lapsim/results/enzo.json').floorMs}.json` };
 const ids = { realfi: 'realfi-v1', lagoon: 'lagoon-v2', enzo: 'enzo-v1' };
 
@@ -526,7 +528,8 @@ const RESAMPLE = [
 // label -> [unflagged %, flag allowed %]: measured after fix round 3 (12 Nov 2026), rounded up to the next 0.05%
 const LIMITS = {
   'enzo floor': [0.8, 2.35], 'lagoon floor': [1.45, 1.45], 'realfi floor': [1.1, 2.95],
-  'flying lap 2 (enzo)': [0.8, 2.65], 'flying lap 2 (lagoon)': [0.3, 0.95], 'flying lap 2 (realfi)': [1.4, 4.35],
+  // the Enzo flying lap's flagged limit is the re-review's 2.80% (37.869, a claimed 35 m/s entry; 75 ms above the server's minimum)
+  'flying lap 2 (enzo)': [0.8, 2.85], 'flying lap 2 (lagoon)': [0.3, 0.95], 'flying lap 2 (realfi)': [1.4, 4.35],
   'ninja1 23.034': [2.0, 2.95], 'Raceway top 23.022': [1.35, 2.85], 'Lagoon top 30.091': [1.15, 1.15],
 };
 const fakeFile = (label) => `qa/fixtures/comp/fakes/${label.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.json`;
@@ -598,3 +601,61 @@ for (const [label, name] of RESAMPLE) {
     assert.ok(res.fails.some((x) => ['speed', 'accel', 'turning', 'heading', 'brake'].includes(x.check)), `on the car's physics: ${JSON.stringify(res.fails)}`);
   });
 }
+
+
+// Every bound pinned from both sides, in the default run. For each check, on the six real laps and the honest laps driven on
+// the real car that reach the bounds the real laps don't (hard stops on tarmac and dirt, a reverse, a wall scrape): the number
+// of windows, the sum of their bounds, the sum of their values and the worst excess, against the recorded values to a part in
+// a million. The review is deterministic, so loosening or tightening any bound, by any amount, moves a number pinned here;
+// a deliberate change re-records them with LAPSIM_WRITE_PINS=1, and its effect on the stated figures is checked with LAPSIM_SLOW=1.
+const PIN_FILE = 'qa/fixtures/comp/review-pins.json';
+const PINNED = [
+  ['realfi floor', () => floorBody('realfi')], ['lagoon floor', () => floorBody('lagoon')], ['enzo floor', () => floorBody('enzo')],
+  ['ninja1 23.034', async () => humans['ninja1 23.034 (Raceway)']()], ['Raceway top 23.022', async () => humans['board top 23.022 (Raceway)']()],
+  ['Lagoon top 30.091', async () => humans['board top 30.091 (Lagoon)']()],
+  ['stop on tarmac (Lagoon s 60)', async () => (await drive('lagoon', brakeStop(60))).body],
+  ['stop on dirt (Lagoon s 650)', async () => (await drive('lagoon', brakeStop(650))).body],
+  ['stop and reverse (Raceway s 40)', async () => (await drive('realfi', brakeStop(40, 0.5))).body],
+  ['stop on Enzo\'s start straight', async () => (await drive('enzo', brakeStop(10))).body],
+  ['scrape (Lagoon esses)', async () => (await drive('lagoon', () => null, { latShift: (x) => (x > 410 && x < 520 ? 5 * Math.sin((Math.PI * (x - 410)) / 110) : 0) })).body],
+  // two run-ups from off the track either side of fast_entry's proof (Circuito Enzo): just under it (proven 0.07% under the
+  // approach: capped, it fails speed) and just over it (0.18% over: flagged, it passes); a 1% shift of the proof flips one
+  ['run-up just under the proof (Enzo, 15 m at 32.40)', async () => (await drive('enzo', () => null, { startBack: 15, startSpeed: 32.4 })).body],
+  ['run-up just over the proof (Enzo, 10 m at 32.30)', async () => (await drive('enzo', () => null, { startBack: 10, startSpeed: 32.3 })).body],
+];
+test('every check\'s bounds, the envelope and the entry, pinned from both sides on the real and the honest driven laps', async () => {
+  const got = {};
+  for (const [label, get] of PINNED) {
+    const body = await get(), id = body.track; // every body here carries its track id
+    const res = review(await reviewer(id), { ms: body.ms, splits: body.splits, trace: body.trace }, { measure: true });
+    got[label] = Object.fromEntries(Object.entries(res.worst).map(([c, w]) => [c, { n: w.n, sumBound: w.sumBound, sumValue: w.sumValue, excess: w.excess }]));
+    // the verdict and the flags too: n 1 for a pass, sumBound a code of the flags raised
+    got[label].verdict = { n: res.pass ? 1 : 0, sumBound: res.flags.reduce((a, f) => a + ({ under_floor: 1, no_splits: 2, wide_line: 4, fast_entry: 8 }[f] ?? 16), 0), sumValue: res.fails.length, excess: 0 };
+  }
+  if (WRITE_PINS) writeFileSync(PIN_FILE, JSON.stringify(got, null, 1) + '\n');
+  const want = json(PIN_FILE), off = [];
+  const near = (a, b) => Math.abs(a - b) <= 1e-9 + 1e-6 * Math.max(Math.abs(a), Math.abs(b));
+  for (const [label, checks] of Object.entries(want)) for (const [c, w] of Object.entries(checks)) for (const k of ['n', 'sumBound', 'sumValue', 'excess']) {
+    const g = got[label]?.[c]?.[k];
+    if (g === undefined || !near(g, w[k])) off.push(`${label} ${c}.${k}: ${g} against ${w[k]}`);
+  }
+  for (const label of Object.keys(got)) for (const c of Object.keys(got[label])) if (!want[label]?.[c]) off.push(`${label} ${c}: not pinned`);
+  assert.deepEqual(off, [], 'a bound moved (re-record with LAPSIM_WRITE_PINS=1 only for a deliberate change)');
+  // the checks every bound lives in are all pinned somewhere
+  for (const c of ['speed', 'accel', 'brake', 'turning', 'heading', 'solids', 'gates', 'splits', 'sampling', 'corridor', 'envelope', 'entry', 'verdict']) assert.ok(Object.values(want).some((l) => l[c]), `${c} is pinned`);
+  for (const [label, l] of Object.entries(want)) if (!label.startsWith('run-up just under')) assert.equal(l.verdict.n, 1, `${label} passes`); // every honest lap but the capped run-up
+});
+
+// A run-up from off the track entering just over what a flying lap carries (Circuito Enzo, 10 m back at 31.8 m/s): the entry
+// is capped, the lap fails speed in its first second, and the CLI line says why
+test('the CLI explains a speed fail at the start: the entry was capped at the flying-lap speed, a run-up can cause it', async () => {
+  const r = await drive('enzo', () => null, { startBack: 10, startSpeed: 31.8 }), res = review(await reviewer('enzo-v1'), r.body);
+  const sp = res.fails.find((f) => f.check === 'speed');
+  assert.ok(sp && sp.at.from < 1000, `fails speed from the first second: ${JSON.stringify(res.fails)}`);
+  const dir = mkdtempSync(join(tmpdir(), 'review-lap-'));
+  try {
+    writeFileSync(join(dir, 'runup.json'), JSON.stringify({ track: 'enzo-v1', rows: [{ rank: 1, name: 'runup', ms: r.body.ms, splits: r.body.splits, trace: r.body.trace }] }));
+    const out = execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', join(dir, 'runup.json')], { encoding: 'utf8' });
+    assert.match(out, /^#1 runup [\d.]+ FAIL first: speed .*; the entry was capped at 31\.\d m\/s, the most a flying lap round this track carries over the line, and a run-up from off the track can cause this; needs a look$/m);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

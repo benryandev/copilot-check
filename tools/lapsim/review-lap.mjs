@@ -8,8 +8,11 @@
 //   node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]
 //
 // Its tests, qa/review-lap-unit.mjs, run in two modes. By default (in the suite, under a minute): a seeded sample of each honest
-// set (laps driven on the real car), the fixed-position fake search, the claimed-entry search on a coarse grid, and for each
-// lap its stored fastest fake (qa/fixtures/comp/fakes) replayed just under the measured limit (passes) and 0.3% faster (fails).
+// set (laps driven on the real car), the fixed-position fake search, the claimed-entry search on a coarse grid, for each lap
+// its stored fastest fake (qa/fixtures/comp/fakes) replayed just under the measured limit (passes) and 0.3% faster (fails),
+// and every bound pinned from both sides: each check's windows, the envelope and the entry fingerprinted on the real laps,
+// honest stops, a reverse, a scrape and two run-ups either side of fast_entry's proof (qa/fixtures/comp/review-pins.json),
+// so loosening or tightening any bound by 1% fails it. LAPSIM_WRITE_PINS=1 re-records the pins after a deliberate change.
 // With LAPSIM_SLOW=1 (about 6 minutes): the full honest counts and the long re-sampling fake search, asserting the per-lap
 // limits in the table below; add LAPSIM_WRITE_FAKES=1 to rewrite the stored fakes from it. Run the slow mode after any change
 // to this file, car.js, car-math.js, boost-math.js, terrain.js or a track's layout, and before the competition opens.
@@ -67,7 +70,9 @@
 //
 //                                    unflagged PASS          with fast_entry (a flag means look)
 //   Circuito Enzo floor 38.963       38.666  0.76%            38.059  2.32%
-//   Circuito Enzo flying lap 38.958  38.669  0.74%            37.951  2.58%
+//   Circuito Enzo flying lap 38.958  38.669  0.74%            37.869  2.80% (the re-review's: a claimed 35 m/s entry, then
+//                                                              20 m speed-ups and gap shaving; 75 ms above the server's
+//                                                              minimum for enzo-v1, 37.794)
 //   Lagoon floor 29.694              29.280  1.39%            29.280  1.39%
 //   Lagoon flying lap 29.701         29.624  0.26%            29.424  0.93%
 //   Raceway floor 22.914             22.672  1.06%            22.244  2.92%
@@ -110,7 +115,10 @@
 // - Where the entry speed came from: the trace starts at the line, so a run-up's speed is taken as the first steps show it.
 //   Unflagged, the grant is capped at what a flying lap round this track carries; a lap whose first steps prove it faster
 //   (over every top since the line, where the speed only falls) gets its own entry, up to the boost cap, and fast_entry. An
-//   honest run-up from elsewhere entering within about half a metre a second of that approach can be capped and fail speed.
+//   honest run-up from off the track entering just over that approach can be capped and fail speed; measured (the final
+//   re-review, 217 run-ups at fixed speeds from 10 and 25 m before the line): on Circuito Enzo from 0 to 0.75 m/s over its
+//   approach (31.2), on the Raceway 0.25 to 1 m/s over (24.3), on the Lagoon 0.5 to 1.2 m/s over (30.0); further over, the
+//   first steps prove it and it is flagged instead. The CLI says so on a speed fail that starts in the lap's first second.
 // - Long laps (thinned, gaps of a second or more): the chord-based gate and solids checks lose their meaning; such a lap is
 //   not in a top five.
 import { readFileSync, existsSync } from "node:fs";
@@ -215,13 +223,20 @@ function boxDist(k, x, z) {
 export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_LINE } = {}) {
   const { track, sim, ramps } = ctx;
   const flags = [], items = {}; // items[check]: [{ value, bound, at }]
-  let wideLine = null, fastEntry = null, entryInfo = null, U = null, used = [], S = []; // filled in below; `out` reads them
+  let wideLine = null, fastEntry = null, entryInfo = null, U = null, envD = null, used = [], S = []; // filled in below; `out` reads them
   const put = (check, value, bound, at) => (items[check] ??= []).push({ value, bound, at });
   const out = (fails) => {
     const res = { pass: fails.length === 0, flags, fails };
     if (wideLine) res.wideLine = wideLine; // { t, s, off: metres from the centreline }
     if (fastEntry) res.fastEntry = fastEntry; // { entry, approach: m/s }
-    if (measure) { res.worst = worstOf(items); res.envelope = U; res.rampsUsed = used.map((u) => ({ s: u.r.s, t: S[u.to].t })); res.samples = S; res.entry = entryInfo; }
+    if (entryInfo) res.entryCap = fastEntry ? null : entryInfo.approach; // m/s: the entry granted is capped at this (unflagged)
+    if (measure) {
+      res.worst = worstOf(items); res.envelope = U; res.rampsUsed = used.map((u) => ({ s: u.r.s, t: S[u.to].t })); res.samples = S; res.entry = entryInfo;
+      // the envelope and the entry fingerprinted as the checks are: the sum of U over the samples and of the distance it allows
+      // over the steps (stepped every 5 ms, so the boost windows' timing shows), and the approach, the proof and the grant
+      if (U && envD) res.worst.envelope = { excess: 0, n: U.length, sumBound: U.reduce((a, v) => a + v, 0), sumValue: envD.reduce((a, v) => a + v, 0) };
+      if (entryInfo) res.worst.entry = { excess: entryInfo.proven - entryInfo.approach, n: fastEntry ? 1 : 0, sumBound: entryInfo.approach, sumValue: entryInfo.granted + entryInfo.proven };
+    }
     return res;
   };
   const raw = body?.trace;
@@ -405,7 +420,7 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
   entryInfo = { granted: entry, approach, proven: low };
   U = new Array(n);
   U[0] = Math.min(BOOST_CAP.tarmac, entry + (BRAKE + easeRate(P.tarmac.pull, false)) * T(0));
-  const D = new Array(n - 1);
+  const D = (envD = new Array(n - 1));
   for (let q = 0; q < n - 1; q++) {
     D[q] = run(U[q], q, Tlong(q))[0];
     U[q + 1] = Math.min(run(U[q], q, T(q))[1], q === 0 ? entry : q + 1 < n - 1 ? seen(q + 1) : Infinity);
@@ -598,8 +613,10 @@ function worstOf(items) {
   const w = {};
   for (const [check, list] of Object.entries(items)) {
     const top = list.reduce((p, q) => (q.value - q.bound > p.value - p.bound ? q : p));
-    const peak = list.reduce((p, q) => (q.value > p.value ? q : p));
-    w[check] = { excess: round(top.value - top.bound), value: round(top.value), bound: round(top.bound), at: top.at, n: list.length, peak: { value: round(peak.value), bound: round(peak.bound), at: peak.at } };
+    const peak = list.reduce((p, q) => (q.value > p.value ? q : p)), fin = (v) => (Number.isFinite(v) ? v : 0);
+    w[check] = { excess: round(top.value - top.bound), value: round(top.value), bound: round(top.bound), at: top.at, n: list.length, peak: { value: round(peak.value), bound: round(peak.bound), at: peak.at },
+      // a fingerprint of every window of the check, so a change to any bound (either way) moves a number (the tests pin these)
+      sumBound: list.reduce((a, q) => a + fin(q.bound), 0), sumValue: list.reduce((a, q) => a + fin(q.value), 0) };
   }
   return w;
 }
@@ -645,7 +662,10 @@ export async function main(argv) {
     const flags = res.flags.length ? ` [${res.flags.map(flag).join(", ")}]` : "";
     const head = `#${r.rank} ${r.name} ${fmt(r.ms)}`;
     if (res.fails[0]?.check === "trace") { console.log(`${head} FAIL: ${res.fails[0].note}; needs a look`); continue; }
-    const why = res.pass ? "" : ` first: ${describe(res.fails[0])}${res.fails.length > 1 ? `; also ${res.fails.slice(1).map((f) => f.check).join(", ")}` : ""}; needs a look`;
+    // a speed fail whose span starts within the lap's first second: the entry may be the cause
+    const sp = res.fails.find((f) => f.check === "speed"), early = sp && res.entryCap != null && (sp.at?.from ?? Infinity) < 1000
+      ? `; the entry was capped at ${res.entryCap.toFixed(1)} m/s, the most a flying lap round this track carries over the line, and a run-up from off the track can cause this` : "";
+    const why = res.pass ? "" : ` first: ${describe(res.fails[0])}${res.fails.length > 1 ? `; also ${res.fails.slice(1).map((f) => f.check).join(", ")}` : ""}${early}; needs a look`;
     console.log(`${head} ${res.pass ? "PASS" : "FAIL"}${flags}${why}`);
   }
   console.log("A FAIL is evidence for the organiser to inspect, not a verdict. A PASS means the car could have driven it, not that a person did.");

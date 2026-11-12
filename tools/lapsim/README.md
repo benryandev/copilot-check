@@ -67,8 +67,10 @@ speed limits. It runs in node with no browser and no bundler. A lap takes about 
   `fast_entry`). A PASS means the car could have driven it; the header states what is not caught and by how much. Its tests,
   `qa/review-lap-unit.mjs`, run in two modes:
   - default (in the suite, under a minute): a seeded sample of honest laps driven on the real car, the fixed-position fake
-    search, and each lap's stored fastest fake (`qa/fixtures/comp/fakes/`) replayed just under its measured limit (must pass)
-    and 0.3% faster (must fail);
+    search, each lap's stored fastest fake (`qa/fixtures/comp/fakes/`) replayed just under its measured limit (must pass)
+    and 0.3% faster (must fail), and every bound pinned from both sides (`qa/fixtures/comp/review-pins.json`: each check's
+    windows, the envelope and the entry on the real and honest laps; a 1% loosening or tightening of any bound fails it,
+    and `LAPSIM_WRITE_PINS=1` re-records them after a deliberate change);
   - `LAPSIM_SLOW=1 WATCH_DIR=../copilot-watch pnpm exec node --test qa/review-lap-unit.mjs` (about 6 minutes): the full honest
     counts (566 laps) and the long re-sampling fake search, asserting each lap's limit. `LAPSIM_WRITE_FAKES=1` with it rewrites
     the stored fakes. Run it after any change to the review, the car's physics, the terrain or a track's layout, and before a
