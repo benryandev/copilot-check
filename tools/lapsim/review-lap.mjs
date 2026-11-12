@@ -1,0 +1,354 @@
+#!/usr/bin/env node
+// The lap review (competition Task 8, 12 Nov 2026): a posted lap's 10 Hz trace checked against the car's physics (car.js,
+// car-math.js, boost-math.js, jump-math.js) and the track (its gates, ramps, surfaces, walls and the world's solids, as the lap
+// simulator builds them). The worker already refuses laps on shape, checkpoint order by the splits, a speed ceiling and path
+// length (copilot-watch src/race.js parseTime, parseTrace). This is the slower, stricter look an organiser runs on the few laps
+// that win something, before paying.
+//
+//   node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]
+//
+// What a PASS means: nothing in the trace is beyond what the car could do there. The car could have driven it. It does not
+// mean a person drove it: a program steering the real physics (the lap simulator itself, or a bot in the page) posts a lap
+// that passes, and so does a lap replayed from someone else's trace under another name. The owner accepts this (Task 8 brief).
+// What a FAIL means: some window of the trace is past the physics by more than every real lap we hold has ever been, with
+// 10% over that. It is evidence for a person to look at, with where and by how much, not a verdict on its own.
+//
+// Frames. A trace is posted in the track's own frame (track-math.js traceSample). Every check here runs in the world
+// (traceToWorld), because the surfaces, the ramps, the bridge deck's levels, the walls and the world's solids are all world
+// lookups (terrain.js, sim.mjs). The move is rigid (a turn and a shift), so distances, speeds and accelerations are the same in
+// either frame; headings shift by the place's turn, which traceToWorld applies.
+//
+// Sampling. The page takes a sample on the first frame at least 100 ms after the last (race.js raceTick), positions rounded to
+// 0.1 m and headings to 0.01 rad, and the game's clock is the sum of the physics steps (each at most 1/30 s), so a gap is
+// 100 to about 134 ms and the clock and the motion agree. Sample 0 is stamped t 0 (the line crossing) but placed where the
+// car is at the end of that frame, and the last sample is stamped the lap's ms (the crossing) but placed at the end of the
+// finish frame: both can be a frame's travel ahead of their time, so the speed and acceleration windows leave them out.
+// Derivatives come from windows (1 s for speed, 0.5 s for acceleration, braking and turning), never from one 0.1 s step.
+//
+// Jumps. The car can be in the air, and boosted after a landing, only after a ramp (the track's `ramps`): it holds its speed
+// in the air and a boost lifts its top to boost-math.js boostedTop and its pull to 2.6 times. Each ramp's zone runs from its
+// foot to its lip + the flight at the boost cap (jump-math.js flightRange) + the longest boost (1.6 s) at the cap, from the
+// track's data, not from positions written here. No other place on the three tracks puts the floor laps in the air.
+//
+// Tolerances. Each check's bound is the car's own limit plus what the sampling can add, worked out where the check is made:
+// the rounding of positions (0.1 m), headings (0.01 rad) and times (1 ms), and the bow of the arc the car drove from the chord
+// between two samples (from the recorded turn). On top of the bound sits a margin (MARGIN): the smallest that passes every real
+// lap we hold, plus 10%, with the measured worst case beside it. Every real lap is inside every bound but the corridor's, so
+// every margin but the corridor's is 0. The real laps: the three floor laps as the page would post them
+// (tools/lapsim/post-body.mjs over qa/fixtures/lapsim/line-*.json) and three human laps from the boards (the Raceway's 23.034
+// and 23.022, the Lagoon's 30.091; qa/fixtures/lapsim, qa/fixtures/comp). There is no human lap on Circuito Enzo yet: its
+// tolerances rest on its simulated floor lap and the other tracks' human laps.
+//
+// Left out, and why:
+// - Vertical motion (the trace has no height): air time, landing and the ramp-face hit are inferred from the ramp zones only.
+// - Throttle and steering inputs: not posted; the checks bound what any input could do.
+// - The knockable props (the Raceway's bales, crates and cones): not solid, so not in the solids check; each takes 8% of the
+//   speed on contact, so the brake check gives way by them.
+// - Hard braking: no real lap brakes hard, so the brake bound (the car's 34 m/s², more above the top and in water) is the
+//   physics alone, untried on a human lap.
+// - The trees only desktop draws: a phone player's car meets half the hub's trees (trees.js half), so only that half counts.
+import { readFileSync, existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { makeSim, trackForCli } from "./sim.mjs";
+import { traceToWorld } from "../../ecosystem/js/track-math.js";
+import { trackBoxes } from "../../ecosystem/js/walls-math.js";
+import { onTarmac, onDirt, onWater, racewayWeight, besideTarmac, placeLevel, bankLevel, deckAt } from "../../ecosystem/js/terrain.js";
+import { topShare, turnRate, steerSurface, easeRate, EASE_NET, BRAKE_WATER, DEFAULT_PHYSICS, GRAZE } from "../../ecosystem/js/car-math.js";
+import { BOOST_CAP, boostedTop } from "../../ecosystem/js/boost-math.js";
+import { flightRange } from "../../ecosystem/js/jump-math.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const P = DEFAULT_PHYSICS;
+const CAR_R = 1.6; // car.js CAR_R: pushOut keeps the car's centre this far from every box
+const BRAKE = 34; // car.js BRAKE, m/s²: the brake pedal (and the push out of a reverse)
+const MAX_REVERSE = 9; // car.js MAX_R, m/s
+const BOOST_PULL = 2.6; // car.js: a boosted car on the throttle gains pull × 1.6 and then pull again each step
+const BOOST_SECONDS = 1.6; // boost-math.js boostFor: the longest boost a landing pays
+const SAMPLE_MS = 100, FRAME_MAX_MS = 1000 / 30; // race.js TRACE_MS; runner.js caps a step at 1/30 s
+const TRACE_MAX = 600; // race.js and the worker: a trace is thinned to at most 600 samples
+const ROUND_POS = 0.05, ROUND_H = 0.005; // traceSample: 0.1 m and 0.01 rad, so at most half of each off
+const POS2 = 2 * Math.SQRT2 * ROUND_POS; // m: the most rounding moves the difference of two positions (0.141)
+const YAW_ACC = 20 * 2.2; // rad/s²: car.js eases steer toward the input at 10/s (input -1 to 1: 20/s) times the turn rate (2.2 at most)
+
+// The margins (see the header). Each check's bound is the physics plus the rounding the sampling can add (worked out where the
+// check is made); the margin on top is the smallest that passes every real lap, plus 10%. "worst" is the largest excess over
+// the bound among the six real laps (negative: inside it), in the check's units, and the lap that set it.
+export const MARGIN = {
+  speed: 0, //    m/s  worst -0.076 (Raceway floor, boosted to 28.10 against 28.18): inside the envelope, no margin
+  accel: 0, //    m/s² worst -8.16 (Enzo floor, 13.5 against the tarmac pull 20 + rounding 1.3)
+  brake: 0, //    m/s² worst -34.6 (ninja1 23.034: no real lap brakes hard; the bound is the car's, unexercised by them)
+  lateral: 0, //  m/s² worst -4.89 (Raceway floor, 54.7 against 59.6 at 26.7 m/s on dirt)
+  heading: 0, //  rad  worst -0.036 (Enzo floor, 0.053 against 0.089 on a 3 m step)
+  solids: 0, //   m    worst -0.062 (Lagoon floor, 0.009 m inside a wall's radius against 0.071 of rounding)
+  gates: 0, //    m    worst -0.035 (Enzo floor, gate 2 crossed 0.051 m outside its half width against 0.086 of rounding and bow)
+  splits: 0, //   ms   worst -3.46 (ninja1 23.034, gate 2: split 11.013 s, the trace's crossing 11.015 s, against 5.5)
+  corridor: 20.8, // m past the road's edge: worst 18.875 (Enzo floor, 24.9 m from the centreline on a half of 6), × 1.1
+};
+
+const NAME = (id) => id.split("-")[0];
+/** The track's floor (tools/lapsim/results/<name>.json floorMs), or null when none is recorded. */
+export function floorMsOf(id) {
+  const f = resolve(here, "results", `${NAME(id)}.json`);
+  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).floorMs ?? null : null;
+}
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const cache = new Map();
+/** The review's view of track `id`: the simulator (its projection, gates and colliders), the solids labelled by kind, the
+ * ramp zones and the floor. Cached per track. */
+export async function reviewer(id) {
+  if (cache.has(id)) { await trackForCli(id); return cache.get(id); }
+  const track = await trackForCli(id);
+  if (track.id !== id) throw new Error(`unknown track ${id}`);
+  // treeDensity 0.5: the trees every device meets (a phone draws and collides with half)
+  // props "placed": the Raceway's knockable bales, crates and cones, by which the brake check gives way (sim.props)
+  const sim = await makeSim({ track, treeDensity: 0.5, props: "placed" });
+  const nWalls = trackBoxes(track).length;
+  const solids = sim.colliders.map((b, i) => Object.assign(Object.create(null), b, { kind: b.kind ?? (i < nWalls ? (b.level !== undefined ? "deck" : "wall") : i < nWalls + 2 ? "gantry" : "solid") }));
+  const reach = flightRange(BOOST_CAP.tarmac) + BOOST_SECONDS * BOOST_CAP.tarmac; // metres past a lip a car can still be flying or boosted
+  const zones = (track.ramps ?? []).map((r) => ({ from: r.s, to: r.s + r.length + reach }));
+  const ctx = { track, sim, solids, zones, floorMs: floorMsOf(id), stands: solids.filter((b) => b.kind === "stand") };
+  ctx.review = (body, opt) => review(ctx, body, opt);
+  cache.set(id, ctx);
+  return ctx;
+}
+
+/** Review one lap `{ ms, splits?, trace }` on track `id` (or a reviewer). Resolves to { pass, flags, fails }: each fail is
+ * { check, at: { t, s, ... }, value, limit, count } for the worst window of that check (count: how many windows failed). */
+export async function reviewLap(track, body, opt) {
+  const ctx = typeof track === "string" ? await reviewer(track) : track;
+  if (typeof track !== "string") await trackForCli(ctx.track.id);
+  return review(ctx, body, opt);
+}
+
+const inZone = (zones, s, len) => zones.some((z) => { const d = (((s - z.from) % len) + len) % len; return d <= z.to - z.from; });
+
+// Distance from (x, z) to an oriented box (as car.js pushOut measures it)
+function boxDist(k, x, z) {
+  const dx = x - k.cx, dz = z - k.cz, lx = dx * k.c - dz * k.s, lz = dx * k.s + dz * k.c;
+  const ex = Math.max(0, Math.abs(lx) - k.hx), ez = Math.max(0, Math.abs(lz) - k.hz);
+  return ex > 0 || ez > 0 ? Math.hypot(ex, ez) : -Math.min(k.hx - Math.abs(lx), k.hz - Math.abs(lz));
+}
+
+/** The review itself. With opt.measure, also returns `worst`: per check, the largest excess over its bound before the margin
+ * (the physics plus the rounding), where, and the value and bound there: how the margins were set, and how far a tampered lap
+ * goes past them. */
+export function review(ctx, body, { measure = false } = {}) {
+  const { track, sim, solids, zones } = ctx, len = track.len;
+  const flags = [], items = {}; // items[check]: [{ value, bound, at }]
+  const put = (check, value, bound, at) => (items[check] ??= []).push({ value, bound, at });
+  const out = (fails) => {
+    const res = { pass: fails.length === 0, flags, fails };
+    if (measure) res.worst = worstOf(items);
+    return res;
+  };
+  if (ctx.floorMs && Number.isFinite(body?.ms) && body.ms < ctx.floorMs) flags.push("under_floor");
+  const raw = body?.trace;
+  if (!Array.isArray(raw) || raw.length < 10 || !raw.every((p) => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) || !Number.isFinite(body.ms))
+    return out([{ check: "trace", at: null, value: Array.isArray(raw) ? raw.length : 0, limit: 10, count: 1, note: "no trace (or no time) to review" }]);
+  const tr = raw.map((p) => traceToWorld(track, p)), n = tr.length;
+
+  // ---- each sample: lap distance, offset, level, surface, top, pull, steering surface ----
+  let hint = -1;
+  const S = tr.map(([t, x, z, h]) => {
+    const pr = sim.project(x, z, hint); hint = pr.i;
+    const dk = deckAt(x, z), level = dk ? placeLevel(x, z, pr.s) : 0, meets = dk ? level : bankLevel(x, z);
+    const tarmac = onTarmac(x, z, level), dirt = onDirt(x, z, level), wet = onWater(x, z);
+    const surface = tarmac ? "tarmac" : dirt ? "dirt" : "grass";
+    const top = (tarmac ? P.tarmac.top : P.dirt.top) * topShare(dirt, dirt ? 1 : racewayWeight(x, z), false); // wet only lowers it: left out (the car may be flying over)
+    return { t, x, z, h, s: pr.s, lat: pr.lat, level, meets, tarmac, wet, zone: inZone(zones, pr.s, len), top, pull: tarmac ? P.tarmac.pull : P.dirt.pull,
+      steer: steerSurface(surface, surface === "grass" && besideTarmac(x, z, level)) };
+  });
+  const at = (i, extra) => ({ t: S[i].t, s: Math.round(S[i].s), ...extra });
+  const dist = (q) => Math.hypot(S[q + 1].x - S[q].x, S[q + 1].z - S[q].z); // step q: sample q to q + 1
+  const turn = (q) => Math.abs(wrap(S[q + 1].h - S[q].h)); // the heading's change over step q
+  const sag = (q) => (dist(q) * turn(q)) / 8; // how far the arc the car drove can bow from the step's chord
+  const L = (j, k) => { let d = 0; for (let q = j; q < k; q++) d += dist(q); return d; };
+  // The most the rounding can move a speed measured over the path from sample j to k: the two ends' positions (POS2 m) and
+  // times (1 ms), and in a bend each point between, whose error no longer cancels between its two steps (half POS2 times the
+  // turn of the path there)
+  const dv = (j, k, v) => { let bend = 0; for (let q = j + 1; q < k; q++) bend += turn(q - 1) / 2 + turn(q) / 2; return (POS2 + (POS2 / 2) * bend + v * 0.001) / ((S[k].t - S[j].t) / 1000); };
+
+  // ---- ends and sampling: t 0 first, the lap's ms last, every gap a sample's worth (a thinned lap: k of them) ----
+  const ms = body.ms;
+  if (tr[0][0] !== 0) put("ends", Math.abs(tr[0][0]), 0, at(0, { what: "first sample's time" }));
+  if (tr[n - 1][0] !== ms) put("ends", Math.abs(tr[n - 1][0] - ms), 0, at(n - 1, { what: "last sample's time against ms" }));
+  const thin = Math.max(1, Math.ceil((Math.floor(ms / SAMPLE_MS) + 2) / TRACE_MAX));
+  const gapMax = thin * (SAMPLE_MS + FRAME_MAX_MS) + 1;
+  for (let i = 1; i < n; i++) {
+    const g = tr[i][0] - tr[i - 1][0];
+    if (g <= 0) put("sampling", Infinity, 0, at(i, { what: "time not increasing" }));
+    else if (i < n - 1) put("sampling", g, gapMax, at(i, { what: "gap ms" })); // the last is the finish, any part of a gap
+  }
+
+  // ---- checkpoints, the finish and the splits: each step crossed against each gate as race.js raceTick crosses it ----
+  const N = sim.N, cross = []; let next = 1, finish = null;
+  for (let i = 1; i < n && !finish; i++) {
+    const a0 = S[i - 1], b0 = S[i];
+    for (const g of sim.gates) {
+      const a = (a0.x - g.x) * g.fx + (a0.z - g.z) * g.fz, b = (b0.x - g.x) * g.fx + (b0.z - g.z) * g.fz;
+      if (a < 0 === b < 0) continue;
+      const u = a / (a - b), mx = a0.x + (b0.x - a0.x) * u, mz = a0.z + (b0.z - a0.z) * u;
+      const off = Math.abs((mx - g.x) * g.rx + (mz - g.z) * g.rz) - g.w;
+      if (off > MARGIN.gates + 2) continue; // far outside this gate's window: the step meets the gate's line somewhere else
+      const fwd = b > a, t = a0.t + (b0.t - a0.t) * u, bound = POS2 / 2 + sag(i - 1);
+      if (g.i === 0) {
+        if (fwd && next > N) { finish = { i }; put("gates", off, bound, at(i, { gate: 0 })); }
+        else if (fwd) put("checkpoints", 1, 0, at(i, { what: `crossed the line before checkpoint ${next}` }));
+      } else if (fwd && g.i === next) { cross.push({ gate: g.i, i, t, u }); put("gates", off, bound, at(i, { gate: g.i })); next++; }
+      else if (!fwd && g.i === next - 1) { cross.pop(); next--; }
+    }
+  }
+  if (next <= N) put("checkpoints", 1, 0, at(n - 1, { what: `checkpoint ${next} never crossed` }));
+  else if (!finish) put("checkpoints", 1, 0, at(n - 1, { what: "the trace does not end across the line" }));
+  else if (finish.i !== n - 1) put("checkpoints", 1, 0, at(finish.i, { what: `the line crossed ${n - 1 - finish.i} samples before the end` }));
+  if (!Array.isArray(body.splits)) flags.push("splits_unchecked");
+  else if (body.splits.length !== N) put("checkpoints", 1, 0, at(0, { what: `${body.splits.length} splits for ${N} checkpoints` }));
+  else for (const c of cross) {
+    // The split is when the car crossed; the trace says when the step's chord crossed, timed as if the speed held across the
+    // step. Those differ by the rounding of the positions and the bow of the arc (over the speed) and by the speed's change
+    // over the step (pull or boost, at most an eighth of a · T² of position), with 1 ms of rounding of the times.
+    const q = c.i - 1, T = (S[c.i].t - S[q].t) / 1000, v = Math.max(1, dist(q) / T), pull = S[q].zone || S[c.i].zone ? S[q].pull * BOOST_PULL : Math.max(S[q].pull, S[c.i].pull);
+    const bound = 1 + (1000 * (POS2 / 2 + sag(q) + (Math.max(pull, BRAKE) * T * T) / 8)) / v;
+    put("splits", Math.abs(body.splits[c.gate - 1] - c.t), bound, at(c.i, { gate: c.gate, split: body.splits[c.gate - 1], crossing: Math.round(c.t) }));
+  }
+
+  // ---- the corridor and the solids: every sample, and the path between them every 0.5 m ----
+  for (let i = 0; i < n; i++) put("corridor", Math.abs(S[i].lat), track.half, at(i, { lat: +S[i].lat.toFixed(1) }));
+  const near = new Array(n).fill(Infinity); // the clearance from the nearest solid of sample i and of the step that ends there
+  for (let i = 0; i < n; i++) {
+    const a = S[i > 0 ? i - 1 : 0], b = S[i], steps = i > 0 ? Math.max(1, Math.ceil(dist(i - 1) / 0.5)) : 1, bow = i > 0 ? sag(i - 1) : 0;
+    for (let k = i > 0 ? 1 : 0; k <= steps; k++) {
+      const f = i > 0 ? k / steps : 1, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, meets = f < 0.5 ? a.meets : b.meets;
+      // a sample is the car's centre to the rounding; a point between two may be off the arc by the step's bow as well
+      const bound = POS2 / 2 + (f < 1 ? bow : 0);
+      for (const box of solids) {
+        if (x < box.minX - CAR_R - 2 || x > box.maxX + CAR_R + 2 || z < box.minZ - CAR_R - 2 || z > box.maxZ + CAR_R + 2) continue;
+        if (box.level !== undefined && box.level !== meets) continue;
+        const d = boxDist(box, x, z);
+        if (d - CAR_R < near[i]) near[i] = d - CAR_R;
+        if (d < CAR_R) put("solids", CAR_R - d, bound, { t: Math.round(a.t + (b.t - a.t) * f), s: Math.round(b.s), kind: box.kind });
+      }
+    }
+  }
+  const touches = (j, k, r = 1) => { for (let q = j; q <= k; q++) if (near[q] < r) return true; return false; };
+  // a knockable prop (the Raceway's) takes 8% of the speed on contact (sim.mjs): within reach of one, braking has no bound
+  const byProp = (j, k) => { for (let q = j; q <= k; q++) for (const p of sim.props) if (Math.hypot(S[q].x - p.x, S[q].z - p.z) < CAR_R + p.r + 3) return true; return false; };
+
+  // ---- speed over each 1 s window, against the envelope ----
+  // U[i]: the most the car can be doing at sample i. The surface's top; through a ramp's zone the boost cap; above the top of
+  // where it is, it eases down at EASE_NET (1 m/s²: car.js lets the throttle's pull back against the pull + 1 ease). Run twice
+  // round the lap, so the start inherits the end's (a flying lap begins where the last one ended).
+  const U = new Array(n);
+  let u = BOOST_CAP.tarmac;
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) {
+    const c = S[i], dt = i > 0 ? (S[i].t - S[i - 1].t) / 1000 : (S[1].t - S[0].t) / 1000;
+    const cap = c.zone ? Math.max(boostedTop(c.top, c.tarmac ? "tarmac" : "dirt"), c.top) : c.top;
+    u = c.zone ? Math.max(cap, u) : Math.max(cap, u - EASE_NET * dt);
+    U[i] = u;
+  }
+  for (let i = 2, j = 1; i < n - 1; i++) {
+    while (j < i && S[i].t - S[j].t > 1000) j++;
+    if (S[i].t - S[j].t < 800) continue;
+    const v = L(j, i) / ((S[i].t - S[j].t) / 1000);
+    let top = 0; for (let q = j; q <= i; q++) top = Math.max(top, U[q]);
+    put("speed", v, top + dv(j, i, v), at(i, { from: S[j].t }));
+  }
+
+  // ---- forward acceleration and braking, 0.5 s either side ----
+  const sideOf = (i, dir) => { let k = i; while (k + dir >= 1 && k + dir <= n - 2 && Math.abs(S[k].t - S[i].t) < 450) k += dir; return k; };
+  for (let i = 2; i < n - 2; i++) {
+    const j = sideOf(i, -1), k = sideOf(i, 1);
+    if (S[i].t - S[j].t < 400 || S[k].t - S[i].t < 400) continue;
+    const tb = (S[i].t - S[j].t) / 1000, tf = (S[k].t - S[i].t) / 1000, vb = L(j, i) / tb, vf = L(i, k) / tf, mid = (tb + tf) / 2, a = (vf - vb) / mid;
+    const noise = (dv(j, i, vb) + dv(i, k, vf)) / mid;
+    let pull = 0, zone = false, wet = false, above = false;
+    for (let q = j; q <= k; q++) { pull = Math.max(pull, S[q].pull); zone ||= S[q].zone; wet ||= S[q].wet; above ||= U[q] > S[q].top; }
+    const where = at(i, { v: +vb.toFixed(1), to: +vf.toFixed(1) });
+    if (a >= 0) put("accel", a, (zone ? pull * BOOST_PULL : pull) + noise, where);
+    // the brake, and above the top the ease down on top of it (pull + 1), in water its drag; a wall hit or a ramp's face can
+    // stop the car at any rate, and a prop takes 8% a hit, so a window by a solid, a prop or in a ramp's zone has no bound
+    else if (!zone && !touches(j, k) && !byProp(j, k)) put("brake", -a, BRAKE + (wet ? BRAKE_WATER : above ? easeRate(pull, false) : 0) + noise, where);
+  }
+
+  // ---- turning: speed times yaw rate over 0.5 s, against speed times the surface's turn rate ----
+  for (let i = 1; i < n - 1; i++) {
+    const j = sideOf(i, -1), k = sideOf(i, 1);
+    if (S[k].t - S[j].t < 400) continue;
+    const T = (S[k].t - S[j].t) / 1000, v = L(j, k) / T, w = Math.abs(wrap(S[k].h - S[j].h)) / T;
+    // The most the car can turn: the steering surface's rate at the slowest step's speed (tarmac turns less at speed; dirt is
+    // flat), times traction (all of it from 8 m/s) at the fastest step's; by a solid a graze turns it a nudge more, twice
+    let vmin = Infinity, vmax = 0, dirtSteer = false;
+    for (let q = j; q < k; q++) { const vq = dist(q) / ((S[q + 1].t - S[q].t) / 1000); vmin = Math.min(vmin, vq); vmax = Math.max(vmax, vq); }
+    for (let q = j; q <= k; q++) dirtSteer ||= S[q].steer === "dirt";
+    const wAllow = turnRate(dirtSteer ? "dirt" : "tarmac", vmin, P) * Math.min(1, vmax / 8) + (touches(j, k) ? (2 * GRAZE.nudge) / T : 0);
+    const noise = (v * 2 * ROUND_H) / T + dv(j, k, v) * w;
+    put("lateral", v * w, v * wAllow + noise, at(i, { v: +v.toFixed(1), yaw: +w.toFixed(2) }));
+  }
+
+  // ---- heading against the path: each step's direction against the mean of its two ends' headings ----
+  for (let i = 1; i < n; i++) {
+    const a = S[i - 1], b = S[i], d = dist(i - 1);
+    if (d < 0.5 || touches(i, i, 0.5)) continue; // too short to read a direction from rounded positions; or pushed by a solid
+    const travel = Math.atan2(-(b.x - a.x), -(b.z - a.z)), mean = a.h + wrap(b.h - a.h) / 2, T = (b.t - a.t) / 1000;
+    let err = Math.abs(wrap(travel - mean));
+    if (err > Math.PI / 2 && d / T <= MAX_REVERSE + 1) err = Math.PI - err; // reversing
+    // The car moves along its heading (car.js: no slip), so the chord's direction is the heading's mean over the step; the mean
+    // of the two ends is off that by at most yaw acceleration × T² / 12. Plus the rounding of two positions and the headings.
+    const bound = Math.atan2(POS2, d) + ROUND_H + (YAW_ACC * T * T) / 12;
+    put("heading", err, bound, at(i, { step: +d.toFixed(1) }));
+  }
+
+  // ---- the fails: per check, the worst window past its bound + margin ----
+  const fails = [];
+  for (const check of ORDER) {
+    const list = items[check] ?? [], m = MARGIN[check] ?? 0;
+    const over = list.filter((it) => it.value - it.bound > m);
+    if (!over.length) continue;
+    const w = over.reduce((p, q) => (q.value - q.bound > p.value - p.bound ? q : p));
+    fails.push({ check, at: w.at, value: round(w.value), limit: round(w.bound + m), count: over.length });
+  }
+  return out(fails);
+}
+export const ORDER = ["ends", "sampling", "checkpoints", "splits", "gates", "corridor", "solids", "speed", "accel", "brake", "lateral", "heading"];
+const round = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : v);
+function worstOf(items) {
+  const w = {};
+  for (const [check, list] of Object.entries(items)) {
+    const top = list.reduce((p, q) => (q.value - q.bound > p.value - p.bound ? q : p));
+    w[check] = { excess: round(top.value - top.bound), value: round(top.value), bound: round(top.bound), at: top.at, n: list.length };
+  }
+  return w;
+}
+
+// ---- the CLI ----
+const COMP_TRACK = { "enzo-2026": "enzo-v1" }; // the competition's track (competition design: id enzo-2026, track enzo-v1)
+const fmt = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(3) : "?");
+function lapsOf(j, trackArg) {
+  if (j?.ghost !== undefined) { const g = j.ghost; return { track: trackArg ?? j.track, rows: g ? [{ rank: 1, name: g.name, ms: g.ms, splits: g.splits, trace: g.trace }] : [] }; }
+  if (Array.isArray(j?.rows)) return { track: trackArg ?? j.track ?? COMP_TRACK[j.comp], rows: j.rows };
+  if (Array.isArray(j?.trace)) return { track: trackArg ?? j.track, rows: [{ rank: 1, name: j.name ?? "lap", ms: j.ms, splits: j.splits, trace: j.trace }] };
+  throw new Error("not a standings answer, a ghost or a lap body");
+}
+const describe = (f) => {
+  const at = f.at ? Object.entries(f.at).map(([k, v]) => `${k} ${v}`).join(", ") : "";
+  return `${f.check}${at ? ` at ${at}` : ""}: ${f.value} against ${f.limit}${f.count > 1 ? ` (${f.count} windows)` : ""}${f.note ? `, ${f.note}` : ""}`;
+};
+export async function main(argv) {
+  const ti = argv.indexOf("--track"), trackArg = ti >= 0 ? argv[ti + 1] : undefined;
+  const file = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--track");
+  if (!file) { console.error("usage: node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]"); return 2; }
+  const { track, rows } = lapsOf(JSON.parse(readFileSync(file, "utf8")), trackArg);
+  if (!track) { console.error("no track id in the file: pass --track <id>"); return 2; }
+  const ctx = await reviewer(track);
+  console.log(`${track}: floor ${fmt(ctx.floorMs)}${track === "enzo-v1" ? "; no human lap on this track yet, its tolerances rest on the floor lap and the other tracks' human laps" : ""}`);
+  if (rows.some((r) => !Array.isArray(r.splits))) console.log("splits: not in the file for some laps (the standings carry none); those laps are reviewed without the split check");
+  for (const r of rows) {
+    const res = review(ctx, { ms: r.ms, splits: r.splits, trace: r.trace });
+    const flags = res.flags.length ? ` [${res.flags.join(", ")}]` : "";
+    console.log(`#${r.rank} ${r.name} ${fmt(r.ms)} ${res.pass ? "PASS" : "FAIL"}${flags}${res.pass ? "" : ` first: ${describe(res.fails[0])}${res.fails.length > 1 ? `; also ${res.fails.slice(1).map((f) => f.check).join(", ")}` : ""}`}`);
+  }
+  return 0; // a review that ran: its verdicts are in the lines
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).then((c) => { process.exitCode = c; });
