@@ -194,14 +194,48 @@ test('race control: its forecourt and the path to the straight are level, clear 
   assert.ok(Math.abs(l - ENZO.half - F.pathTo) < 1, `the path ends at the tarmac's edge (${(l - ENZO.half).toFixed(1)} m from the stop)`);
 });
 
-// Ben, 12 Nov 2026: a closed gate on the road to the track teases it before launch. Its sign names nothing.
-test('the closed gate: stands on the road out of the plaza, and its sign names no track, sponsor or prize', async () => {
+// Ben, 12 Nov 2026: a hoarding round the track, with a closed gate, teases it before launch. Its signs name nothing.
+test('the gate and hoarding signs name no track, sponsor or prize, and are built only where the track is hidden', async () => {
   const { TRACK_GATE, trackGateLines } = await import('../ecosystem/js/content.js');
-  const road = T.roads.find((r) => r.kind === 'track-road' && r.to === 'enzo');
-  assert.ok(road && TRACK_GATE.along > 15 && TRACK_GATE.along < road.len / 2, 'past the plaza rim, in the road\'s first half');
   assert.deepEqual(trackGateLines({ title: 'NEW TRACK', opens: null }), ['NEW TRACK', 'OPENING SOON']);
   assert.deepEqual(trackGateLines({ title: 'NEW TRACK', opens: '1 DECEMBER' }), ['NEW TRACK', 'OPENS 1 DECEMBER']);
   for (const line of trackGateLines()) assert.doesNotMatch(line, /enzo|lorenzo|circuito|strike|prize|competition|wallet/i, line);
+  assert.ok(TRACK_GATE.offset < 30, 'inside the trees\' 30 m margin from the track, so no trunk stands in the fence line\'s way near it');
   const src = readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(r\.kind === "track-road" && namesHidden\(r\.to\)\) buildTrackGate\(/, 'built only where the track is hidden from the visitor');
+  assert.match(src, /if \(r\.kind === "track-road" && namesHidden\(r\.to\)\) buildHoarding\(/, 'built only where the track is hidden from the visitor');
+  const run = readFileSync(new URL('../ecosystem/js/runner.js', import.meta.url), 'utf8');
+  assert.match(run, /filter\(\(k\) => !hiddenDistrict\(k, world, SHOWN\)\), tracks\(\)\.filter\(\(t\) => !isHidden\(t, SHOWN\)\)/, 'and its ?track= and ?district= links go nowhere');
+});
+
+test('the hoarding: a closed line round the whole track whose only opening is the gate, clear of everything else', async () => {
+  const { TRACK_GATE } = await import('../ecosystem/js/content.js');
+  const { hullOf, offsetHull, gateSpot, hoardingPanels } = await import('../ecosystem/js/hoarding-math.js');
+  const line = offsetHull(hullOf(ENZO.worldPoints), TRACK_GATE.offset);
+  const road = T.roads.find((r) => r.kind === 'track-road' && r.to === 'enzo');
+  const pts = Array.from({ length: 101 }, (_, k) => { const p = road.curve.getPointAt(k / 100); return [p.x, p.z]; });
+  const spot = gateSpot(line, pts), half = road.half + 1.4;
+  assert.ok(spot, 'the road to the track crosses the line');
+  const panels = hoardingPanels(line, { step: TRACK_GATE.panel, gate: { ...spot, half } });
+  const ends = (p) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), h = p.len / 2; return [[p.x - c * h, p.z + s * h], [p.x + c * h, p.z - s * h]]; };
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  // Every panel's end meets the next panel's start, but for one opening, which is the gate's width and at the gate
+  let gaps = 0;
+  panels.forEach((p, i) => {
+    const gap = d(ends(p)[1], ends(panels[(i + 1) % panels.length])[0]);
+    if (gap < 0.05) return;
+    gaps++;
+    assert.ok(Math.abs(gap - half * 2) < 0.01, `the one opening is the gate's width (${gap.toFixed(2)} m)`);
+    assert.ok(d(ends(p)[1], [spot.x, spot.z]) < half + 0.01, 'and it is at the gate');
+  });
+  assert.equal(gaps, 1);
+  // The track, its run-off and its grandstand are inside: every point of the track is at least the offset from every panel
+  for (const q of ENZO.worldPoints) for (const p of panels) assert.ok(d(q, [p.x, p.z]) > TRACK_GATE.offset - 3.1, 'the track is inside the fence');
+  for (const p of panels) {
+    assert.ok(p.len > 5 && p.len < 7, 'panels of about the set length');
+    assert.ok(Math.hypot(p.x - T.WORLD.cx, p.z - T.WORLD.cz) < T.WORLD.radius - 25, 'inside the world\'s edge rise');
+    assert.ok(!T.onWater(p.x, p.z), 'never in water');
+    const info = T.roadInfo(p.x, p.z, 30), r = T.roads[info.road];
+    if (r && r !== road && !(r.kind === 'track' && r.track === ENZO.id)) assert.ok(info.d - info.half > 10, 'clear of every other road');
+    for (const dd of Object.values(T.districts())) if (dd.plaza !== false) assert.ok(Math.hypot(p.x - dd.centre[0], p.z - dd.centre[1]) > dd.radius + 30, 'and of every plaza');
+  }
 });

@@ -34,8 +34,52 @@ export function isHidden(track, { local = false, search = "" } = {}) {
 }
 
 /** The flags isHidden takes, for the visitor reading `loc` (the page's location; none outside a browser): localhost is "local". */
-export function visitorFlags(loc = globalThis.location) {
-  return { local: !!loc && loc.hostname === "localhost", search: loc ? loc.search : "" };
+export function visitorFlags(loc = globalThis.location, stored = storedKey()) {
+  const local = !!loc && loc.hostname === "localhost";
+  // ?<slug>=1 opens a hidden track's view only with the organiser's key beside it (Ben, 12 Nov 2026: a hoarding stands round the
+  // track before it opens, and a guessed parameter must not take it down). Off localhost, a search with no valid key counts as none.
+  return { local, search: loc && (local || keyHeld(loc.hash, stored)) ? loc.search : "" };
+}
+// The organiser's key is 16 hex in the address fragment (#key=) or the tab's storage (race-post.js KEY_STORE). The page holds
+// only the SHA-256 of the one that works, so reading this file gives nobody the key. It changes when the worker's admin token
+// does (the worker derives the key from it): put the new key's hash here (docs/OPENING-CIRCUITO-ENZO.md).
+export const VIEW_KEY_SHA256 = "715980becbbabc38984fe3ce2e12ab38bb19f8ab99dc5271505e26f9724949c9";
+let keySeen = false; // once a page has shown a valid key it keeps it, whatever becomes of the fragment or a blocked storage
+function storedKey() { try { return globalThis.sessionStorage?.getItem("eco-key") ?? null; } catch { return null; } }
+const keyHeld = (hash, stored) => keySeen || (keySeen = keyFits(hash, stored));
+/** Whether the fragment `hash` or the `stored` value carries a 16 hex key whose SHA-256 is `want`. */
+export function keyFits(hash, stored, want = VIEW_KEY_SHA256) {
+  const m = /(?:^#|&)key=([0-9a-f]{16})(?:&|$)/.exec(String(hash ?? ""));
+  return [m?.[1], stored].some((k) => typeof k === "string" && /^[0-9a-f]{16}$/.test(k) && sha256Hex(k) === want);
+}
+/** SHA-256 of an ASCII string, as hex. Synchronous (crypto.subtle is not), because the world is laid out as its modules load. */
+export function sha256Hex(text) {
+  const K = sha256Hex.K ??= (() => {
+    const k = [], frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+    for (let n = 2; k.length < 64; n++) { let prime = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; } if (prime) k.push(frac(Math.cbrt(n))); }
+    return k;
+  })();
+  const h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const bytes = [...text].map((c) => c.charCodeAt(0) & 255), bits = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(i > 3 ? 0 : (bits >>> (i * 8)) & 255);
+  const rot = (x, n) => (x >>> n) | (x << (32 - n)), w = new Int32Array(64);
+  for (let o = 0; o < bytes.length; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = (bytes[o + i * 4] << 24) | (bytes[o + i * 4 + 1] << 16) | (bytes[o + i * 4 + 2] << 8) | bytes[o + i * 4 + 3];
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15], b = w[i - 2];
+      w[i] = (w[i - 16] + (rot(a, 7) ^ rot(a, 18) ^ (a >>> 3)) + w[i - 7] + (rot(b, 17) ^ rot(b, 19) ^ (b >>> 10))) | 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, hh].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
+  }
+  return h.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
 }
 
 /** The name the HUD's "where" line may give to the end of a road: the district's name, or for a track's road the track's, or null

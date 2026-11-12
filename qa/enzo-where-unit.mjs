@@ -45,9 +45,20 @@ test('the raceway\'s name follows the same rule (shownTrackName, shownRacewayNam
   assert.equal(shownTrackName(LAGOON.id, T.tracks(), PLAIN), LAGOON.name);
 });
 
+test('the view key: a 16 hex key in the fragment or the store fits only by its SHA-256, and the hash routine is SHA-256', async () => {
+  const { keyFits, sha256Hex, VIEW_KEY_SHA256 } = await import('../ecosystem/js/track-math.js');
+  const { createHash } = await import('node:crypto');
+  for (const t of ['', 'abc', '0123456789abcdef', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'w'.repeat(200)]) assert.equal(sha256Hex(t), createHash('sha256').update(t).digest('hex'), `sha256 of ${t.length} characters`);
+  const key = '0123456789abcdef', want = sha256Hex(key);
+  assert.ok(keyFits(`#key=${key}`, null, want)); assert.ok(keyFits('#a=1&key=' + key, null, want)); assert.ok(keyFits('', key, want));
+  assert.ok(!keyFits('#key=0123456789abcdee', null, want)); assert.ok(!keyFits('#key=' + key.toUpperCase(), null, want)); assert.ok(!keyFits('', 'nope', want)); assert.ok(!keyFits(undefined, null, want));
+  assert.match(VIEW_KEY_SHA256, /^[0-9a-f]{64}$/); assert.ok(!keyFits(`#key=${key}`, key), 'a made-up key does not fit the real hash');
+});
 test('visitorFlags: localhost is local, 127.0.0.1 is not, the search comes through, no location is a plain visitor', () => {
   assert.deepEqual(visitorFlags({ hostname: 'localhost', search: '?a=1' }), { local: true, search: '?a=1' });
-  assert.deepEqual(visitorFlags({ hostname: '127.0.0.1', search: '?enzo=1' }), { local: false, search: '?enzo=1' });
+  // Off localhost a search counts only with the organiser's key beside it (Ben, 12 Nov 2026): a guessed ?enzo=1 opens nothing
+  assert.deepEqual(visitorFlags({ hostname: '127.0.0.1', search: '?enzo=1', hash: '' }, null), { local: false, search: '' });
+  assert.deepEqual(visitorFlags({ hostname: 'strikedrive.xyz', search: '?enzo=1', hash: '#key=0123456789abcdef' }, 'fedcba9876543210'), { local: false, search: '' });
   assert.deepEqual(visitorFlags({ hostname: 'strikedrive.xyz', search: '' }), PLAIN);
   assert.deepEqual(visitorFlags(undefined), PLAIN);
 });
@@ -57,7 +68,9 @@ test('terrain builds the hub\'s stops with the browser flags: run in a fresh pro
     `globalThis.location = ${JSON.stringify(loc)}; const T = await import('./ecosystem/js/terrain.js'); console.log(T.stops().some((s) => s.key === 'circuito-enzo'));`], { encoding: 'utf8' }).trim();
   assert.equal(run({ hostname: 'strikedrive.xyz', search: '' }), String(!HIDDEN));
   assert.equal(run({ hostname: '127.0.0.1', search: '' }), String(!HIDDEN));
-  assert.equal(run({ hostname: 'strikedrive.xyz', search: '?enzo=1' }), 'true');
+  // ?enzo=1 with no key, or a made-up one, opens nothing (the real key's own run is the browser check: it is not kept in the repo)
+  assert.equal(run({ hostname: 'strikedrive.xyz', search: '?enzo=1' }), String(!HIDDEN));
+  assert.equal(run({ hostname: 'strikedrive.xyz', search: '?enzo=1', hash: '#key=0123456789abcdef' }), String(!HIDDEN));
   assert.equal(run({ hostname: 'localhost', search: '' }), 'true');
 });
 

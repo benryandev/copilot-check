@@ -8,7 +8,7 @@ import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from 
 import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
-import { shownTrackName, roadEndName, visitorFlags, trackLabel, gateOpen } from "./track-math.js";
+import { shownTrackName, roadEndName, visitorFlags, trackLabel, gateOpen, isHidden, hiddenDistrict } from "./track-math.js";
 import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, shownRacewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
 import { deckBoxes } from "./overpass-math.js";
 import { activeFor } from "./track-switch-math.js";
@@ -61,8 +61,8 @@ import { mergeStatic, collapseStatic, disposeOrphans, pruneEmpty } from "./merge
 // the car starts, how the visitor arrives and which of the hub's builders run. Once per page.
 export async function runWorld(entry) {
   // A hidden track (track-math.js isHidden: Circuito Enzo until it opens) is in the world but not on the Map or in its count,
-  // except on localhost or with ?enzo=1
-  const SHOWN = { local: location.hostname === "localhost", search: location.search };
+  // except on localhost or with ?enzo=1 and the organiser's key
+  const SHOWN = visitorFlags(); // with the organiser's key beside ?enzo=1 (track-math.js visitorFlags)
   const shownTracks = () => mapTracks(tracks(), SHOWN);
   if (entry.terrain) configureTerrain(entry.terrain); // an entry with a world of its own; the hub's configures itself at load (terrain.js)
 
@@ -146,6 +146,8 @@ export async function runWorld(entry) {
   await load.step(STEPS[2]);
   // Every track's raceway (raceway.js), each in its own group: the district its road leaves from ("raceway" for RealFi,
   // "lagoon"). cullDistricts measures each group to its own track (userData.track).
+  // A track hidden from this visitor stands behind a hoarding (build.js buildHoarding) with its gantry, tower, arch and stand
+  // built all the same: what shows over the fence is left to be wondered at (Ben, 12 Nov 2026: "could create some speculation").
   const racewayGroups = entry.builders.raceway ? tracks().map((t) => {
     const g = groupFor(scene, roads.find((r) => r.kind === "track" && r.track === t.id)?.from ?? "raceway");
     g.userData.track = t.id;
@@ -1581,7 +1583,9 @@ export async function runWorld(entry) {
   // the car on its grid, then the opening flight comes in over that track (entries.js trackFlight) instead of HQ, and the
   // car can drive when it lands (no intro: the visitor came to race). Reduced motion or a second visit in the tab: no flight.
   // The track ids are tracks.json's keys (qa/deeplink-unit.mjs checks the two lists match).
-  const deepLink = parseDeepLink(location.search, stops().map((s) => s.key), Object.keys(districts()), tracks().map((t) => t.id));
+  // A track hidden from this visitor is no destination: its ?track= and ?district= links are a normal visit (it is behind a hoarding)
+  const world = { districts: districts(), roads, tracks: tracks() };
+  const deepLink = parseDeepLink(location.search, stops().map((s) => s.key), Object.keys(districts()).filter((k) => !hiddenDistrict(k, world, SHOWN)), tracks().filter((t) => !isHidden(t, SHOWN)).map((t) => t.id));
   // The opening flight from `over` ({ hq, start, fog } for startArrival) down to the chase pose behind the car where it is now
   const fly = (over, onDone) => {
     const fx = -Math.sin(car.s.heading), fz = -Math.cos(car.s.heading);
