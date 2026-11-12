@@ -42,9 +42,8 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
       minimum lap (`tools/lapsim/analyse.mjs --write`, then `pnpm sync-tracks` in the worker): a boost carried over the
       line would start a lap faster than any lap the floor (`tools/lapsim/results/enzo.json` `floorMs`, `minMs` 0.97 x it)
       was derived from, and beat it.
-- [ ] The dates (Ben, 13 Nov 2026): the track opens on 2 December 2026 and the competition closes at 00:00 UTC on 16 December.
-      About 25 November, start the countdown: set `TRACK_GATE.opens` to `"2 DECEMBER"` in `ecosystem/js/content.js` (the gate and
-      the fence posters then read "OPENS 2 DECEMBER"), deploy, and re-render the gate clip (`node tools/gate-teaser.mjs`).
+- [x] The dates (Ben, 13 Nov 2026): the track opens on 2 December 2026 and the competition closes at 00:00 UTC on 16 December.
+      The gate and the fence posters read "OPENS 2 DECEMBER" from 13 Nov (`TRACK_GATE.opens` in `ecosystem/js/content.js`).
 - [x] The prize wording: Shan approved "250 from the builder, matched by Strike" on 13 Nov 2026. The first rule reads
       "The prize is 500 STRIKE, with 250 from the organiser and 250 matched by Strike." (`COMP.prize` and `COMP.prizeFrom`
       in `ecosystem/js/comp-math.js`). Strike sends its 250 to the organiser, who pays the winner 500 in one send.
