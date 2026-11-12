@@ -60,10 +60,19 @@ export function parseX(v) {
 /** One message per field, in the sheet copy style. */
 export const ERRORS = Object.freeze({
   name: "Choose a board name of 1 to 20 characters.",
-  x: "Enter your X name, with or without the at sign.",
-  wallet: "Enter a Cardano wallet address that starts with addr1, or an ADA handle that starts with a dollar sign.",
-  follows: "Tick the box to say you follow the organiser on X.",
+  x: "Enter your X handle, with or without the at sign.",
+  wallet: "Enter a Cardano address that starts with addr1, or an ADA handle such as $name.",
+  follows: "Tick the box to say you follow @StrikeDriveX and @strikeperps on X.",
   adult: "Tick the box to say you are 18 or over.",
+});
+
+/** The form's field labels, verbatim. */
+export const LABELS = Object.freeze({
+  name: "Board name",
+  x: "X handle",
+  wallet: "Cardano wallet address or ADA handle",
+  follows: "I follow @StrikeDriveX and @strikeperps on X",
+  adult: "I am 18 or over and agree to the rules",
 });
 
 const NAME_MAX = 20; // the worker's RACE_NAME_MAX
@@ -126,8 +135,9 @@ const bne = parts(COMP.closesAt, BRISBANE);
 export const RULES = Object.freeze([
   `The prize is ${COMP.prize}.`,
   `The competition closes at ${bne.clock} Brisbane time on ${bne.date}.`,
-  "A lap counts if it is posted from a device that has an entry when the competition closes, so entering after driving is fine on the same device, and a second device needs its own entry and its own board name.",
-  "An entry needs a board name, an X name, a Cardano wallet address or ADA handle, a tick to say the entrant follows the organiser on X, and a tick to say they are 18 or over.",
+  "A lap counts if it was posted from a device that has an entry when the competition closes.",
+  "You can enter after driving on the same device, and a second device needs its own entry and its own board name.",
+  "An entry needs a board name, an X handle, a Cardano wallet address or ADA handle, a tick to say the entrant follows @StrikeDriveX and @strikeperps on X, and a tick to say they are 18 or over.",
   `The top ${COMP.top === 5 ? "five" : COMP.top} laps are reviewed and the fastest one that passes wins.`,
   "If two laps tie, the earlier lap wins.",
   "The organiser and the Strike team cannot win.",
@@ -137,4 +147,4 @@ export const RULES = Object.freeze([
 ]);
 
 /** What is kept, why, who sees it and when it goes. */
-export const KEPT_NOTE = `A board name, an X name and a wallet address are kept for each entry so the prize can be paid and the top laps checked. Only the organiser sees them, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
+export const KEPT_NOTE = `A board name, an X handle and a wallet address are kept for each entry so the prize can be paid and the top laps checked. Only the organiser sees them, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;

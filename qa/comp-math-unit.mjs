@@ -4,7 +4,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { COMP, bech32Ok, parseHandle, parseX, checkEntry, compState, elide, RULES, KEPT_NOTE, closeText, ERRORS } from '../ecosystem/js/comp-math.js';
+import { COMP, bech32Ok, parseHandle, parseX, checkEntry, compState, elide, RULES, KEPT_NOTE, closeText, ERRORS, LABELS } from '../ecosystem/js/comp-math.js';
 import { ENZO } from '../ecosystem/js/content.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -111,16 +111,22 @@ test('closeText gives the visitor\'s time and Brisbane time', () => {
   assert.doesNotMatch(closeText(C.closesAt - 1, 'America/New_York'), COPY_PUNCT);
   assert.match(closeText(C.closesAt - 1, 'America/New_York'), /23 December 2026/); // 19:00 the day before, New York
 });
-test('RULES: ten sentences in order, dates built from COMP', () => {
-  assert.equal(RULES.length, 10);
+test('RULES: eleven sentences in order, dates built from COMP', () => {
+  assert.equal(RULES.length, 11);
   assert.match(RULES[0], /500 STRIKE/); assert.match(RULES[1], /10:00 Brisbane time on 24 December 2026/);
-  assert.match(RULES[2], /second device/i); assert.match(RULES[3], /wallet/i); assert.match(RULES[4], /top five/i);
-  assert.match(RULES[5], /earlier lap/i); assert.match(RULES[6], /Strike team/); assert.match(RULES[7], /25 December 2026/);
-  assert.match(RULES[8], /18/); assert.match(RULES[8], /skill/); assert.match(RULES[9], /final/i);
+  assert.match(RULES[2], /when the competition closes/); assert.match(RULES[3], /second device/i); assert.match(RULES[4], /@StrikeDriveX and @strikeperps/);
+  assert.match(RULES[4], /X handle/); assert.match(RULES[4], /wallet/i); assert.match(RULES[5], /top five/i);
+  assert.match(RULES[6], /earlier lap/i); assert.match(RULES[7], /Strike team/); assert.match(RULES[8], /25 December 2026/);
+  assert.match(RULES[9], /18/); assert.match(RULES[9], /skill/); assert.match(RULES[10], /final/i);
   for (const r of RULES) assert.match(r, /^[A-Z].*\.$/s);
+});
+test('the labels are verbatim and the copy says X handle, never X name', () => {
+  assert.deepEqual({ ...LABELS }, { name: 'Board name', x: 'X handle', wallet: 'Cardano wallet address or ADA handle', follows: 'I follow @StrikeDriveX and @strikeperps on X', adult: 'I am 18 or over and agree to the rules' });
+  for (const l of [...RULES, KEPT_NOTE, ...Object.values(ERRORS)]) assert.doesNotMatch(l, /X name/);
+  assert.equal(ERRORS.follows, 'Tick the box to say you follow @StrikeDriveX and @strikeperps on X.');
 });
 test('the kept note names the deletion date', () => assert.match(KEPT_NOTE, /31 January 2027/));
 test('every line of copy obeys the copy rule and says nothing about who runs it', () => {
-  const lines = [...RULES, KEPT_NOTE, ...Object.values(ERRORS)];
+  const lines = [...RULES, KEPT_NOTE, ...Object.values(ERRORS), ...Object.values(LABELS)];
   for (const l of lines) { assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); }
 });
