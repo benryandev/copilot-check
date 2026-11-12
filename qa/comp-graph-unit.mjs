@@ -28,9 +28,31 @@ export function staticGraph(entry) {
   return [...seen].map((f) => relative(root, f)).sort();
 }
 
-const WORDS = /competition|prize|500 STRIKE|preview/i;
-const BEFORE = /previewMs|ghostPreview|clan[ -]competitions|shared prize pool|\$3,000 in prizes/gi; // in the graph before this work
-const MARKERS = /enzo-2026|eco-comp|x-race-preview|Enter the competition|\/comp\/|eco-preview/i;
+const WORDS = /competition|prize|preview/i;
+// The only lines that matched WORDS in the graph at a4075a2, before this work, pinned by content (trimmed): the ghost's test
+// hook, and Strike's Clan Competitions stop and Hackathon line. Any other line that matches fails, here or in a new file.
+const BEFORE = {
+  'ecosystem/js/race.js': [
+    'let previewMs = null; // test hook: hold the ghost at this point of its lap',
+    'const e = previewMs ?? (lap.running ? (clock - lap.start) * 1000 : null);',
+    'export function ghostPreview(sec, stub) {',
+    'previewMs = sec == null ? null : sec * 1000;',
+    'if (previewMs != null) buildGhost().then(ghostTick);',
+  ],
+  'ecosystem/js/runner.js': [
+    'import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";',
+    "info: () => renderer.info.render, arrival: () => arrival, post, raceGates, toStart, inRaceway, activeTrack: () => trackDef()?.id ?? null, renderer, scene, camera, yardInject: injectFills, ghostPreview, peersInject: injectPeers, peersMove: movePeer, peersState, peersClose: closePeers, peersConnects,",
+  ],
+  'ecosystem/js/stops.js': [
+    'name: "Clan Competitions",',
+    'summary: "Clan competitions are timed team events. Join or create a clan, trade during the event, and clans compete for a shared prize pool ranked by combined trading volume.",',
+    'docs: "https://docs.strikefinance.org/perpetuals/clan-competitions",',
+    'docsLabel: "Clan Competitions",',
+    '"Clan competitions also have their own leaderboard, ranked by combined clan volume.",',
+    '"The latest, from 18 October 2026, announces the Strike Hackathon with $3,000 in prizes. Before it, on 15 July 2026, Strike announced a $1,000,000 liquidity deployment to unlock the next phase of growth.",',
+  ],
+};
+const MARKERS = /500 STRIKE|enzo-2026|eco-comp|x-race-preview|Enter the competition|\/comp\/|eco-preview/i;
 
 test('the static graph reaches neither comp.js nor comp-math.js', () => {
   const g = staticGraph('ecosystem/js/main.js');
@@ -43,8 +65,7 @@ test('nothing every visitor loads names the entry sheet, its prize or its key', 
   const files = [...staticGraph('ecosystem/js/main.js'), 'ecosystem/index.html', 'ecosystem/ecosystem.css'];
   for (const f of files) {
     readFileSync(resolve(root, f), 'utf8').split('\n').forEach((line, i) => {
-      const rest = line.replace(BEFORE, '');
-      assert.doesNotMatch(rest, WORDS, `${f}:${i + 1} ${line.trim().slice(0, 140)}`);
+      if (WORDS.test(line)) assert.ok((BEFORE[f] ?? []).includes(line.trim()), `${f}:${i + 1} ${line.trim().slice(0, 140)}`);
       assert.doesNotMatch(line, MARKERS, `${f}:${i + 1} ${line.trim().slice(0, 140)}`);
     });
   }

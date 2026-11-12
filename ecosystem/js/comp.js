@@ -4,8 +4,8 @@
 // is made here on first use and appended to the body, so ecosystem/index.html and every generated page stay as they were.
 // Every way in (the stop sheet's, the lap sheet's and the Map card's buttons, ?enter=1) asks state() first, which is sheetState.
 // No DOM is touched at the top level, so node imports this for qa/comp-wiring-unit.mjs.
-import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, enteredLine, correctionsLine, elide, entryShown, entryBody, nextStep, sheetState, takePreview, previewOn, previewInit } from "./comp-math.js";
-import { API, KEY_STORE, KEY_RE, deviceToken } from "./race-post.js";
+import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, enteredLine, correctionsLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit } from "./comp-math.js";
+import { API, deviceToken } from "./race-post.js";
 import { visitorFlags } from "./track-math.js";
 
 export { nextStep, entryBody, entryShown };
@@ -21,23 +21,11 @@ const readFlag = () => { try { return localStorage.getItem(COMP_FLAG) === "1"; }
 const writeFlag = (on) => { try { if (on) localStorage.setItem(COMP_FLAG, "1"); else localStorage.removeItem(COMP_FLAG); } catch {} };
 const device = () => { try { return deviceToken(localStorage); } catch { return null; } };
 
-/** The organiser's key: `#preview=<16 hex>` taken out of the address bar (path, query and the rest of the fragment kept) and
- *  kept for the tab under KEY_STORE, or the one kept already, or null. */
-function readKey() {
-  const taken = takePreview(location.hash);
-  if (taken) {
-    try { sessionStorage.setItem(KEY_STORE, taken.key); } catch { /* storage blocked: this page load only */ }
-    try { history.replaceState(history.state, "", location.pathname + location.search + taken.hash); } catch {}
-    return taken.key;
-  }
-  try { const k = sessionStorage.getItem(KEY_STORE); return k && KEY_RE.test(k) ? k : null; } catch { return null; }
-}
-
 /** `show` is the runner's show(dialog); `register(dialog)` adds the new sheet to the runner's list (pause, backdrop, data-close);
  *  `track()` is Circuito Enzo's track definition; `getName()` the board name last used here, `setName(name)` keeps the entry's
- *  name as the one laps post under; `setBoardKey` is race.js's, given the key when there is one. Returns { open, state, button }. */
-export function initComp({ show, register, track, getName = () => "", setName = () => {}, setBoardKey = null }) {
-  const key = readKey();
+ *  name as the one laps post under; `key` the organiser's key the page holds (race-post.js heldKey) or null; `setBoardKey` is
+ *  race.js's, given the key when there is one. Returns { open, state, button }. */
+export function initComp({ show, register, track, key = null, getName = () => "", setName = () => {}, setBoardKey = null }) {
   const t = () => (typeof track === "function" ? track() : track);
   if (key && setBoardKey) setBoardKey((tr) => (previewOn(tr, key, visitorFlags()) ? key : null), previewInit);
   const reqInit = (init) => (previewOn(t(), key, visitorFlags()) ? previewInit(init, key) : init);

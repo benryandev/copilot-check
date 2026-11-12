@@ -6,8 +6,8 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ENZO, LAGOON, TRACK as REALFI } from '../ecosystem/js/content.js';
 import { boardOpen, gateOpen } from '../ecosystem/js/track-math.js';
-import { API, KEY_STORE, NAME_TAKEN, heldKey, keyed } from '../ecosystem/js/race-post.js';
-import { COMP, ERRORS, COPY, compState, elide, enteredLine, sheetState, PREVIEW_HEADER, takePreview, previewInit, previewOn } from '../ecosystem/js/comp-math.js';
+import { API, KEY_STORE, NAME_TAKEN, heldKey, takeKey, keyed } from '../ecosystem/js/race-post.js';
+import { COMP, ERRORS, COPY, compState, elide, enteredLine, sheetState, PREVIEW_HEADER, previewInit, previewOn } from '../ecosystem/js/comp-math.js';
 import { nextStep, entryBody, entryShown, COMP_FLAG } from '../ecosystem/js/comp.js';
 
 const src = (p) => readFileSync(p, 'utf8');
@@ -40,34 +40,30 @@ test('gateOpen: a visitor the track is hidden from never passes; one who sees it
   assert.equal(gateOpen(null, LOCAL, KEY), false, 'no such track');
   assert.equal(gateOpen(ENZO, PLAIN, KEY), !HIDDEN, 'the real track in whichever state its flag stands');
 });
-test('heldKey: a 16 hex value in the fragment, else the one kept for the tab, else none', () => {
-  assert.equal(heldKey(`#preview=${KEY}`, null), KEY);
-  assert.equal(heldKey(`#owner&preview=${KEY}`, null), KEY);
+test('takeKey takes #key=<16 hex> out of the fragment, exactly that name, and keeps the rest of it', () => {
+  assert.deepEqual(takeKey(`#key=${KEY}`), { key: KEY, hash: '' });
+  assert.deepEqual(takeKey(`#owner&key=${KEY}`), { key: KEY, hash: '#owner' });
+  assert.deepEqual(takeKey(`#key=${KEY}&a=1`), { key: KEY, hash: '#a=1' });
+  for (const h of ['', '#owner', '#key=', '#key=0123', `#key=${KEY}0`, '#key=0123456789ABCDEF', `?key=${KEY}`, `#preview=${KEY}`, `#akey=${KEY}`, `#k=${KEY}`]) assert.equal(takeKey(h), null, h);
+});
+test('heldKey: the fragment\'s key, else the one kept for the tab, else none', () => {
+  assert.equal(heldKey(`#key=${KEY}`, null), KEY);
+  assert.equal(heldKey(`#owner&key=${KEY}`, 'ffffffffffffffff'), KEY, 'the fragment wins');
   assert.equal(heldKey('', KEY), KEY); assert.equal(heldKey('#owner', KEY), KEY);
-  for (const [h, st] of [['', null], ['#owner', null], ['#preview=0123', null], [`#preview=${KEY}0`, null], ['', 'nope'], ['', KEY.toUpperCase()]]) assert.equal(heldKey(h, st), null, `${h} ${st}`);
+  for (const [h, st] of [['', null], ['#owner', null], [`#preview=${KEY}`, null], [`#other=${KEY}`, null], ['', 'nope'], ['', KEY.toUpperCase()]]) assert.equal(heldKey(h, st), null, `${h} ${st}`);
   assert.equal(KEY_STORE, 'eco-key');
 });
-test('the runner reads the held key from the fragment and the tab, and loads comp.js only when the gate is open', () => {
+test('the runner takes the key out of the fragment, keeps it for the tab, cleans the address bar, and loads comp.js only behind the gate', () => {
   const r = src('ecosystem/js/runner.js');
-  assert.match(r, /heldKey\(location\.hash, /);
+  assert.match(r, /takeKey\(location\.hash\)/);
+  assert.match(r, /sessionStorage\.setItem\(KEY_STORE, taken\.key\)/);
+  assert.match(r, /history\.replaceState\(history\.state, "", location\.pathname \+ location\.search \+ taken\.hash\)/);
   assert.match(r, /sessionStorage\.getItem\(KEY_STORE\)/);
   assert.match(r, /gateOpen\(extraTrack\(\), visitorFlags\(\), held\) \? import\("\.\/comp\.js"\)/);
+  assert.match(r, /initComp\(\{[\s\S]*?\bkey: held\b/, 'the key handed to the sheet');
   assert.doesNotMatch(r, /^import[^\n]*comp(-math)?\.js/m, 'no static import');
-});
-
-// ---- the organiser's key: in the fragment only ----
-test('takePreview takes #preview=<16 hex> out of the fragment and keeps the rest of it', () => {
-  assert.deepEqual(takePreview(`#preview=${KEY}`), { key: KEY, hash: '' });
-  assert.deepEqual(takePreview(`#owner&preview=${KEY}`), { key: KEY, hash: '#owner' });
-  assert.deepEqual(takePreview(`#preview=${KEY}&a=1`), { key: KEY, hash: '#a=1' });
-  for (const h of ['', '#owner', '#preview=', '#preview=0123', `#preview=${KEY}0`, '#preview=0123456789ABCDEF', `?preview=${KEY}`, `#key=${KEY}`]) assert.equal(takePreview(h), null, h);
-});
-test('comp.js reads the key from location.hash only, keeps it under KEY_STORE and cleans the fragment, never the query', () => {
-  const s = src('ecosystem/js/comp.js');
-  assert.match(s, /takePreview\(location\.hash\)/);
-  assert.match(s, /sessionStorage\.setItem\(KEY_STORE, /);
-  assert.match(s, /history\.replaceState\(history\.state, "", location\.pathname \+ location\.search \+ taken\.hash\)/);
-  assert.doesNotMatch(s, /takePreview\(location\.search\)/);
+  const c = src('ecosystem/js/comp.js');
+  assert.doesNotMatch(c, /location\.(hash|search)|sessionStorage/, 'the sheet reads no key of its own');
 });
 
 // ---- the sheet's state, the whole matrix (M6) ----

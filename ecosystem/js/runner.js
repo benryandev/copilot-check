@@ -38,10 +38,11 @@ import { myCarDesign } from "./car-design.js";
 import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
 import { celebrationNote, raceTrackHere, placeName } from "./race-live-math.js";
-import { celebrateOnce, heldKey, KEY_STORE } from "./race-post.js";
+import { celebrateOnce, takeKey, KEY_STORE, KEY_RE } from "./race-post.js";
+import { setBoardKey } from "./race.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
-import { setBoardKey, initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
+import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
 import { trackMapGroup, trackCountLine, placeCount, nextTab, mapTracks } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
@@ -780,12 +781,22 @@ export async function runWorld(entry) {
   // Until it has loaded (and for everyone else) `comp` is null and no button for it is drawn.
   const EXTRA_TRACK = "enzo-v1";
   let comp = null;
-  const held = (() => { let stored = null; try { stored = sessionStorage.getItem(KEY_STORE); } catch {} return heldKey(location.hash, stored); })();
+  // A key the page holds (race-post.js): #key=<16 hex> is taken out of the address bar (path, query and the rest of the fragment
+  // kept) and kept for the tab under KEY_STORE; else the one kept already. A visitor with neither holds none.
+  const held = (() => {
+    const taken = takeKey(location.hash);
+    if (taken) {
+      try { sessionStorage.setItem(KEY_STORE, taken.key); } catch { /* storage blocked: this page load only */ }
+      try { history.replaceState(history.state, "", location.pathname + location.search + taken.hash); } catch {}
+      return taken.key;
+    }
+    try { const k = sessionStorage.getItem(KEY_STORE); return k && KEY_RE.test(k) ? k : null; } catch { return null; }
+  })();
   const extraTrack = () => tracks().find((t) => t.id === EXTRA_TRACK) ?? null;
   const compReady = (gateOpen(extraTrack(), visitorFlags(), held) ? import("./comp.js") : Promise.resolve(null)).then((m) => {
     if (!m) return null;
     comp = m.initComp({
-      show: (d) => show(d), register: registerSheet, track: extraTrack, setBoardKey,
+      show: (d) => show(d), register: registerSheet, track: extraTrack, key: held, setBoardKey,
       getName: () => { try { return JSON.parse(localStorage.getItem("eco-race-name")) || ""; } catch { return ""; } },
       setName: (name) => { try { localStorage.setItem("eco-race-name", JSON.stringify(name)); } catch {} $("race-name").value = name; }, // the entry's name is the one its laps post under (race.js NAME_KEY)
     });

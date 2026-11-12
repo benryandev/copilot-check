@@ -257,21 +257,10 @@ export function nextStep(state, reply) {
   return { ...back, general: Object.hasOwn(GENERAL, code) ? GENERAL[code] : COPY.failed };
 }
 
-// ---- the organiser's key (Task 4b), read only here, in the module the page loads behind its gate ----
+// ---- the organiser's key (Task 4b): the page takes it from #key= (race-post.js takeKey); its header is named only here ----
 
 /** The header that carries the key; the worker treats the closed track as open for a request with the right one. */
 export const PREVIEW_HEADER = "x-race-preview";
-const KEY = /^[0-9a-f]{16}$/;
-/** `#preview=<16 lower-case hex>` out of a fragment (location.hash): { key, hash } with the rest of the fragment as it was, or null.
- *  The key travels in the fragment so it never reaches a server log or a Referer. The query is never read. */
-export function takePreview(hash) {
-  const parts = String(hash ?? "").replace(/^#/, "").split("&").filter(Boolean);
-  const i = parts.findIndex((p) => p.startsWith("preview="));
-  if (i < 0 || !KEY.test(parts[i].slice(8))) return null;
-  const key = parts[i].slice(8);
-  parts.splice(i, 1);
-  return { key, hash: parts.length ? "#" + parts.join("&") : "" };
-}
 /** Whether a request for `track` carries the key: a key, a track still flagged hidden (an open one needs none), and a visitor
  *  who may see it (isHidden `flags`). A key never opens anything to a visitor the track is hidden from. */
 export const previewOn = (track, key, flags) => !!key && !!track?.hidden && !isHidden(track, flags);

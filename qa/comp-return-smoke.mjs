@@ -23,7 +23,7 @@ try {
     r.fulfill({ status: 200, contentType: 'application/json', body: u.includes('/top') ? '{"top":[]}' : '{"ghost":null}', headers: { 'access-control-allow-origin': '*' } });
   });
   await p.route('**/comp/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"entered":false}', headers: { 'access-control-allow-origin': '*' } }));
-  await p.goto(`http://localhost:8766/?track=enzo#preview=${KEY}`);
+  await p.goto(`http://localhost:8766/?track=enzo#key=${KEY}`);
   await p.waitForFunction(() => window.__eco, null, { timeout: 60000 });
   await p.waitForTimeout(800);
   await p.evaluate(() => document.getElementById('open-map').click());
