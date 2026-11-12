@@ -23,7 +23,7 @@ const author = { '@type': 'Person', name: 'Ben Ryan', url: 'https://benryan.com.
 const publisher = { '@type': 'Organization', name: 'Copilot Check', url: `${CHECK_ORIGIN}/` };
 
 // The shell every world-dressed page shares: head, backdrop, HUD, sheet, footer
-function shell({ title, description, canonical, ogType, ogImage, ogAlt, extraMeta = '', ld, stop, districtName, eyebrow, main }) {
+export function shell({ title, description, canonical, ogType, ogImage, ogAlt, extraMeta = '', ld, stop, districtName, eyebrow, main }) {
   return `<!doctype html>
 <html lang="en">
 <head>

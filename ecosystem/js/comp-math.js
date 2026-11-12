@@ -156,6 +156,23 @@ export const RULES = Object.freeze([
 /** What is kept, why, who sees it and when it goes. */
 export const KEPT_NOTE = `Each entry keeps a board name, an X handle and a wallet address, and the address an ADA handle points to if you gave one. The entry is tied to this device by a code made from a random number kept in this browser. Laps on the board keep their recorded paths, as they do on every track. Only the organiser sees entries, and they are deleted on ${brisbaneDate(COMP.expiresAt)}.`;
 
+// ---- the rules page (tools/lib/site-render.mjs renderCompetitionPage; never imported by the world) ----
+
+/** The rules page's own lines, beyond RULES and KEPT_NOTE. Same copy style; `independence` is the one line that names Lorenzo. */
+export const PAGE = Object.freeze({
+  title: "Circuito Enzo competition",
+  description: "The rules of the Circuito Enzo fastest-lap competition on the Strike ecosystem map, with the close, the prize and what an entry keeps.",
+  lead: "Set the fastest lap of Circuito Enzo before the competition closes.",
+  independence: "A fan-made track. Not affiliated with Strike or Lorenzo.",
+  organiser: "Organised by Ben Ryan.",
+  kept: "What an entry keeps",
+  link: "Drive Circuito Enzo and enter",
+  llmsName: "Fastest-lap competition rules",
+  llms: "the rules, the close, the prize and what an entry keeps for the fastest-lap competition, with a link that opens the track.",
+});
+/** The storage line's addition once the competition is open: what an entry keeps and when it is deleted. */
+export const STORED_APART = `apart from competition entries (a board name, an X handle and a wallet address, deleted on ${brisbaneDate(COMP.expiresAt)})`;
+
 // ---- the entry sheet (comp.js) ----
 
 /** The sheet's own lines, beyond the labels, errors, rules and kept note above. Same copy style. */

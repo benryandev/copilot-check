@@ -3,7 +3,8 @@
 // run by tools/site-pages.mjs, checked by qa/site-pages-unit.mjs (drift) and qa/site-render-unit.mjs.
 
 import { WORLD_ORIGIN, CHECK_ORIGIN, esc, THEME_TOGGLE } from './site-common.mjs';
-import { guidePath, guidesForStop, sortedGuides } from './guide-render.mjs';
+import { guidePath, guidesForStop, sortedGuides, shell } from './guide-render.mjs';
+import { RULES, KEPT_NOTE, PAGE, COPY, STORED_APART } from '../../ecosystem/js/comp-math.js';
 export { THEME_TOGGLE };
 const DOCS = 'https://docs.strikefinance.org';
 
@@ -205,15 +206,16 @@ ${entries.map((e) => `  <url>\n    <loc>${esc(e.loc)}</loc>\n    <lastmod>${esc(
 // world's; the world's (strikedrive.xyz/llms.txt, written to ecosystem/llms.txt) lists the world, its tracks and every guide.
 // Each entry is a link and one line; the guides come from guides.json, so a new guide appears on the next site-pages run.
 // No dates inside, so the file's bytes move only when an entry does.
+export const COMPETITION_PATH = '/competition/';
 const llmsEntry = (name, url, line) => `- [${name}](${url}): ${line}`;
 
-export function renderLlmsTxt() {
+export function renderLlmsTxt({ competition = false } = {}) {
   const entry = llmsEntry;
   return `# Copilot Check
 
 > Independent tools for copy trading on Strike Finance, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets: check a wallet before copying it, paper-copy it with your own settings, and get an alert when a copy needs a look.
 
-Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice; past results do not predict future ones. The tools run in the browser against Strike's and Hyperliquid's public APIs and store nothing about a visitor; a paper copy keeps only the wallet and its settings, for 30 days. Source: https://github.com/benryandev/copilot-check.
+Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice; past results do not predict future ones. The tools run in the browser against Strike's and Hyperliquid's public APIs and store nothing about a visitor${competition ? ', ' + STORED_APART : ''}; a paper copy keeps only the wallet and its settings, for 30 days. Source: https://github.com/benryandev/copilot-check.
 
 ## Tools
 
@@ -227,7 +229,7 @@ ${entry('Strike Ecosystem', WORLD_ORIGIN + '/', 'a drivable 3D map of Strike\'s 
 `;
 }
 
-export function renderWorldLlmsTxt({ guides, tracks = [] }) {
+export function renderWorldLlmsTxt({ guides, tracks = [], competition = false }) {
   const entry = llmsEntry;
   const guideEntries = sortedGuides(guides).map((g) => entry(g.title, WORLD_ORIGIN + guidePath(g.slug), g.subtitle));
   const trackSection = tracks.length ? `## Tracks
@@ -239,14 +241,18 @@ ${tracks.map((t) => entry(t.name, WORLD_ORIGIN + t.url, t.line)).join('\n')}
 
 > A drivable 3D map of the Strike Finance ecosystem, and plain-English guides to Strike, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets.
 
-Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The map reads Strike's public API in the browser and stores nothing about a visitor. Made by the same author as Copilot Check (${CHECK_ORIGIN}/), a tool that checks a Hyperliquid wallet before it is copied on Strike. Source: https://github.com/benryandev/copilot-check.
+Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The map reads Strike's public API in the browser and stores nothing about a visitor${competition ? ', ' + STORED_APART : ''}. Made by the same author as Copilot Check (${CHECK_ORIGIN}/), a tool that checks a Hyperliquid wallet before it is copied on Strike. Source: https://github.com/benryandev/copilot-check.
 
 ## The ecosystem world
 
 ${entry('Strike Ecosystem', WORLD_ORIGIN + '/', 'a drivable 3D map of Strike\'s features, with districts on dirt roads around Strike HQ, a pad at every feature that opens a sheet with live figures, a raceway, and a yard where every trade on Strike arrives as a crate.')}
 ${entry('Every stop, as text', WORLD_ORIGIN + '/stops/', 'every district and every stop in the world as plain text, what each feature does, each with a link that opens the world at that pad.')}
 
-${trackSection}## Guides
+${trackSection}${competition ? `## Competition
+
+${entry(PAGE.llmsName, WORLD_ORIGIN + COMPETITION_PATH, PAGE.llms)}
+
+` : ''}## Guides
 
 ${entry('Strike guides: start here', WORLD_ORIGIN + '/guides/', 'plain-English guides to Strike, from what a perp is to a first small trade, each one opening inside the world.')}
 ${guideEntries.join('\n')}
@@ -271,4 +277,43 @@ export function renderReview(ctx) {
     }
   }
   return out.join('\n');
+}
+
+// The competition's rules page (/competition/), made only once Circuito Enzo is open (tools/lib/competition-open.mjs). The guide page's
+// shell and classes; the rules and the kept note are comp-math.js's own sentences, verbatim. The close is written in Brisbane time,
+// as RULES has it, so the page needs no script. The link lands on the track with the entry sheet open (/?track=enzo&enter=1).
+export function renderCompetitionPage({ districts }) {
+  const canonical = `${WORLD_ORIGIN}${COMPETITION_PATH}`;
+  const ld = [
+    { '@type': 'WebPage', '@id': canonical, url: canonical, name: PAGE.title, description: PAGE.description, inLanguage: 'en', isPartOf: { '@type': 'WebSite', name: 'Strike Ecosystem', url: `${WORLD_ORIGIN}/` },
+      author: { '@type': 'Person', name: 'Ben Ryan', url: 'https://benryan.com.au' } },
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Strike ecosystem', item: `${WORLD_ORIGIN}/` },
+      { '@type': 'ListItem', position: 2, name: PAGE.title, item: canonical } ] },
+  ];
+  const main = `    <article class="guide-article">
+      <p class="br-label">${esc(COPY.eyebrow)}</p>
+      <h1 id="guide-title">${esc(PAGE.title)}</h1>
+      <p class="guide-sub">${esc(PAGE.lead)}</p>
+      <p class="muted guide-disclosure">${esc(PAGE.independence)}</p>
+      <p class="guide-meta">${esc(PAGE.organiser)}</p>
+      <section>
+        <h2 id="the-rules">${esc(COPY.rules)}</h2>
+        <ol class="comp-rules">
+${RULES.map((r) => `          <li>${esc(r)}</li>`).join('\n')}
+        </ol>
+      </section>
+      <section>
+        <h2 id="what-an-entry-keeps">${esc(PAGE.kept)}</h2>
+        <p>${esc(KEPT_NOTE)}</p>
+      </section>
+      <div class="sheet-actions">
+        <a class="br-button guide-drive" href="${esc('/?track=enzo&enter=1')}"><span class="br-button-label">${esc(PAGE.link)}</span></a>
+      </div>
+    </article>`;
+  return shell({
+    title: PAGE.title, description: PAGE.description, canonical, ogType: 'website',
+    ogImage: { url: `${WORLD_ORIGIN}/ecosystem/img/og.png`, width: 1200, height: 630 }, ogAlt: 'Strike Ecosystem: an aerial view of Strike HQ and the dirt roads out to its districts.',
+    ld, stop: 'strike', districtName: districts.enzo.name, eyebrow: 'Strike ecosystem · competition', main,
+  });
 }

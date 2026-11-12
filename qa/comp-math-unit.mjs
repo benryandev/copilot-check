@@ -169,3 +169,15 @@ test('the entry sheet closes with "Keep driving", as the other sheets do', async
   assert.equal(COPY.close, 'Keep driving');
   assert.match(readFileSync('ecosystem/index.html', 'utf8'), /data-close><span class="br-button-label">Keep driving<\/span>/, 'the label the lap sheet uses');
 });
+
+// ---- the rules page's own lines (Task 7) ----
+import { PAGE, STORED_APART } from '../ecosystem/js/comp-math.js';
+test('the rules page lines obey the copy rule and say nothing about who runs it, but for the one independence line', () => {
+  const { independence, ...rest } = PAGE;
+  assert.equal(independence, 'A fan-made track. Not affiliated with Strike or Lorenzo.');
+  assert.doesNotMatch(independence, COPY_PUNCT);
+  assert.doesNotMatch(independence, /sponsor|partner|official|Strike runs|endorse/i);
+  for (const l of [...Object.values(rest), STORED_APART]) { assert.equal(typeof l, 'string'); assert.doesNotMatch(l, COPY_PUNCT, l); assert.doesNotMatch(l, FORBIDDEN, l); assert.doesNotMatch(l, /\b(he|she|him|her|his|hers)\b/i, l); }
+  assert.equal(PAGE.organiser, 'Organised by Ben Ryan.');
+  assert.equal(PAGE.title, 'Circuito Enzo competition');
+});

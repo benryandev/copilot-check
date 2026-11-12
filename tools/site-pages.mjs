@@ -15,7 +15,8 @@ import { trackSlug } from '../ecosystem/js/deeplink-math.js';
 import { isHidden, shownStops } from '../ecosystem/js/track-math.js';
 import { LABELS } from '../ecosystem/js/data.js';
 import { WORLD_ORIGIN, CHECK_ORIGIN, WORLD_HOST } from './lib/routes.mjs';
-import { ORDER, orderFor, renderLlmsTxt, renderWorldLlmsTxt, renderReview, renderSitemap, renderStopsPage } from './lib/site-render.mjs';
+import { ORDER, orderFor, renderLlmsTxt, renderWorldLlmsTxt, renderReview, renderSitemap, renderStopsPage, renderCompetitionPage, COMPETITION_PATH } from './lib/site-render.mjs';
+import { competitionOpen } from './lib/competition-open.mjs';
 import { guidePath, renderGuidePage, renderGuidesIndex, renderGuidesModule, renderStillsCss } from './lib/guide-render.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -75,13 +76,15 @@ const isoToday = localToday;
 export function buildAll({ state = readState(), today = isoToday(), guidesFile = readGuides(), trackList = TRACKS, tracks = trackListings(trackList, shownStops(STOPS, trackList, { local: false, search: '' })) } = {}) {
   const stops = shownStops(STOPS, trackList, { local: false, search: '' });
   const guides = guidesFile.guides || {};
-  const base = { stops, districts: DISTRICTS, order: orderFor(stops), labels: LABELS, guides, tracks };
+  const competition = competitionOpen(trackList); // the rules page, its sitemap line and the storage wording exist only once the track is open
+  const base = { stops, districts: DISTRICTS, order: orderFor(stops), labels: LABELS, guides, tracks, competition };
   const renders = {
     stops: () => renderStopsPage({ ...base, generated: DATE_MARK }),
     'guides-index': () => renderGuidesIndex(guidesFile, base),
   };
+  if (competition) renders.competition = () => renderCompetitionPage(base);
   for (const g of Object.values(guides)) renders[g.slug] = () => renderGuidePage(g, base);
-  const worldPages = [...WORLD_PAGES, ...Object.values(guides).map((g) => ({ path: guidePath(g.slug), render: g.slug }))];
+  const worldPages = [...WORLD_PAGES, ...Object.values(guides).map((g) => ({ path: guidePath(g.slug), render: g.slug })), ...(competition ? [{ path: COMPETITION_PATH, render: 'competition' }] : [])];
   const next = {};
   const entriesFor = (host, origin, pages) => pages.map((p) => {
     const hash = p.render ? sha(renders[p.render]()) : hashFiles(p.files);
@@ -99,11 +102,12 @@ export function buildAll({ state = readState(), today = isoToday(), guidesFile =
     { path: 'ecosystem/stops/index.html', content: renderStopsPage(ctx) },
     { path: 'ecosystem/guides/index.html', content: renderGuidesIndex(guidesFile, base) },
     ...Object.values(guides).map((g) => ({ path: `ecosystem/guides/${g.slug}/index.html`, content: renderGuidePage(g, base) })),
+    ...(competition ? [{ path: 'ecosystem/competition/index.html', content: renderCompetitionPage(base) }] : []),
     { path: 'ecosystem/guides/stills.css', content: renderStillsCss(guidesFile) },
     { path: 'ecosystem/js/guides.js', content: renderGuidesModule(guidesFile) },
     { path: 'sitemap.xml', content: renderSitemap(checkEntries) },
     { path: 'ecosystem/sitemap.xml', content: renderSitemap(worldEntries) },
-    { path: 'llms.txt', content: renderLlmsTxt() },
+    { path: 'llms.txt', content: renderLlmsTxt({ competition }) },
     { path: 'ecosystem/llms.txt', content: renderWorldLlmsTxt(base) },
     { path: 'docs/stops-review.md', content: renderReview(ctx) },
     { path: STATE_PATH, content: JSON.stringify(next, null, 2) + '\n' },
