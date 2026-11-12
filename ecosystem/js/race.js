@@ -6,7 +6,8 @@
 
 import { GHOST_KEY, ghostLabel, ghostOn, ghostVisible, traceLapDistances, tracePose, ghostLevel } from "./ghost-math.js";
 import * as THREE from "../vendor/three.module.min.js";
-import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload } from "./race-post.js";
+import { offerBest, retryAfterMs, recordBest, markPosted, deviceToken, bestKey, loadBest, layoutLen, lapPayload, API, previewInit } from "./race-post.js";
+import { previewKey, previewed } from "./preview.js"; // first: the organiser's key is in place before any request
 import { raceGates, trackAt, trackLen, trackDef, tracks, groundHeight, decks } from "./terrain.js";
 import { traceSample, ghostTrace, boardOpen, BOARD_CLOSED_NOTE, trackLabel, visitorFlags } from "./track-math.js";
 import { setBoard, formatTime } from "./raceway.js";
@@ -15,10 +16,10 @@ import { markLive } from "./freeze.js";
 import { designBody } from "./car.js";
 import { flyY } from "./peers-math.js";
 
-const API = "https://copilot-watch.benryan.workers.dev";
 const trackId = () => trackDef()?.id ?? null; // the active track, read per use (null in a world with none)
 const trackOf = (id) => tracks().find((t) => t.id === id) ?? null;
-const closed = (id) => !boardOpen(trackOf(id)); // a hidden track has no board: no race request for it (track-math.js boardOpen)
+const closed = (id) => !boardOpen(trackOf(id), previewed(trackOf(id))); // a hidden track has no board: no race request for it (track-math.js boardOpen), unless the organiser's preview opens it (preview.js)
+const pk = (id) => previewKey(trackOf(id)); // the preview header's key for a request about track `id`, or null: then the request is built as before
 const cpCount = () => raceGates.length - 1; // the checkpoints, read live from the configured track
 const NAME_KEY = "eco-race-name";
 const $ = (id) => document.getElementById(id);
@@ -31,7 +32,7 @@ const drop = (k) => { try { localStorage.removeItem(k); } catch {} };
 const sent = new Set();
 function countStage(kind) {
   const track = trackId();
-  if (closed(track)) return;
+  if (closed(track) || previewed(trackOf(track))) return; // a beacon cannot carry the preview header, and the organiser's runs are not visitors
   if (sent.has(`${track}|${kind}`)) return;
   sent.add(`${track}|${kind}`);
   // An open also says which site linked here (the host alone, nothing when typed in or from this site), for the worker's log
@@ -52,7 +53,7 @@ function bestOf(id) {
   if (!t) return null;
   const len = layoutLen(t), slot = `${id}|${len}`;
   if (!bests.has(slot)) {
-    const v = loadBest(load, id, len, { open: boardOpen(t) }); // a best set while the board was closed is dropped once it opens
+    const v = loadBest(load, id, len, { open: boardOpen(t, previewed(t)) }); // a best set while the board was closed is dropped once it opens
     const k = bestKey(id);
     if (!v && k && load(k) !== null) drop(k);
     bests.set(slot, v);
@@ -164,7 +165,7 @@ function finish(t) {
   const k = Math.ceil(trace.length / TRACE_MAX);
   const path = k > 1 ? trace.filter((_, i) => i % k === 0 || i === trace.length - 1) : trace;
   const id = trackId(), prevBest = curBest();
-  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef()) });
+  const nb = recordBest(prevBest, { ms, splits, trace: path, len: layoutLen(trackDef()), open: boardOpen(trackDef(), previewed(trackDef())) });
   if (nb !== prevBest) setBest(id, nb);
   finished = { track: id, ms, splits, trace: path, prevBest, posted: false };
   hooks.sound?.("lapFinish");
@@ -302,11 +303,11 @@ async function postLap(entry, retried = false) {
     let device = null;
     try { device = deviceToken(localStorage); } catch {}
     const payload = lapPayload({ track: entry.track, name, entry, device });
-    const res = await fetch(`${API}/race/time`, {
+    const res = await fetch(`${API}/race/time`, previewInit({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    });
+    }, pk(entry.track)));
     const body = await res.json().catch(() => ({}));
     if (res.ok && body.ok) {
       if (finished && finished.track === entry.track && entry.ms === finished.ms) { finished.posted = true; $("race-form").hidden = true; }
@@ -366,7 +367,7 @@ export async function fetchTop(id = trackId()) {
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch(`${API}/race/top?track=${encodeURIComponent(id)}`, { cache: "no-store", signal: ctl.signal });
+    const res = await fetch(`${API}/race/top?track=${encodeURIComponent(id)}`, previewInit({ cache: "no-store", signal: ctl.signal }, pk(id)));
     clearTimeout(timer);
     if (!res.ok) throw new Error(`race/top: ${res.status}`);
     const top = readTop(await res.json());
@@ -445,7 +446,7 @@ async function fetchGhost(id = trackId()) {
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch(`${API}/race/ghost?track=${encodeURIComponent(id)}`, { cache: "no-store", signal: ctl.signal });
+    const res = await fetch(`${API}/race/ghost?track=${encodeURIComponent(id)}`, previewInit({ cache: "no-store", signal: ctl.signal }, pk(id)));
     clearTimeout(timer);
     if (!res.ok) throw new Error(`race/ghost: ${res.status}`);
     const g = readGhost(await res.json(), id);

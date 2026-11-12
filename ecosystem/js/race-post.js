@@ -1,5 +1,34 @@
 // Pure helpers for posting laps (no DOM): which lap to offer, the device's best, the wait after a 429, the post's body.
 // Tested in qa/race-unit.mjs.
+import { isHidden } from "./track-math.js";
+
+/** The copilot-watch worker: the leaderboard (race.js) and the competition's entries (comp.js). The page's CSP allows it. */
+export const API = "https://copilot-watch.benryan.workers.dev";
+
+// ── The organiser's preview (Task 4b) ──
+// ?preview=<16 hex> opens Circuito Enzo's closed board for the organiser before it launches: the worker treats the closed track
+// as open for a request carrying the key in PREVIEW_HEADER. preview.js keeps the key for the tab (sessionStorage) and takes it
+// out of the address bar. Without a key nothing here changes a request (qa/comp-wiring-unit.mjs).
+export const PREVIEW_HEADER = "x-race-preview";
+export const PREVIEW_STORE = "eco-preview";
+export const PREVIEW_RE = /^[0-9a-f]{16}$/;
+/** ?preview=<16 lower-case hex> out of `search`: { key, search } with the rest of the query as it was, or null (none, or malformed). */
+export function takePreview(search) {
+  const q = new URLSearchParams(search);
+  const key = q.get("preview");
+  if (key === null || !PREVIEW_RE.test(key)) return null;
+  q.delete("preview");
+  const rest = q.toString();
+  return { key, search: rest ? "?" + rest : "" };
+}
+/** Whether a request for `track` carries the preview: a key, a track that is still hidden (an open one needs none), and a visitor
+ * who may see it (isHidden `flags`). A key never opens anything to a visitor the track is hidden from. */
+export const previewOn = (track, key, flags) => !!key && !!track?.hidden && !isHidden(track, flags);
+/** fetch's init with the preview header added, or `init` itself (the very object) when there is no key. */
+export function previewInit(init, key) {
+  if (!key) return init;
+  return { ...init, headers: { ...(init?.headers ?? {}), [PREVIEW_HEADER]: key } };
+}
 
 // The body of POST /race/time: the trace goes as stored (its track's frame), the device token when there is one
 export function lapPayload({ track, name, entry, device }) {

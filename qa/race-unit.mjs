@@ -166,9 +166,9 @@ test('a best set on a closed board is shown while closed and never offered once 
 test('race.js loads the best with the layout\'s length, deletes a dropped record, and records the length with a new best', () => {
   const src = readFileSync('ecosystem/js/race.js', 'utf8');
   assert.match(src, /const len = layoutLen\(t\), slot = `\$\{id\}\|\$\{len\}`;/, 'each track\'s best is loaded with its own layout length');
-  assert.match(src, /const v = loadBest\(load, id, len, \{ open: boardOpen\(t\) \}\);/, 'loaded with its board\'s state (I3)');
+  assert.match(src, /const v = loadBest\(load, id, len, \{ open: boardOpen\(t, previewed\(t\)\) \}\);/, 'loaded with its board\'s state (I3; the organiser\'s preview opens it, Task 6)');
   assert.match(src, /if \(!v && k && load\(k\) !== null\) drop\(k\)/);
-  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\), open: boardOpen\(trackDef\(\)\) \}\)/, 'marked with its board\'s state (I3)');
+  assert.match(src, /recordBest\(prevBest, \{ ms, splits, trace: path, len: layoutLen\(trackDef\(\)\), open: boardOpen\(trackDef\(\), previewed\(trackDef\(\)\)\) \}\)/, 'marked with its board\'s state (I3)');
 });
 
 // ── Traces in each track's own frame (tracks in one world, 7 Nov 2026) ──
