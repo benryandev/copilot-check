@@ -239,3 +239,17 @@ test('the CLI prints one line per row of a standings-shaped file, splits uncheck
   assert.match(lines[2], /needs a look$/);
   assert.match(out, /A FAIL is evidence for the organiser to inspect, not a verdict\. A PASS means the car could have driven it/);
 });
+
+test('the CLI on the worker\'s standings answer (track and splits on each row): the file\'s track wins, splits are checked', () => {
+  // qa/fixtures/comp/standings-realfi.json: comp enzo-2026 (whose track is enzo-v1) but track realfi-v1, as copilot-watch
+  // fb9ff86 answers; four rows: two real laps with their splits, one with splits null, one with its third split 400 ms early
+  const run = (...args) => execFileSync(process.execPath, ['tools/lapsim/review-lap.mjs', 'qa/fixtures/comp/standings-realfi.json', ...args], { encoding: 'utf8' });
+  const out = run(), lines = out.split('\n').filter((l) => /^#\d+ /.test(l));
+  assert.match(out, /^realfi-v1: floor 22\.914/m);
+  assert.equal(lines.length, 4, out);
+  assert.match(lines[0], /^#1 fixture1 23\.022 PASS$/);
+  assert.match(lines[1], /^#2 fixture2 23\.034 PASS$/);
+  assert.match(lines[2], /^#3 fixture3 23\.022 PASS \[no_splits\]$/);
+  assert.match(lines[3], /^#4 fixture4 23\.034 FAIL first: splits at .*gate 3.*needs a look$/);
+  assert.match(run('--track', 'lagoon-v2'), /--track lagoon-v2 ignored: the file says realfi-v1\nrealfi-v1: floor/);
+});

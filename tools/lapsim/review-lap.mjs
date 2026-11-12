@@ -396,10 +396,13 @@ function worstOf(items) {
 // ---- the CLI ----
 const COMP_TRACK = { "enzo-2026": "enzo-v1" }; // the competition's track (competition design: id enzo-2026, track enzo-v1)
 const fmt = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(3) : "?");
+// The track: the file's own `track` first (the standings answer carries it since copilot-watch fb9ff86, as do ghosts and lap
+// bodies), then --track, then the competition's track by `comp`. Each standings row's `splits` (an array, or null for a lap
+// with none) turns the split check on for that row.
 function lapsOf(j, trackArg) {
-  if (j?.ghost !== undefined) { const g = j.ghost; return { track: trackArg ?? j.track, rows: g ? [{ rank: 1, name: g.name, ms: g.ms, splits: g.splits, trace: g.trace }] : [] }; }
-  if (Array.isArray(j?.rows)) return { track: trackArg ?? j.track ?? COMP_TRACK[j.comp], rows: j.rows };
-  if (Array.isArray(j?.trace)) return { track: trackArg ?? j.track, rows: [{ rank: 1, name: j.name ?? "lap", ms: j.ms, splits: j.splits, trace: j.trace }] };
+  if (j?.ghost !== undefined) { const g = j.ghost; return { track: j.track ?? trackArg, rows: g ? [{ rank: 1, name: g.name, ms: g.ms, splits: g.splits, trace: g.trace }] : [] }; }
+  if (Array.isArray(j?.rows)) return { track: j.track ?? trackArg ?? COMP_TRACK[j.comp], rows: j.rows };
+  if (Array.isArray(j?.trace)) return { track: j.track ?? trackArg, rows: [{ rank: 1, name: j.name ?? "lap", ms: j.ms, splits: j.splits, trace: j.trace }] };
   throw new Error("not a standings answer, a ghost or a lap body");
 }
 const describe = (f) => {
@@ -411,6 +414,7 @@ export async function main(argv) {
   const file = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--track");
   if (!file) { console.error("usage: node tools/lapsim/review-lap.mjs <standings.json | ghost.json | body.json> [--track <id>]"); return 2; }
   const { track, rows } = lapsOf(JSON.parse(readFileSync(file, "utf8")), trackArg);
+  if (trackArg && trackArg !== track) console.log(`--track ${trackArg} ignored: the file says ${track}`);
   if (!track) { console.error("no track id in the file: pass --track <id>"); return 2; }
   const ctx = await reviewer(track);
   console.log(`${track}: floor ${fmt(ctx.floorMs)}${track === "enzo-v1" ? "; no human lap on this track yet, its tolerances rest on the floor lap and the other tracks' human laps" : ""}`);
