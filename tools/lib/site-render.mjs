@@ -301,7 +301,7 @@ export function renderCompetitionPage({ districts }) {
       <p class="guide-meta">${esc(PAGE.organiser)}</p>
       <section>
         <h2 id="the-rules">${esc(COPY.rules)}</h2>
-        <ol class="comp-rules">
+        <ol class="rules-list">
 ${RULES.map((r) => `          <li>${esc(r)}</li>`).join('\n')}
         </ol>
       </section>

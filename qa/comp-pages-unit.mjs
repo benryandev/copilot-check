@@ -58,7 +58,7 @@ test('open build: the page exists with the guide shell, the rules in order, the 
   assert.match(page, /<body class="guide-page"/);
   const items = [...page.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
   assert.deepEqual(items, RULES.map((r) => r.replace(/&/g, '&amp;')), 'the twelve rules, verbatim, in order');
-  assert.match(page, /<ol class="comp-rules">/);
+  assert.match(page, /<ol class="rules-list">/);
   assert.ok(page.includes(KEPT_NOTE));
   for (const line of [PAGE.lead, PAGE.independence, PAGE.organiser]) assert.ok(page.includes(line), line);
   assert.equal(PAGE.independence, 'A fan-made track. Not affiliated with Strike or Lorenzo.');
