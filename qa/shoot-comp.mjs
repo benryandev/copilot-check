@@ -17,10 +17,14 @@ import { noLiveRoom } from './offline-guard.mjs';
 const args = process.argv.slice(2);
 const base = (args.find((a) => !a.startsWith('--')) || 'http://localhost:8766').replace(/\/$/, '');
 const opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1]?.split(',');
-const WIDTHS = (opt('widths') || ['375', '768', '1001', '1024', '1279', '1280', '1440', '1920']).map(Number);
+const WIDTHS = (opt('widths') || ['360', '375', '768', '1001', '1024', '1279', '1280', '1440', '1920']).map(Number);
 const THEMES = opt('themes') || ['light', 'dark'];
 const HEIGHT = { 375: 812, 768: 1024, 1001: 800, 1024: 768, 1279: 800, 1280: 800, 1440: 900, 1920: 1080 };
-const TOUCH = new Set([375, 768]);
+// Short phones as well (final site review I1: at 360 by 740 the lap sheet's post button sat under its action row): each width
+// is shot at every height listed for it
+const HEIGHTS = { 360: [640, 740], 375: [667, 812] };
+const sizesOf = (w) => HEIGHTS[w] ?? [HEIGHT[w] || 800];
+const TOUCH = new Set([360, 375, 768]);
 const out = opt('out')?.[0] || new URL('./shots/comp/', import.meta.url).pathname;
 await mkdir(out, { recursive: true });
 
@@ -67,6 +71,8 @@ const STATES = {
   'entry-lap': { point: 'lap' },
   'entry-lap-entered': { point: 'lap', entered: true },
   'entry-map': { point: 'map' },
+  // the lap sheet with no competition showing: the Raceway's, no key (its frames must match main's)
+  'lap-plain': { point: 'lap', plain: true, track: 'realfi-v1' },
 };
 const pick = opt('states') || Object.keys(STATES);
 
@@ -81,6 +87,19 @@ function audit(sel) {
   if (r.left < 0 || r.right > W + 0.5 || r.top < 0 || r.bottom > H + 0.5) issues.push(`${sel} past the viewport`);
   if (d.scrollWidth > d.clientWidth + 1) issues.push(`${sel} scrolls sideways (${d.scrollWidth} > ${d.clientWidth})`);
   const body = d.querySelector('.entry-body'), row = d.querySelector('.sheet-actions');
+  // Every control outside the action row can be scrolled to and is then not covered by it (any sheet; the scroll is put back)
+  if (row) {
+    const top = d.scrollTop;
+    for (const el of d.querySelectorAll('button, a, input, summary')) {
+      if (row.contains(el)) continue;
+      const q0 = el.getBoundingClientRect(), s0 = getComputedStyle(el);
+      if (!(q0.width > 0 && q0.height > 0) || s0.visibility === 'hidden' || el.closest('[hidden]')) continue;
+      el.scrollIntoView({ block: 'center' }); // the row is sticky at the foot: centred, a control the sheet can scroll to is clear of it
+      const q = (el.type === 'checkbox' ? el.closest('label') ?? el : el).getBoundingClientRect(), a = row.getBoundingClientRect();
+      if (q.bottom > a.top + 0.5 && q.top < a.bottom) issues.push(`control under the action row: ${(el.id || el.textContent.trim() || el.className).slice(0, 30)}`);
+    }
+    d.scrollTop = top;
+  }
   if (body && row) {
     const b = body.getBoundingClientRect(), a = row.getBoundingClientRect();
     if (b.bottom > a.top + 0.5) issues.push(`body runs ${Math.round(b.bottom - a.top)} px under the action row`);
@@ -122,13 +141,13 @@ for (const name of pick) {
   for (const theme of THEMES) for (const group of [WIDTHS.filter((w) => TOUCH.has(w)), WIDTHS.filter((w) => !TOUCH.has(w))]) {
     if (!group.length) continue;
     const touch = TOUCH.has(group[0]);
-    const ctx = await browser.newContext({ viewport: { width: group[0], height: HEIGHT[group[0]] || 800 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, colorScheme: theme, reducedMotion: 'reduce' });
+    const ctx = await browser.newContext({ viewport: { width: group[0], height: sizesOf(group[0])[0] }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, colorScheme: theme, reducedMotion: 'reduce' });
     await ctx.addInitScript(({ KEY, theme, S, BEST }) => {
       try {
-        sessionStorage.setItem('eco-key', KEY);
+        if (!S.plain) sessionStorage.setItem('eco-key', KEY);
         localStorage.setItem('theme', theme);
         localStorage.setItem('eco-tracks-tip', '1');
-        localStorage.setItem('eco-race-best:enzo-v1', JSON.stringify(BEST));
+        localStorage.setItem('eco-race-best:' + (S.track || 'enzo-v1'), JSON.stringify(S.track ? { ms: 23500, splits: [5000, 10000, 15000, 20000], trace: null, posted: false } : BEST)); // the Raceway's as a record from before marks
         if (S.entered) localStorage.setItem('eco-comp:enzo-2026', '1');
       } catch {}
       if (S.shift) { const now = Date.now, off = S.shift - now(); Date.now = () => now() + off; }
@@ -180,22 +199,22 @@ for (const name of pick) {
         sel = '#race';
         await page.evaluate(() => document.getElementById('open-map').click());
         await page.click('#map-tab-tracks');
-        await page.click('.map-track[data-track="enzo-v1"] .map-best button');
+        await page.click(`.map-track[data-track="${S.track || 'enzo-v1'}"] .map-best button`);
         await page.waitForFunction(() => document.getElementById('race').open);
-        await page.waitForSelector('#race .entry-open');
+        if (!S.plain) await page.waitForSelector('#race .entry-open');
       }
     } catch (e) { errs.push(`could not reach ${name}: ${e.message.split('\n')[0]}`); }
-    for (const w of group) {
-      await page.setViewportSize({ width: w, height: HEIGHT[w] || 800 });
+    for (const [w, h] of group.flatMap((w) => sizesOf(w).map((h) => [w, h]))) {
+      await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(250);
       if (S.after) await S.after(page);
       await page.waitForTimeout(100);
-      const file = `${out}/${name}-${w}-${theme}.png`;
+      const file = `${out}/${name}-${w}x${h}-${theme}.png`;
       await page.screenshot({ path: file });
-      const issues = sel === '#comp' ? await page.evaluate(audit, sel) : (await page.evaluate(audit, sel)).filter((i) => !/action row/.test(i));
+      const issues = await page.evaluate(audit, sel); // every sheet, the action row included (final site review I1)
       const all = [...issues, ...errs.splice(0)];
       problems += all.length;
-      console.log(`${all.length ? 'FAIL' : 'ok  '} ${name}-${w}-${theme}${all.length ? ': ' + all.join('; ') : ''}`);
+      console.log(`${all.length ? 'FAIL' : 'ok  '} ${name}-${w}x${h}-${theme}${all.length ? ': ' + all.join('; ') : ''}`);
     }
     await ctx.close();
   }

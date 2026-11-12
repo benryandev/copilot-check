@@ -253,8 +253,8 @@ function openFinish() {
   // An extra button the runner may offer for this lap's track (hooks.compButton: null for most tracks)
   $("race").querySelector(".entry-open")?.remove();
   const enter = hooks.compButton?.(f.track);
-  // First in the row: on a lap of that track it is the call that matters once the lap is posted
-  if (enter) { enter.classList.add("entry-open"); $("race").querySelector(".sheet-actions").prepend(enter); }
+  // In the sheet's body, just above the action row: there it never makes the row taller and cover the post button on a short phone
+  if (enter) { enter.classList.add("entry-open"); $("race").querySelector(".sheet-actions").before(enter); }
   hooks.show($("race"));
   // Put the cursor in the field on a keyboard device; on a phone that would throw the keyboard over the sheet
   if (!matchMedia("(pointer: coarse)").matches) name.focus();
