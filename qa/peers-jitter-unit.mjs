@@ -1,7 +1,8 @@
 // The drawn smoothness of another visitor's car (13 Nov 2026): node --test qa/peers-jitter-unit.mjs
 // The simulation (qa/jitter-sim.mjs) runs the page's own takeSnapshot, poseAt and renderDelay over a sender, the room's batching
 // and a network calibrated to the Cloudflare run. These pin what it found: timing each pose by the room's clock (the row's age)
-// cuts the drawn error by more than half, and renderDelay's 1.3 × median gap rule stays (see the table in headroom-report.md).
+// cuts the drawn error by more than half. Superseded as the measure of what the eye sees by qa/smooth-unit.mjs (13 Nov 2026,
+// second attempt): position error on a straight line hid the jitter, and the render delay now follows measured lateness.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { simulate, table } from './jitter-sim.mjs';
 

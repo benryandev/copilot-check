@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
+import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -29,6 +29,7 @@ const zoneOf = (z) => (typeof z === "string" && /^[a-z0-9-]{1,40}$/.test(z) ? z 
 const peers = new Map(); // id → { id, name, colour, samples, lastSeen, car, building, pinned, fly, lv }
 const listeners = new Set();
 let lastSent = -Infinity;
+let roomClock = new RoomClock(), renderClock = new RenderClock(); // the room's clock from the snapshots, and the one render delay
 
 // ── Where someone is, in words ─────────────────────────────────────────
 export function districtAt(x, z) {
@@ -103,6 +104,7 @@ function handle(m) {
   switch (m.t) {
     case "ok":
       me = { id: m.id, name: m.name, colour: m.colour };
+      roomClock = new RoomClock(); renderClock = new RenderClock(); // a new socket: measured afresh
       status = "on"; everOn = true; attempt = 0;
       if (loadRoom) { loadOk = true; loadFails = 0; import("./load-room.js").then((x) => x.showLoadRoom()).catch(() => {}); } // only once the load room let us in
       clearAll();
@@ -115,9 +117,16 @@ function handle(m) {
     case "join": add(m); emit({ type: "join", name: m.name, zone: zoneOf(m.zone) }); break;
     case "n": keepZones(m.zones); emit({ type: "n" }); break;
     case "leave": remove(m.id); emit({ type: "leave" }); break;
+    case "roster": { // joins and leaves gathered by the room, once per flush (peers-math.js rosterLists)
+      const { join, leave } = rosterLists(m, me?.id ?? null);
+      join.forEach(add); leave.forEach(remove);
+      if (join.length === 1) emit({ type: "join", name: join[0].name, zone: zoneOf(join[0].zone) }); // one arrival: its note, as before
+      else if (join.length || leave.length) emit({ type: join.length ? "joins" : "leave" });
+      break;
+    }
     case "rename": { const p = peers.get(m.id); if (p) { p.name = m.name; p.car?.tag.redraw(); emit({ type: "rename" }); } break; }
     case "named": if (me) { me.name = m.name; emit({ type: "named", name: m.name, reason: m.reason, asked: m.asked }); } break; // the typed name stays in storage; the room's rendering ("Aveli (2)") is shown, not kept
-    case "s": takeSnapshot(peers, m, zone, performance.now(), pings.length ? offset : null); break; // each pose timed by the room clock once the pings have given one
+    case "s": { const t = performance.now(); roomClock.observe(m.now, t); takeSnapshot(peers, m, zone, t, roomClock.offset(), renderClock); break; } // each pose timed by the room clock, read from the snapshots themselves (peers-math.js RoomClock)
     case "record": emit({ type: "record", name: String(m.name ?? "").slice(0, 20), ms: Number(m.ms), track: m.track, trackName: typeof m.trackName === "string" ? m.trackName.slice(0, 40) : null }); break; // a new #1 on a track
     case "emote": emit({ type: "emote", id: String(m.id), e: Number(m.e) }); break; // someone waved (emote.js draws it)
     case "err": if (m.error === "dup") dupSeen = true; emit({ type: "err", error: m.error, why: typeof m.why === "string" ? m.why : undefined }); break;
@@ -317,24 +326,30 @@ function fade(p, quiet) {
   for (const m of p.car.mats) { m.transparent = o < 1; m.opacity = o; m.needsUpdate = true; }
 }
 
-let rank = 0, drawn = new Set();
+let rank = 0, drawn = new Set(), lastTick = null;
 const TERRAIN = { deckAt, bankLevel }; // peerLevel's lookups
 export function peersTick(dt, camPos) {
   if (!peers.size) return;
   const now = performance.now();
-  // Who could be drawn: a known pose, not gone quiet, within range of the camera. Each car is drawn as far behind
-  // its latest sample as its own sender's rate needs (150 ms at 10 Hz, more for a sparse one).
+  // Back from a hidden tab or a sleep: what the clocks measured before is stale. They settle again from fresh snapshots; the
+  // delay itself does not jump (peers-math.js RenderClock.reset)
+  if (resumed(lastTick, now)) { roomClock = new RoomClock(); renderClock.reset(now); }
+  lastTick = now;
+  // Who could be drawn: a known pose, not gone quiet, within range of the camera. Every car is drawn the same time behind,
+  // set by how late samples arrive (peers-math.js RenderClock: slewed, at least the old 150 ms rule, at most 600 ms)
+  renderClock.delay(now); // the shared delay moves once a frame; each car is drawn at it or at its own old rule if longer
   const cands = [];
   for (const p of peers.values()) {
     if (p.zone !== zone) { park(p, now); continue; } // listed and counted, but driving somewhere else
     const gone = peerGone(p, now); // also a car the crowded room stopped sending, after a short fade (peers-math.js)
-    const pose = gone ? null : poseAt(p.samples, now - renderDelay(p.samples));
+    const rt = peerRenderTime(p, now, renderClock);
+    const pose = gone ? null : drawPose(p, rt, dt * 1000); // eases in a late sample's correction (peers-math.js)
     if (!pose || Math.hypot(pose.x - camPos.x, pose.z - camPos.z) > DRAW_RANGE) { park(p, now); continue; }
-    cands.push({ p, x: pose.x, z: pose.z, h: pose.h });
+    cands.push({ p, x: pose.x, z: pose.z, h: pose.h, rt });
   }
   // The nearest few of them, re-ranked once a second or so; cars are built only for these and put away otherwise
   if ((rank++ % 60) === 0) drawn = new Set(pickDrawn(cands, camPos, DRAW_CAP[hooks.tierName()] ?? 24).map((e) => e.p.id));
-  for (const { p, x, z, h } of cands) {
+  for (const { p, x, z, h, rt } of cands) {
     if (!drawn.has(p.id)) { park(p, now); continue; }
     if (!p.car) { buildCar(p); continue; }
     p.parkedAt = null;
@@ -342,7 +357,7 @@ export function peersTick(dt, camPos) {
     // At a bridge deck, the level it is on (peers-math.js peerLevel): what its poses say, else the one it came on with. Not
     // handled: a drawn position slipping off the deck's side mid-span (re-entry from beside reads as level 0), which the
     // parapets make unreachable for a real car
-    const g = groundHeight(x, z, decks.length ? peerLevel(p.lv ||= { level: 0, on: false, x: 0, z: 0, seen: false }, x, z, sentLevel(p.samples, now - renderDelay(p.samples)), p.fly, TERRAIN) : undefined);
+    const g = groundHeight(x, z, decks.length ? peerLevel(p.lv ||= { level: 0, on: false, x: 0, z: 0, seen: false }, x, z, sentLevel(p.samples, rt), p.fly, TERRAIN) : undefined);
     p.fly ||= { y: g, vy: 0, air: false };
     p.car.group.position.set(x, flyY(p.fly, g, dt), z); // off a ramp the car flies rather than snapping to the ground
     p.car.group.rotation.y = h;

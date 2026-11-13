@@ -27,6 +27,7 @@ export function interp(a, b, t) {
 /** The pose at time `t` from samples sorted by `at`: held before the first and after the last, blended between. */
 export const EXTRAP_MS = 250; // past the latest sample a car carries on along its last velocity this long, then holds
 const EXTRAP_GAP_MAX = 500; // only from two samples this close in time (not a heartbeat after a stop)
+const TURN_MAX = 4; // rad/s, the most dead reckoning turns (a car at full lock turns about 2) (review M-3)
 const EXTRAP_GAP_MIN = 20; // and never from two this close: a velocity over a few ms runs off (13 Nov 2026, a stalled page's burst)
 export function poseAt(samples, t) {
   if (!samples.length) return null;
@@ -38,14 +39,41 @@ export function poseAt(samples, t) {
     const prev = samples.length > 1 ? samples[samples.length - 2] : null;
     const gap = prev ? last.at - prev.at : 0;
     if (!prev || gap < EXTRAP_GAP_MIN || gap > EXTRAP_GAP_MAX) return pick(last);
-    const ahead = Math.min(EXTRAP_MS, t - last.at) / gap;
-    return { x: last.x + (last.x - prev.x) * ahead, z: last.z + (last.z - prev.z) * ahead, h: last.h };
+    // Carry on as it was going: its velocity, turning at its heading rate along an arc (13 Nov 2026: position alone with the
+    // heading held still, then a snap when the late sample landed, was the jitter the owner saw)
+    const tau = Math.min(EXTRAP_MS, t - last.at) / 1000, g = gap / 1000;
+    let vx = (last.x - prev.x) / g, vz = (last.z - prev.z) / g;
+    if (Number.isFinite(last.s)) { // its own speed along its heading, the way it was going: steadier than a chord between two stamps
+      const fx = -Math.sin(last.h), fz = -Math.cos(last.h), sg = fx * vx + fz * vz < 0 ? -1 : 1;
+      vx = sg * last.s * fx; vz = sg * last.s * fz;
+    }
+    let dh = last.h - prev.h; if (dh > Math.PI) dh -= 2 * Math.PI; else if (dh < -Math.PI) dh += 2 * Math.PI;
+    const w = Math.max(-TURN_MAX, Math.min(TURN_MAX, dh / g)), th = w * tau; // capped: two close samples across a spin or a reset are not a rate
+    // the velocity rotated with the heading (forward = (-sin h, -cos h), so a turn of a rotates (a, b) to (a cos + b sin, b cos - a sin)), integrated
+    const S = Math.abs(th) < 1e-6 ? tau : Math.sin(th) / w, C = Math.abs(th) < 1e-6 ? 0 : (1 - Math.cos(th)) / w;
+    return { x: last.x + vx * S + vz * C, z: last.z + vz * S - vx * C, h: last.h + th };
   }
   for (let i = 0; i < samples.length - 1; i++) {
     const a = samples[i], b = samples[i + 1];
-    if (t >= a.at && t < b.at) return interp(a, b, (t - a.at) / (b.at - a.at));
+    if (t >= a.at && t < b.at) return Number.isFinite(a.s) && Number.isFinite(b.s) ? hermite(samples, i, t) : interp(a, b, (t - a.at) / (b.at - a.at));
   }
   return pick(last);
+}
+
+const wrapPi = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
+/** Between samples i and i+1 when both carry their speed (the drawPose path, 13 Nov 2026): a cubic through both positions whose
+ * velocity at each end is the same on both sides of it, so the drawn velocity never jumps where one segment meets the next. The heading turns evenly between the two samples (a curve
+ * there measured worse: its rate changed a little on every frame). */
+function hermite(samples, i, t) {
+  const a = samples[i], b = samples[i + 1], T = b.at - a.at, u = (t - a.at) / T;
+  const cx = b.x - a.x, cz = b.z - a.z;
+  // Each end's velocity from its neighbours' positions (Catmull-Rom), else the chord: the sent speed and heading are rounded to
+  // 0.1 m/s and 0.01 rad and made the curve wiggle a little on every frame (local replays, 13 Nov 2026); positions also follow a
+  // car sliding sideways, which a tangent along the heading did not (review M-4)
+  const vel = (k) => { const p = samples[k - 1], n = samples[k + 1]; if (!p || !n || !(n.at > p.at)) return [cx, cz]; const d = n.at - p.at; return [(n.x - p.x) * T / d, (n.z - p.z) * T / d]; };
+  const [ax, az] = vel(i), [bx, bz] = vel(i + 1);
+  const u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+  return { x: h00 * a.x + h10 * ax + h01 * b.x + h11 * bx, z: h00 * a.z + h10 * az + h01 * b.z + h11 * bz, h: a.h + wrapPi(b.h - a.h) * u };
 }
 
 // ── At a bridge deck ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -103,17 +131,20 @@ export const STAMP_BACK_MS = 500;
  * than arrival minus STAMP_BACK_MS, and always after the sample before it (else it replaces that sample). In a crowd the room sends each visitor only its
  * nearest movers and names in `m.o` the ones it stops sending: those are put away (`away`) rather than left frozen where they
  * were last heard, and a row for one starts it afresh, with no slide from the old place. */
-export function takeSnapshot(peers, m, zone, now, offset = null) {
+export function takeSnapshot(peers, m, zone, now, offset = null, clock = null) {
   const timed = Number.isFinite(offset) && Number.isFinite(m.now);
-  for (const [id, x, z, h, , j, l, age] of m.p || []) {
+  for (const [id, x, z, h, sp, j, l, age] of m.p || []) {
     const p = peers.get(id);
     if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
     let at = timed && Number.isFinite(age) ? Math.min(now, Math.max(now - STAMP_BACK_MS, m.now - age - offset)) : now;
     const last = p.samples[p.samples.length - 1];
     const sample = { at, x, z, h };
+    if (Number.isFinite(sp) && clock) sample.s = sp; // its speed, for the smooth curve between samples (drawPose's path only)
     if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
-    if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; p.awayAt = null; } // a teleport, or back in range: snap, don't slide across the map
+    if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; p.awayAt = null; p.pre = null; p.corr = null; } // a teleport, or back in range: snap, don't slide across the map
     else {
+      if (!p.pre) p.pre = p.samples.map((q) => ({ ...q })); // what this car was drawn from before, so drawPose can ease the change in
+      if (clock && last && at > last.at && Number.isFinite(sp) && sp > 0.5) clock.gap(at - last.at); // moving samples only: a parked car's 1 Hz heartbeat must not set everyone's delay
       // In time order: a pose that cannot land after the last sample (stamps clamped together after a stalled page, a moved
       // offset, queued snapshots handled in one millisecond) replaces the last, the newer position at the last's time. Never a
       // sample 1 ms after it (poseAt's dead reckoning would run off), and never its arrival time (after a stall that is late)
@@ -121,6 +152,7 @@ export function takeSnapshot(peers, m, zone, now, offset = null) {
       else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
     }
     p.lastSeen = now;
+    if (clock && timed && Number.isFinite(age)) clock.lateness(now - at, now); // how far behind this page the newest pose is
   }
   for (const id of Array.isArray(m.o) ? m.o : []) { const p = peers.get(id); if (p && !p.away) { p.away = true; p.awayAt = now; } }
 }
@@ -168,6 +200,114 @@ export function loadRoomClose({ load, gotOk, fails }) {
 export function roomUrl(base, key) {
   if (!key) return base;
   return `${base}${base.includes("?") ? "&" : "?"}room=load&key=${key}`;
+}
+
+// ── Smooth drawing (13 Nov 2026, second attempt; qa/smooth-sim.mjs measures it) ─────────────────────────────────────────────
+// Stamping a pose at its own time puts the newest sample in the past by its lateness (the wait in the room, the trip down and
+// jitter), so a fixed 150 ms delay drew past the newest sample on a third of frames. The render delay now follows measured
+// lateness, the room's clock comes from the snapshots themselves, and a late sample is eased in rather than snapped.
+export const SLEW_MS_PER_S = 5; // the render delay falls at most this many ms per second
+export const DELAY_START_MS = 250; // the render delay before any lateness is measured (the Cloudflare run at 250 needs about this)
+export const LATE_WINDOW_MS = 4000; // lateness and gaps over this long
+export const LATE_PCT = 0.99; // the share of samples the delay covers
+export const GAP_PCT = 0.5; // and the gap to the next sample it allows for
+// It rises faster than it falls (13 Nov 2026, the Cloudflare capture): at 5 ms/s it could not follow a crowd arriving
+export const SLEW_UP_MS_PER_S = 40;
+const slew = (cur, target, dtMs, up = SLEW_MS_PER_S) => { const dt = Math.max(0, dtMs) / 1000; return cur + Math.max(-SLEW_MS_PER_S * dt, Math.min(up * dt, target - cur)); };
+
+/** The room's clock in this page's, per snapshot: offset = the snapshot's room `now` minus its arrival, so a sample is stamped at
+ * its snapshot's arrival less its age. The room's own clock is not trusted as a clock: on the Cloudflare capture of 13 Nov 2026
+ * it ran up to 600 ms behind real time at 250 drivers while pings still took 50 ms (Date.now() in a busy Durable Object), and
+ * a map kept from the luckiest snapshot over 10 s, slewed at 5 ms/s, put every stamp 500 ms early: the page dead-reckoned on a
+ * third of frames. Only `age`, a short interval in that clock, is used; the trip down stays in the stamp, as it did on arrival. */
+export class RoomClock {
+  constructor() { this.value = null; }
+  observe(roomNow, arrival) { if (Number.isFinite(roomNow) && Number.isFinite(arrival)) this.value = roomNow - arrival; }
+  offset() { return this.value; }
+}
+
+export const LATE_CAP = 2048; // lateness values kept: a ring, so a hidden tab's snapshots cost nothing on return (review C-1)
+export const RESUME_MS = 2000; // frames this far apart: the tab was hidden or asleep, and what was measured is not trusted
+/** Whether a frame at `now` follows the last one (`last`) after a gap long enough that the clocks must settle again. */
+export const resumed = (last, now) => last != null && now - last > RESUME_MS;
+const MOVING_GAP_MS = 500; // a gap longer than this is a parked car's heartbeat or a pause: it does not set the delay (review I-1)
+
+/** One render delay for every car, so they stay consistent with each other: the larger of the old rule (1.3 × the median gap
+ * between moving samples, at least DELAY_MS) and the LATE_PCT share of recent lateness plus the median gap, capped at 600 ms. It
+ * starts at DELAY_START_MS and moves at most SLEW_MS_PER_S, so the render clock never jumps. Lateness is a ring of LATE_CAP
+ * values pruned by age as it is written; gaps are a ring of 200; neither grows while the tab is hidden. */
+export class RenderClock {
+  constructor() { this.cur = DELAY_START_MS; this.target = DELAY_START_MS; this.at = null; this.targetAt = -Infinity; this.clear(); }
+  clear() { this.lt = new Float64Array(LATE_CAP); this.lv = new Float64Array(LATE_CAP); this.ln = 0; this.lh = 0; this.gv = new Float64Array(200); this.gn = 0; this.gh = 0; }
+  /** Forget what was measured (a tab back from hidden, a sleep): the delay itself stays where it is and settles again. */
+  reset(now) { this.clear(); this.at = now; this.targetAt = -Infinity; }
+  lateCount() { return this.ln; }
+  lateness(ms, now) {
+    while (this.ln && this.lt[(this.lh - this.ln + LATE_CAP) % LATE_CAP] < now - LATE_WINDOW_MS) this.ln--; // the oldest, by age
+    this.lt[this.lh] = now; this.lv[this.lh] = ms; this.lh = (this.lh + 1) % LATE_CAP; if (this.ln < LATE_CAP) this.ln++;
+  }
+  gap(ms) { if (!(ms > 0 && ms <= MOVING_GAP_MS)) return; this.gv[this.gh] = ms; this.gh = (this.gh + 1) % 200; if (this.gn < 200) this.gn++; }
+  delay(now) {
+    if (now - this.targetAt >= 250) { // the target is worked out four times a second
+      this.targetAt = now;
+      const late = [];
+      for (let k = 0; k < this.ln; k++) { const i = (this.lh - 1 - k + LATE_CAP) % LATE_CAP; if (this.lt[i] < now - LATE_WINDOW_MS) break; late.push(this.lv[i]); }
+      if (this.gn >= 3) { // an older room sends no ages: no lateness, and the old rule alone
+        const q = (xs, f) => { const v = Float64Array.from(xs).sort(); return v[Math.min(v.length - 1, Math.floor(f * v.length))]; };
+        const gaps = this.gv.subarray(0, this.gn), gap = q(gaps, 0.5), lateNeed = late.length >= 10 ? q(late, LATE_PCT) + q(gaps, GAP_PCT) : 0;
+        this.target = Math.min(600, Math.max(DELAY_MS, Math.round(gap * 1.3), lateNeed));
+      }
+    }
+    this.cur = this.at === null ? this.cur : slew(this.cur, this.target, now - this.at, SLEW_UP_MS_PER_S);
+    this.at = now;
+    return this.cur;
+  }
+}
+
+/** When to draw peer `p` at `now`: the shared delay, or the car's own old rule (1.3 × its median gap, at least 150 ms) if that is
+ * longer, so a car whose samples come sparsely (a bad link, a stalled sender) is not dead-reckoned through every gap. */
+export const peerRenderTime = (p, now, clock) => now - Math.max(clock.delay(now), renderDelay(p.samples));
+
+export const EASE_MS = 300; // a correction when a late sample lands dies away over a few times this
+const EASE_MAX_M = 8; // a bigger change than this is a real jump: drawn at once
+const VEL_DT = 5; // ms, for a velocity by finite difference
+const angle = (d) => (d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d);
+/** A peer's drawn pose at render time `rt`, `dt` ms after the last frame: poseAt, plus a correction that dies away. When the
+ * samples changed since the last frame (takeSnapshot kept the old ones in `p.pre`), where the car was being drawn and how it
+ * was moving are both kept: the difference in position and in velocity becomes a critically damped offset, (a + b·e)·exp(-e/τ),
+ * so neither the position nor the velocity jumps when a late sample lands. Heading likewise. */
+export function drawPose(p, rt, dt) {
+  const raw = poseAt(p.samples, rt);
+  if (!raw) return null;
+  const c = p.corr;
+  if (c) c.e += Math.max(0, dt);
+  if (p.pre) {
+    const pre = p.pre;
+    p.pre = null;
+    const old = pre.length ? poseAt(pre, rt) : null, old0 = pre.length ? poseAt(pre, rt - VEL_DT) : null, raw0 = poseAt(p.samples, rt - VEL_DT);
+    if (old && old0 && raw0) {
+      const k = c ? Math.exp(-c.e / EASE_MS) : 0;
+      const val = (a, b) => (c ? (a + b * c.e) * k : 0), der = (a, b) => (c ? (b - (a + b * c.e) / EASE_MS) * k : 0);
+      const V = { x: val(c?.x0, c?.x1) + old.x - raw.x, z: val(c?.z0, c?.z1) + old.z - raw.z, h: val(c?.h0, c?.h1) + angle(old.h - raw.h) };
+      const D = { x: der(c?.x0, c?.x1) + ((old.x - old0.x) - (raw.x - raw0.x)) / VEL_DT, z: der(c?.z0, c?.z1) + ((old.z - old0.z) - (raw.z - raw0.z)) / VEL_DT,
+        h: der(c?.h0, c?.h1) };
+      p.corr = Math.hypot(V.x, V.z) < EASE_MAX_M ? { e: 0, x0: V.x, x1: D.x + V.x / EASE_MS, z0: V.z, z1: D.z + V.z / EASE_MS, h0: V.h, h1: D.h + V.h / EASE_MS } : null;
+    }
+  }
+  const q = p.corr;
+  if (!q) return raw;
+  if (q.e > 8 * EASE_MS) { p.corr = null; return raw; }
+  const k = Math.exp(-q.e / EASE_MS);
+  return { x: raw.x + (q.x0 + q.x1 * q.e) * k, z: raw.z + (q.z0 + q.z1 * q.e) * k, h: raw.h + (q.h0 + q.h1 * q.e) * k };
+}
+
+/** The joins and leaves in a roster frame (the room gathers them once per flush for a page that says batch): { join: [views
+ * with an id], leave: [ids] }, anything malformed left out. */
+export function rosterLists(m, meId = null) {
+  // this page's own id is left out (review RF-I2: a room that named the joiner made the page say it had just arrived)
+  const join = Array.isArray(m?.join) ? m.join.filter((p) => p && typeof p === "object" && typeof p.id === "string" && p.id !== meId) : [];
+  const leave = Array.isArray(m?.leave) ? m.leave.filter((id) => typeof id === "string") : [];
+  return { join, leave };
 }
 
 /** Reconnect delay for the n-th attempt: the first anywhere from 0.5 to 3 s (`rnd` is a test seam), so a room restart does not
@@ -222,5 +362,6 @@ export function hiMessage({ name, zone, owner, device, car }) {
   // raceTracks: this page sends race.open with its track and can drive to a race on any track (the room sends a race off
   // RealFi only to pages that say so)
   // near: this page puts away the cars a crowded room names in a snapshot's o, so the room may send it only its nearest (13 Nov 2026)
-  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true };
+  // batch: this page reads the room's roster frame, so joins and leaves come gathered once per flush (13 Nov 2026)
+  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true, batch: true };
 }
