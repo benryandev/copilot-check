@@ -293,6 +293,7 @@ export const STOPS = [
     district: "perps",
     name: "Daily Crates",
     shape: "vault",
+    pos: [35, -172], // by hand: an auto slot would be the 15th auto stop and grow the plaza from 54 m to 64 m (moving its roads and every test fingerprint); this spot is in the open east half of the plaza
     summary:
       "Trade enough as a taker in one UTC day and you unlock a crate. Each crate pays a USD reward and carries a chance at a larger Legendary reward and the Grand Reward. These are a different thing from the crates in this map's Fill Yard, which show each trade as it arrives.",
     points: [
