@@ -7,6 +7,7 @@ export const IDLE_MS = 1000; // heartbeat while stopped
 export const DELAY_MS = 150; // render other cars this far behind their latest pose, so 10 Hz looks smooth
 export const QUIET_MS = 3000; // no pose for this long: the car fades and sits still
 export const GONE_MS = 15000; // no pose for this long: the car is put away (the player stays listed until the room says they left)
+export const AWAY_MS = 300; // a car the crowded room stops sending (named in o) fades this long, then is put away
 export const PARK_MS = 10000; // a car out of the drawn set this long is disposed; it's rebuilt when needed
 export const DRAW_CAP = { high: 24, medium: 24, phone: 12, low: 8 }; // nearest cars drawn, by quality tier
 export const DRAW_RANGE = 250; // m from the camera, like the district culling
@@ -102,12 +103,16 @@ export function takeSnapshot(peers, m, zone, now) {
     if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
     const sample = { at: now, x, z, h };
     if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
-    if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; } // a teleport, or back in range: snap, don't slide across the map
+    if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; p.awayAt = null; } // a teleport, or back in range: snap, don't slide across the map
     else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
     p.lastSeen = now;
   }
-  for (const id of Array.isArray(m.o) ? m.o : []) { const p = peers.get(id); if (p) p.away = true; }
+  for (const id of Array.isArray(m.o) ? m.o : []) { const p = peers.get(id); if (p && !p.away) { p.away = true; p.awayAt = now; } }
 }
+/** Whether a peer's car is put away at `now`: named in o over AWAY_MS ago, or no pose for GONE_MS (a pinned stand-in never). */
+export const peerGone = (p, now) => (p.away && now - p.awayAt > AWAY_MS) || (!p.pinned && now - p.lastSeen > GONE_MS);
+/** Whether a peer's car is drawn faded: named in o (on its way out), or no pose for QUIET_MS. */
+export const peerQuiet = (p, now) => !!p.away || (!p.pinned && now - p.lastSeen > QUIET_MS);
 
 // ── The load room (13 Nov 2026): a separate room in copilot-world for a crowd of test drivers, which no visitor sees. The owner watches it
 // with ?room=load in the address and its key in the fragment (#lk=<16 hex>), kept for the tab like the organiser's key
@@ -127,14 +132,32 @@ export function loadKey(search, hash, stored) {
   }
   return typeof stored === "string" && LOAD_KEY_RE.test(stored) ? { key: stored, hash: null } : null;
 }
+export const WS_DEFAULT = "wss://copilot-world.benryan.workers.dev/ws";
+/** Where the page's socket goes: { url, load }. `loc` is the page's location ({ hostname, search, hash }), `stored` the load key
+ * this tab holds, `wsUrl` an address from the caller. ?ws= counts only on a local host. A plain address gives WS_DEFAULT and
+ * no load room. */
+export function socketPlan(loc, stored, wsUrl) {
+  const local = ["localhost", "127.0.0.1"].includes(loc.hostname);
+  const load = loadKey(loc.search, loc.hash, stored);
+  const base = wsUrl || (local && new URLSearchParams(loc.search).get("ws")) || WS_DEFAULT;
+  return { url: roomUrl(base, load?.key ?? null), load };
+}
+/** After the load room's socket closes: { fails, refused }. Closes with no ok in between count; at two the key is taken as
+ * refused (the page stops, drops the key and says so; it never falls back to the main room). An ok resets the count. */
+export function loadRoomClose({ load, gotOk, fails }) {
+  if (!load) return { fails, refused: false };
+  if (gotOk) return { fails: 0, refused: false };
+  return { fails: fails + 1, refused: fails + 1 >= 2 };
+}
 /** The socket address: `base` as it is, or with the load room and its key added. */
 export function roomUrl(base, key) {
   if (!key) return base;
   return `${base}${base.includes("?") ? "&" : "?"}room=load&key=${key}`;
 }
 
-/** Reconnect delay for the n-th attempt: 1 s doubling, capped at 30 s. */
-export const backoff = (n) => Math.min(30000, 1000 * 2 ** Math.max(0, n));
+/** Reconnect delay for the n-th attempt: the first anywhere from 0.5 to 3 s (`rnd` is a test seam), so a room restart does not
+ * bring every page back in the same second; then 2 s doubling, capped at 30 s. */
+export const backoff = (n, rnd = Math.random) => (n <= 0 ? Math.floor(500 + 2500 * rnd()) : Math.min(30000, 1000 * 2 ** n));
 
 export const FLY_G = 30; // m/s², the car's gravity
 export const GROUND_JUMP = 1.5; // a rise of more than this in one frame is the ground moving, not the car climbing
@@ -183,5 +206,6 @@ export function hiMessage({ name, zone, owner, device, car }) {
   const c = parseCar(car); // the design we drive (car-design.js); none is no field
   // raceTracks: this page sends race.open with its track and can drive to a race on any track (the room sends a race off
   // RealFi only to pages that say so)
-  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true };
+  // near: this page puts away the cars a crowded room names in a snapshot's o, so the room may send it only its nearest (13 Nov 2026)
+  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true };
 }
