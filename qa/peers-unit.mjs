@@ -310,3 +310,35 @@ test('loadRoomClose: in the load room, two closes with no ok in between and the 
   assert.deepEqual(loadRoomClose({ load: true, gotOk: false, fails: 1 }), { fails: 2, refused: true });
   assert.deepEqual(loadRoomClose({ load: true, gotOk: true, fails: 1 }), { fails: 0, refused: false }, 'it was in: a later drop is a reconnect');
 });
+
+// ── After the Cloudflare run (13 Nov 2026): a sample is timed when its pose was made, not when its snapshot arrived ──
+test('takeSnapshot: with a clock offset, a row with an age is stamped at the room time minus its age, in the page clock; clamped to arrival and arrival minus 500 ms; kept in order', async () => {
+  const { takeSnapshot } = await import('../ecosystem/js/peers-math.js');
+  const mk = () => new Map([['a', { id: 'a', zone: 'hub', samples: [], lastSeen: 0 }]]);
+  // offset: server = page + 5000. The snapshot left the room at server 15_100; the pose waited 60 ms there
+  let peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 60]] }, 'hub', 10_200, 5000);
+  assert.equal(peers.get('a').samples[0].at, 10_040, 'server 15_040 is page 10_040');
+  // no offset yet: arrival time, as before
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 60]] }, 'hub', 10_200, null);
+  assert.equal(peers.get('a').samples[0].at, 10_200);
+  // a row from an old room (six or seven fields): arrival time
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 1]] }, 'hub', 10_200, 5000);
+  assert.deepEqual(peers.get('a').samples[0], { at: 10_200, x: 1, z: 2, h: 0, l: 1 });
+  // a bad offset: never later than arrival, never earlier than arrival minus 500 ms
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 0]] }, 'hub', 10_200, -9000);
+  assert.equal(peers.get('a').samples[0].at, 10_200);
+  takeSnapshot(peers, { t: 's', now: 15_200, p: [['a', 2, 2, 0, 30, 0, 0, 0]] }, 'hub', 10_300, 99_000);
+  assert.equal(peers.get('a').samples[1].at, 10_300, 'clamped to 9_800, before the sample before it: its arrival');
+  // in order: a sample is never stamped before the one before it
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 0]] }, 'hub', 10_200, 5000);
+  takeSnapshot(peers, { t: 's', now: 15_150, p: [['a', 2, 2, 0, 30, 0, 0, 99]] }, 'hub', 10_220, 5000);
+  const s = peers.get('a').samples;
+  assert.ok(s[1].at > s[0].at, `${s[0].at} then ${s[1].at}`);
+  assert.equal(s[1].at, 10_220, 'out of order: stamped at its arrival, never a millisecond after the one before');
+  assert.equal(peers.get('a').lastSeen, 10_220, 'lastSeen stays the arrival time');
+});

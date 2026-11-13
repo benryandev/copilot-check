@@ -93,18 +93,31 @@ export function pickDrawn(peers, cam, cap) {
     .map((e) => e.p);
 }
 
-/** A snapshot `m` from the room into the peer records (`peers`: id → record), received at `now`. Rows of my zone add a sample
- * (a teleport snaps). In a crowd the room sends each visitor only its nearest movers and names in `m.o` the ones it stops
- * sending (13 Nov 2026): those are put away (`away`) rather than left frozen where they were last heard, and a row for one
- * starts it afresh, with no slide from the old place. */
-export function takeSnapshot(peers, m, zone, now) {
-  for (const [id, x, z, h, , j, l] of m.p || []) {
+/** How far back from its arrival a sample may be stamped, whatever the clock offset says. */
+export const STAMP_BACK_MS = 500;
+/** A snapshot `m` from the room into the peer records (`peers`: id → record), received at `now` (the page clock). Rows of my
+ * zone add a sample (a teleport snaps). A sample is timed when its pose reached the room: the snapshot's `now` minus the row's
+ * age (its eighth field, 13 Nov 2026), turned into the page clock with `offset` (server = page + offset, from the pings); until
+ * there is an offset, or for a row from an older room, it is the arrival time. It is never later than arrival, never earlier
+ * than arrival minus STAMP_BACK_MS, and always after the sample before it (else it is stamped at its arrival). In a crowd the room sends each visitor only its
+ * nearest movers and names in `m.o` the ones it stops sending: those are put away (`away`) rather than left frozen where they
+ * were last heard, and a row for one starts it afresh, with no slide from the old place. */
+export function takeSnapshot(peers, m, zone, now, offset = null) {
+  const timed = Number.isFinite(offset) && Number.isFinite(m.now);
+  for (const [id, x, z, h, , j, l, age] of m.p || []) {
     const p = peers.get(id);
     if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
-    const sample = { at: now, x, z, h };
+    let at = timed && Number.isFinite(age) ? Math.min(now, Math.max(now - STAMP_BACK_MS, m.now - age - offset)) : now;
+    const last = p.samples[p.samples.length - 1];
+    const sample = { at, x, z, h };
     if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
     if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; p.awayAt = null; } // a teleport, or back in range: snap, don't slide across the map
-    else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
+    else {
+      // In time order: a pose stamped at or before the one before it (a clamped stamp, a moved offset) falls back to its arrival.
+      // Never a nudge of a millisecond: two samples a millisecond apart make poseAt's dead reckoning run off at hundreds of m/s
+      if (last && sample.at <= last.at) sample.at = Math.max(now, last.at + 1);
+      p.samples.push(sample); if (p.samples.length > 12) p.samples.shift();
+    }
     p.lastSeen = now;
   }
   for (const id of Array.isArray(m.o) ? m.o : []) { const p = peers.get(id); if (p && !p.away) { p.away = true; p.awayAt = now; } }
