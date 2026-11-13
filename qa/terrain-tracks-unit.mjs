@@ -32,13 +32,17 @@ const segDist = (pts, x, z) => {
   }
   return best;
 };
+// Builders' Row: each listing flattens a plot beside the Developers road (terrain.js, 16 m), and a new shop (CrowdTime, 14 Nov 2026)
+// moves the open plots that follow it down the road, so the ground round the row is not the 7 Nov fingerprint's
+const rowRoad = ROADS.find((r) => r.kind === 'spoke' && r.to === 'developers').points;
+const rowGround = (x, z) => T.builderSlots.some((b) => Math.hypot(x - b.x, z - b.z) < 29) || (segDist(rowRoad, x, z) < 34 && z < 90 && z > 30);
 // Circuito Enzo (Task 8) changes the ground the same way west of the river: its zone and its road from Token & Governance
 function changedGround() {
   const zone = (t) => { const [ax, az] = t.place.at; return { ax, az, extent: Math.max(...t.pts.map(([x, z]) => Math.hypot(x - ax, z - az))) }; };
   const zones = [zone(LAGOON)]; // Circuito Enzo keeps the hub's hills (no hill frame: ENZO_PLACE.hills false), so only its road and deck change ground
   const roads = ['lagoon', 'enzo'].map((k) => ROADS.find((r) => r.kind === 'track-road' && r.to === k).points);
   const lagoonWater = T.waters.filter((w, i) => i > 0 && w.kind !== 'lake'); // the hub's river is waters[0]; the Lagoon's lake sits inside its zone
-  return (x, z) => Math.hypot(x, z) > 360 || segDist(ENZO.pts, x, z) < 60 || zones.some((q) => Math.hypot(x - q.ax, z - q.az) < q.extent + 50 + 60) || roads.some((r) => segDist(r, x, z) < 60) ||
+  return (x, z) => Math.hypot(x, z) > 360 || rowGround(x, z) || segDist(ENZO.pts, x, z) < 60 || zones.some((q) => Math.hypot(x - q.ax, z - q.az) < q.extent + 50 + 60) || roads.some((r) => segDist(r, x, z) < 60) ||
     lagoonWater.some((w) => segDist(w.pts, x, z) < w.half + 60) || segDist(ARCH.points, x, z) < 30;
 }
 /** Every fingerprint value against the configured world: the first mismatch of each kind, or none. `skip(x, z)` leaves out
@@ -69,7 +73,7 @@ function fingerprintDiffs(skip = () => false) {
 }
 // The hub as it was configured before the Lagoon: radius 395, RealFi alone, the Lagoon's two roads left out
 const realfiOnly = (tracks) => ({ world: { cx: 0, cz: 0, radius: 395 }, roads: ROADS.filter((r) => r.to !== 'lagoon' && r.to !== 'enzo'), jumps: JUMPS, waters: WATERS, districts: DISTRICTS, stops: STOPS, ...tracks });
-const nearArch = (x, z) => segDist(ARCH.points, x, z) < 30;
+const nearArch = (x, z) => segDist(ARCH.points, x, z) < 30 || rowGround(x, z);
 
 test('the hub as loaded matches the fingerprint everywhere but the new ground', () => {
   assert.equal(FP.count, FP.x.length); assert.ok(FP.count > 9000, `${FP.count} points`);

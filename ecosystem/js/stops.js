@@ -289,6 +289,26 @@ export const STOPS = [
     siteLabel: "Carry Scanner in the app",
   },
   {
+    key: "daily-crates",
+    district: "perps",
+    name: "Daily Crates",
+    shape: "vault",
+    pos: [35, -172], // by hand: an auto slot would be the 15th auto stop and grow the plaza from 54 m to 64 m (moving its roads and every test fingerprint); this spot is in the open east half of the plaza
+    summary:
+      "Trade enough as a taker in one UTC day and you unlock a crate. Each crate pays a USD reward and carries a chance at a larger Legendary reward and the Grand Reward. These are a different thing from the crates in this map's Fill Yard, which show each trade as it arrives.",
+    points: [
+      "There are three tiers. Bronze unlocks at $10,000 of taker volume in the day, Silver at $100,000 and Gold at $500,000. You get one crate per tier per day, and maker fills don't count.",
+      "Crates are funded by 5% of the trading fees left after referral rewards. Half goes to the day's reward pool and half to the Grand Reward pool.",
+      "Each result is computed from a public randomness round, so anyone can recompute it, and every crate has a Verify link.",
+      "Volume and unopened crates reset at 00:00 UTC. Your fees for the day cap what a crate can pay, and Strike's docs say that trading only to open crates always costs more than it pays back.",
+    ],
+    live: null,
+    docs: `${DOCS}/perpetuals/daily-crates`,
+    docsLabel: "Daily Crates",
+    site: "https://app.strikefinance.org/crates",
+    siteLabel: "Open Daily Crates",
+  },
+  {
     key: "funding-rates",
     district: "perps",
     name: "Funding rates",
