@@ -23,7 +23,10 @@ test('pickDrawn: the nearest `cap` to the camera, in a stable order', () => {
 });
 
 test('backoff: 1, 2, 4, …, capped at 30 s', () => {
-  assert.deepEqual([0, 1, 2, 5, 9].map(backoff), [1000, 2000, 4000, 30000, 30000]);
+  assert.deepEqual([1, 2, 5, 9].map((n) => backoff(n)), [2000, 4000, 30000, 30000]);
+  // the first reconnect is spread over 0.5 to 3 s, so a room restart does not bring everyone back in the same second (review M9)
+  assert.equal(backoff(0, () => 0), 500); assert.equal(backoff(0, () => 0.999999), 2999); assert.equal(backoff(0, () => 0.5), 1750);
+  for (let i = 0; i < 200; i++) { const d = backoff(0); assert.ok(d >= 500 && d < 3000, String(d)); }
 });
 
 test('poseAt: holds before the first sample, blends between two, carries on briefly after the last', () => {
@@ -129,9 +132,9 @@ test('hi without storage: a throwing storage getter gives no device field, and t
   assert.equal(safeDevice(() => { throw new Error('quota'); }, () => ({})), null, 'the token read throws');
   assert.equal(safeDevice(() => 'a'.repeat(32), () => ({})), 'a'.repeat(32));
   const hi = hiMessage({ name: 'Nova', zone: 'hub', owner: null, device: safeDevice(() => 'x', blocked) });
-  assert.deepEqual(hi, { t: 'hi', v: 1, name: 'Nova', zone: 'hub', raceTracks: true });
+  assert.deepEqual(hi, { t: 'hi', v: 1, name: 'Nova', zone: 'hub', raceTracks: true, near: true });
   assert.ok(!('device' in hi) && !('owner' in hi));
-  assert.deepEqual(hiMessage({ name: '', zone: 'realfi-v1', owner: 'o', device: 'd' }), { t: 'hi', v: 1, name: undefined, zone: 'realfi-v1', device: 'd', owner: 'o', raceTracks: true });
+  assert.deepEqual(hiMessage({ name: '', zone: 'realfi-v1', owner: 'o', device: 'd' }), { t: 'hi', v: 1, name: undefined, zone: 'realfi-v1', device: 'd', owner: 'o', raceTracks: true, near: true });
 });
 
 test('hi says this page knows about race tracks (raceTracks: true), so the room sends it races on every track', () => {
@@ -217,4 +220,93 @@ test('sentLevel: 1 when either sample about the drawn moment carries l: 1, else 
   const s = [{ at: 0, x: 0, z: 0, h: 0 }, { at: 100, x: 1, z: 0, h: 0, l: 1 }, { at: 200, x: 2, z: 0, h: 0, l: 1 }, { at: 300, x: 3, z: 0, h: 0 }];
   assert.deepEqual([-10, 50, 150, 250, 400].map((t) => sentLevel(s, t)), [0, 1, 1, 1, 1]);
   assert.equal(sentLevel(s.slice(3), 400), 0); assert.equal(sentLevel([], 0), 0);
+});
+
+// ── A crowded room (13 Nov 2026): the room sends each visitor its nearest movers and names the ones it stops sending in `o` ──
+test('takeSnapshot: rows add samples as before; a car named in o is put away, and its next row starts it afresh', async () => {
+  const { takeSnapshot } = await import('../ecosystem/js/peers-math.js');
+  const mk = (id, zone = 'hub') => ({ id, zone, samples: [{ at: 0, x: 0, z: 0, h: 0 }], lastSeen: 0, fly: { y: 1 }, lv: { level: 0 } });
+  const peers = new Map([['a', mk('a')], ['b', mk('b')], ['v', mk('v', 'lagoon-v2')]]);
+  takeSnapshot(peers, { t: 's', now: 1, p: [['a', 5, 6, 0.5, 3, 0], ['b', 1, 1, 0, 3, 1, 1], ['v', 9, 9, 0, 3, 0], ['me', 0, 0, 0, 0, 0]] }, 'hub', 100);
+  assert.deepEqual(peers.get('a').samples.at(-1), { at: 100, x: 5, z: 6, h: 0.5 }); assert.equal(peers.get('a').samples.length, 2); assert.equal(peers.get('a').lastSeen, 100);
+  assert.deepEqual(peers.get('b').samples, [{ at: 100, x: 1, z: 1, h: 0, l: 1 }], 'a teleport snaps');
+  assert.equal(peers.get('v').samples.length, 1, 'another zone: ignored');
+  // the room stops sending b: it is put away at once, not left frozen where it was last heard
+  takeSnapshot(peers, { t: 's', now: 2, p: [['a', 6, 6, 0.5, 3, 0]], o: ['b', 'nobody'] }, 'hub', 200);
+  assert.equal(peers.get('b').away, true); assert.equal(peers.get('a').away, undefined);
+  assert.equal(peers.has('nobody'), false);
+  // b comes back into range: one fresh sample, no slide from where it was last seen
+  takeSnapshot(peers, { t: 's', now: 3, p: [['b', 80, 80, 1, 3, 0]] }, 'hub', 300);
+  const b = peers.get('b');
+  assert.equal(b.away, false); assert.deepEqual(b.samples, [{ at: 300, x: 80, z: 80, h: 1 }]); assert.equal(b.fly, null); assert.equal(b.lv, null); assert.equal(b.lastSeen, 300);
+  // a snapshot with no o (every room before this one) changes nothing about away
+  takeSnapshot(peers, { t: 's', now: 4 }, 'hub', 400);
+  assert.equal(peers.get('a').samples.length, 3);
+});
+
+// ── The load-test room (13 Nov 2026): ?room=load in the address and #lk=<16 hex> in the fragment, kept for the tab ──
+test('loadKey: the room only with ?room=load and a 16 hex key from the fragment or the tab; roomUrl adds them to the socket address', async () => {
+  const { loadKey, roomUrl, LOAD_KEY_STORE } = await import('../ecosystem/js/peers-math.js');
+  const K = '0123456789abcdef';
+  assert.equal(LOAD_KEY_STORE, 'eco-load-key');
+  assert.deepEqual(loadKey('?room=load', '#lk=' + K, null), { key: K, hash: '' });
+  assert.deepEqual(loadKey('?track=enzo&enzo=1&room=load', `#key=fedcba9876543210&lk=${K}`, null), { key: K, hash: '#key=fedcba9876543210' }, 'beside the preview key');
+  assert.deepEqual(loadKey('?room=load', '', K), { key: K, hash: null }, 'from the tab, nothing to take from the address');
+  for (const [search, hash, stored] of [['', '#lk=' + K, null], ['?room=main', '#lk=' + K, K], ['?room=load', '#lk=XYZ', null], ['?room=load', '#lk=' + K.slice(1), 'nope'], ['?room=load', '#key=' + K, null], ['?room=loads', '#lk=' + K, null]])
+    assert.equal(loadKey(search, hash, stored), null, `${search} ${hash} ${stored}`);
+  // with the Enzo preview link: ?track=enzo&enzo=1&room=load#key=<preview>&lk=<load>, the preview key taken first (runner.js),
+  // then the load key (peers.js initPeers), in either order in the fragment
+  const { takeKey } = await import('../ecosystem/js/race-post.js');
+  const P = 'fedcba9876543210';
+  for (const h of [`#key=${P}&lk=${K}`, `#lk=${K}&key=${P}`]) {
+    const t = takeKey(h);
+    assert.equal(t.key, P);
+    assert.deepEqual(loadKey('?track=enzo&enzo=1&room=load', t.hash, null), { key: K, hash: '' }, h);
+  }
+  const WS = 'wss://copilot-world.benryan.workers.dev/ws';
+  assert.equal(roomUrl(WS, null), WS, 'no key: exactly the address the page builds today');
+  assert.equal(roomUrl(WS, K), `${WS}?room=load&key=${K}`);
+  assert.equal(roomUrl('ws://127.0.0.1:8787/ws?x=1', K), `ws://127.0.0.1:8787/ws?x=1&room=load&key=${K}`);
+});
+
+// ── Review fixes (13 Nov 2026) ──
+test('hiMessage says near: this page puts away the cars a crowded room names in o, so the room may send it the cut (M1)', async () => {
+  const { hiMessage } = await import('../ecosystem/js/peers-math.js');
+  assert.equal(hiMessage({ name: 'Nova', zone: 'hub' }).near, true);
+});
+
+test('peerGone: a car named in o fades for 300 ms, then is put away; a quiet one only after GONE_MS; a pinned stand-in never (M5)', async () => {
+  const { peerGone, peerQuiet, AWAY_MS, GONE_MS, QUIET_MS, takeSnapshot } = await import('../ecosystem/js/peers-math.js');
+  assert.equal(AWAY_MS, 300);
+  const peers = new Map([['b', { id: 'b', zone: 'hub', samples: [{ at: 0, x: 0, z: 0, h: 0 }], lastSeen: 1000 }]]);
+  takeSnapshot(peers, { t: 's', now: 1, p: [], o: ['b'] }, 'hub', 1000);
+  const b = peers.get('b');
+  assert.equal(b.awayAt, 1000);
+  assert.equal(peerGone(b, 1000), false, 'still drawn'); assert.equal(peerQuiet(b, 1000), true, 'and faded at once');
+  assert.equal(peerGone(b, 1299), false); assert.equal(peerGone(b, 1301), true, 'then put away');
+  takeSnapshot(peers, { t: 's', now: 2, p: [['b', 1, 1, 0, 3, 0]] }, 'hub', 2000);
+  assert.equal(peerGone(b, 2000), false); assert.equal(peerQuiet(b, 2000), false, 'back: solid again');
+  assert.equal(peerQuiet(b, 2000 + QUIET_MS + 1), true); assert.equal(peerGone(b, 2000 + GONE_MS + 1), true);
+  assert.equal(peerGone({ ...b, pinned: true }, 2000 + GONE_MS + 1), false);
+});
+
+test('socketPlan: a plain address builds exactly WS_DEFAULT and asks for no load room; ?ws= only on a local host (M6)', async () => {
+  const { socketPlan, WS_DEFAULT } = await import('../ecosystem/js/peers-math.js');
+  const K = '0123456789abcdef';
+  const loc = (href) => { const u = new URL(href); return { hostname: u.hostname, search: u.search, hash: u.hash }; };
+  assert.equal(WS_DEFAULT, 'wss://copilot-world.benryan.workers.dev/ws');
+  assert.deepEqual(socketPlan(loc('https://strikedrive.xyz/'), null), { url: WS_DEFAULT, load: null });
+  assert.deepEqual(socketPlan(loc('https://strikedrive.xyz/?track=enzo&enzo=1#key=fedcba9876543210'), K), { url: WS_DEFAULT, load: null }, 'a held load key without room=load is ignored');
+  assert.deepEqual(socketPlan(loc('https://strikedrive.xyz/?ws=ws://evil/ws'), null), { url: WS_DEFAULT, load: null });
+  assert.deepEqual(socketPlan(loc('http://localhost:8766/?ws=ws://localhost:8787/ws'), null), { url: 'ws://localhost:8787/ws', load: null });
+  assert.deepEqual(socketPlan(loc(`https://strikedrive.xyz/?room=load#lk=${K}`), null), { url: `${WS_DEFAULT}?room=load&key=${K}`, load: { key: K, hash: '' } });
+  assert.equal(socketPlan(loc('https://strikedrive.xyz/'), null, 'wss://given/ws').url, 'wss://given/ws');
+});
+
+test('loadRoomClose: in the load room, two closes with no ok in between and the key is refused: stop, never the main room (M2)', async () => {
+  const { loadRoomClose } = await import('../ecosystem/js/peers-math.js');
+  assert.deepEqual(loadRoomClose({ load: false, gotOk: false, fails: 0 }), { fails: 0, refused: false }, 'not the load room: nothing changes');
+  assert.deepEqual(loadRoomClose({ load: true, gotOk: false, fails: 0 }), { fails: 1, refused: false });
+  assert.deepEqual(loadRoomClose({ load: true, gotOk: false, fails: 1 }), { fails: 2, refused: true });
+  assert.deepEqual(loadRoomClose({ load: true, gotOk: true, fails: 1 }), { fails: 0, refused: false }, 'it was in: a later drop is a reconnect');
 });

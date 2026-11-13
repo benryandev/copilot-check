@@ -12,9 +12,8 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel } from "./peers-math.js";
+import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
-const WS_DEFAULT = "wss://copilot-world.benryan.workers.dev/ws";
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -23,6 +22,7 @@ const round1 = (v) => Math.round(v * 10) / 10, round2 = (v) => Math.round(v * 10
 let hooks = {}; // { scene, car, tierName(), socket?() }
 let url = WS_DEFAULT;
 let ws = null, status = "off", me = null, attempt = 0, retry = null, everOn = false, injected = false, enabled = false;
+let loadRoom = false, loadOk = false, loadFails = 0; // in the load room: whether this socket got its ok, and opens that failed in a row
 let zone = "hub", roomZones = null, dupSeen = false, connects = 0; // my zone (a track id or hub); the room's per-zone counts; the room said this device is in another tab
 // A zone the room may send: a track id or hub; anything else (an old room sends none) is the hub
 const zoneOf = (z) => (typeof z === "string" && /^[a-z0-9-]{1,40}$/.test(z) ? z : "hub");
@@ -104,6 +104,7 @@ function handle(m) {
     case "ok":
       me = { id: m.id, name: m.name, colour: m.colour };
       status = "on"; everOn = true; attempt = 0;
+      if (loadRoom) { loadOk = true; loadFails = 0; import("./load-room.js").then((x) => x.showLoadRoom()).catch(() => {}); } // only once the load room let us in
       clearAll();
       roomZones = null; keepZones(m.zones);
       (Array.isArray(m.peers) ? m.peers : []).forEach(add);
@@ -116,19 +117,7 @@ function handle(m) {
     case "leave": remove(m.id); emit({ type: "leave" }); break;
     case "rename": { const p = peers.get(m.id); if (p) { p.name = m.name; p.car?.tag.redraw(); emit({ type: "rename" }); } break; }
     case "named": if (me) { me.name = m.name; emit({ type: "named", name: m.name, reason: m.reason, asked: m.asked }); } break; // the typed name stays in storage; the room's rendering ("Aveli (2)") is shown, not kept
-    case "s": {
-      const now = performance.now();
-      for (const [id, x, z, h, , j, l] of m.p || []) {
-        const p = peers.get(id);
-        if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
-        const sample = { at: now, x, z, h };
-        if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
-        if (j) { p.samples = [sample]; p.fly = null; p.lv = null; } // a teleport: snap, don't slide across the map
-        else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
-        p.lastSeen = now;
-      }
-      break;
-    }
+    case "s": takeSnapshot(peers, m, zone, performance.now()); break;
     case "record": emit({ type: "record", name: String(m.name ?? "").slice(0, 20), ms: Number(m.ms), track: m.track, trackName: typeof m.trackName === "string" ? m.trackName.slice(0, 40) : null }); break; // a new #1 on a track
     case "emote": emit({ type: "emote", id: String(m.id), e: Number(m.e) }); break; // someone waved (emote.js draws it)
     case "err": if (m.error === "dup") dupSeen = true; emit({ type: "err", error: m.error, why: typeof m.why === "string" ? m.why : undefined }); break;
@@ -141,6 +130,7 @@ function connect() {
   if (ws || injected || !enabled) return;
   status = everOn ? "offline" : "connecting";
   connects++;
+  loadOk = false;
   emit({ type: "connecting" });
   let sock;
   try { sock = hooks.socket ? hooks.socket(url) : new WebSocket(url); } catch (err) { console.warn("[eco] peers", err); return scheduleRetry(); }
@@ -174,6 +164,16 @@ function closed(code, reason) {
     emit({ type: "dup" });
     return;
   }
+  const lr = loadRoomClose({ load: loadRoom, gotOk: loadOk, fails: loadFails });
+  loadFails = lr.fails;
+  if (lr.refused) { // the load room's key was refused (or the room is closed): stop here, never the main room
+    try { sessionStorage.removeItem(LOAD_KEY_STORE); } catch {}
+    status = "off";
+    if (retry) { clearTimeout(retry); retry = null; }
+    emit({ type: "off" });
+    import("./load-room.js").then((x) => x.showLoadRefused()).catch(() => {});
+    return;
+  }
   if (status === "on" || everOn) status = "offline";
   emit({ type: "offline" });
   scheduleRetry();
@@ -203,7 +203,7 @@ export function sendRace(m) {
 export function setRacers(ids) {
   racers = new Set(ids);
   const now = performance.now();
-  for (const p of peers.values()) if (p.car) fade(p, !p.pinned && now - p.lastSeen > QUIET_MS);
+  for (const p of peers.values()) if (p.car) fade(p, peerQuiet(p, now));
 }
 
 let heartbeat = null;
@@ -212,14 +212,23 @@ export function initPeers({ scene, car, renderer, camera, tierName, enabled: on 
   zone = zoneOf(z);
   enabled = on;
   if (!enabled) { status = "off"; emit({ type: "off" }); return; }
+  // The load room (peers-math.js socketPlan): ?room=load with #lk=<key>, or the key this tab already holds. The key is kept for the
+  // tab and taken out of the address bar; the line saying which room this is shows once the load room's ok arrives
+  let held = null;
+  try { held = sessionStorage.getItem(LOAD_KEY_STORE); } catch {}
+  const plan = socketPlan(location, held, wsUrl);
+  if (plan.load) {
+    loadRoom = true;
+    try { sessionStorage.setItem(LOAD_KEY_STORE, plan.load.key); } catch { /* storage blocked: this page load only */ }
+    if (plan.load.hash !== null) { try { history.replaceState(history.state, "", location.pathname + location.search + plan.load.hash); } catch {} }
+  }
   // Ben's owner token can arrive as #owner=… (easier than a console on a phone); it's stored and the hash is cleared
   const tok = new URLSearchParams(location.hash.slice(1)).get("owner");
   if (tok) { write(OWNER_KEY, tok); history.replaceState(null, "", location.pathname + location.search); }
   // The frame loop stops while a sheet is open or the tab is hidden; the room must still hear from us once a second or
   // everyone else puts our car away. Browsers slow background timers to about once a second, which is exactly this rate.
   if (!heartbeat) heartbeat = setInterval(() => { if (hooks.car?.s && performance.now() - lastSent >= IDLE_MS) sendPose(hooks.car.s, false, performance.now()); if (performance.now() - lastPing >= PING_MS) ping(); }, IDLE_MS);
-  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
-  url = wsUrl || (local && new URLSearchParams(location.search).get("ws")) || WS_DEFAULT;
+  url = plan.url;
   connect();
 }
 
@@ -318,7 +327,7 @@ export function peersTick(dt, camPos) {
   const cands = [];
   for (const p of peers.values()) {
     if (p.zone !== zone) { park(p, now); continue; } // listed and counted, but driving somewhere else
-    const gone = !p.pinned && now - p.lastSeen > GONE_MS;
+    const gone = peerGone(p, now); // also a car the crowded room stopped sending, after a short fade (peers-math.js)
     const pose = gone ? null : poseAt(p.samples, now - renderDelay(p.samples));
     if (!pose || Math.hypot(pose.x - camPos.x, pose.z - camPos.z) > DRAW_RANGE) { park(p, now); continue; }
     cands.push({ p, x: pose.x, z: pose.z, h: pose.h });
@@ -340,7 +349,7 @@ export function peersTick(dt, camPos) {
     // In the river: spray from this viewer's own emitter, worked out from the pose we already have (no new messages)
     if (hooks.spray && onWater(x, z)) { const moved = p.sprayPos ? Math.hypot(x - p.sprayPos.x, z - p.sprayPos.z) : 1; if (sprayDue(p, now, moved)) hooks.spray(x, z, h, 0.6); }
     p.sprayPos = { x, z };
-    fade(p, !p.pinned && now - p.lastSeen > QUIET_MS);
+    fade(p, peerQuiet(p, now));
   }
 }
 

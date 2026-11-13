@@ -48,6 +48,12 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
       "The prize is 500 STRIKE, with 250 from the organiser and 250 matched by Strike." (`COMP.prize` and `COMP.prizeFrom`
       in `ecosystem/js/comp-math.js`). Strike sends its 250 to the organiser, who pays the winner 500 in one send.
 
+- [ ] **Never deploy or restart copilot-world while a crowd is in** (`pnpm deploy:world` restarts the room). Every socket
+      reconnects within a few seconds and each `hi` fans a join and a count out to everyone, about 90,000 messages at 300.
+      Check `GET https://copilot-world.benryan.workers.dev/presence` first; deploy step 3 before the launch crowd arrives, and
+      freeze copilot-world from the launch until the competition closes (16 Dec), fixes included, unless the room is near
+      empty. (The page spreads its first reconnect over 0.5 to 3 s, which softens a restart but does not remove it.)
+
 ## 0. The competition's code, while the track is still closed (the hidden deploy)
 
 - [ ] Deploy order: `pnpm deploy:world` (copilot-world) before or together with `pnpm deploy` (copilot-watch), and both
