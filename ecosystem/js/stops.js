@@ -293,7 +293,7 @@ export const STOPS = [
     district: "perps",
     name: "Daily Crates",
     shape: "crate",
-    pos: [-16, -168], // by hand, west of the HQ mouth's line to the centre: a 15th auto stop would grow the plaza from 54 m to 64 m. Every model and pad stands 8 m or more off the straight lines from the east, west and HQ mouths to the centre, and 13.5 m or more from every other pad and model
+    pos: [12, -151], // by hand, in the open paved band south of the middle beside Funding rates (a 15th auto stop would grow the plaza from 54 m to 64 m). Its pad is 6 m or more clear of the HQ mouth's line to the centre, 8 m or more clear of the east road's, and 13.5 m or more from every other pad and model, so neither the live board nor the monument crates are blocked from the HQ mouth
     summary:
       "Trade enough as a taker in one UTC day and you unlock a crate. Each crate pays a USD reward and carries a chance at a larger Legendary reward and the Grand Reward. These are a different thing from the crates in this map's Fill Yard, which show each trade as it arrives.",
     points: [
