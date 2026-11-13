@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
+import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -330,18 +330,19 @@ export function peersTick(dt, camPos) {
   lastTick = now;
   // Who could be drawn: a known pose, not gone quiet, within range of the camera. Every car is drawn the same time behind,
   // set by how late samples arrive (peers-math.js RenderClock: slewed, at least the old 150 ms rule, at most 600 ms)
-  const rt = now - renderClock.delay(now);
+  renderClock.delay(now); // the shared delay moves once a frame; each car is drawn at it or at its own old rule if longer
   const cands = [];
   for (const p of peers.values()) {
     if (p.zone !== zone) { park(p, now); continue; } // listed and counted, but driving somewhere else
     const gone = peerGone(p, now); // also a car the crowded room stopped sending, after a short fade (peers-math.js)
+    const rt = peerRenderTime(p, now, renderClock);
     const pose = gone ? null : drawPose(p, rt, dt * 1000); // eases in a late sample's correction (peers-math.js)
     if (!pose || Math.hypot(pose.x - camPos.x, pose.z - camPos.z) > DRAW_RANGE) { park(p, now); continue; }
-    cands.push({ p, x: pose.x, z: pose.z, h: pose.h });
+    cands.push({ p, x: pose.x, z: pose.z, h: pose.h, rt });
   }
   // The nearest few of them, re-ranked once a second or so; cars are built only for these and put away otherwise
   if ((rank++ % 60) === 0) drawn = new Set(pickDrawn(cands, camPos, DRAW_CAP[hooks.tierName()] ?? 24).map((e) => e.p.id));
-  for (const { p, x, z, h } of cands) {
+  for (const { p, x, z, h, rt } of cands) {
     if (!drawn.has(p.id)) { park(p, now); continue; }
     if (!p.car) { buildCar(p); continue; }
     p.parkedAt = null;

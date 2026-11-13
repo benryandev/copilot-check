@@ -206,30 +206,23 @@ export function roomUrl(base, key) {
 // Stamping a pose at its own time puts the newest sample in the past by its lateness (the wait in the room, the trip down and
 // jitter), so a fixed 150 ms delay drew past the newest sample on a third of frames. The render delay now follows measured
 // lateness, the room's clock comes from the snapshots themselves, and a late sample is eased in rather than snapped.
-export const SLEW_MS_PER_S = 5; // the render delay and the room clock move at most this many ms per second
+export const SLEW_MS_PER_S = 5; // the render delay falls at most this many ms per second
 export const DELAY_START_MS = 250; // the render delay before any lateness is measured (the Cloudflare run at 250 needs about this)
 export const LATE_WINDOW_MS = 4000; // lateness and gaps over this long
 export const LATE_PCT = 0.99; // the share of samples the delay covers
 export const GAP_PCT = 0.5; // and the gap to the next sample it allows for
-const slew = (cur, target, dtMs) => { const step = (SLEW_MS_PER_S * Math.max(0, dtMs)) / 1000; return cur + Math.max(-step, Math.min(step, target - cur)); };
+// It rises faster than it falls (13 Nov 2026, the Cloudflare capture): at 5 ms/s it could not follow a crowd arriving
+export const SLEW_UP_MS_PER_S = 40;
+const slew = (cur, target, dtMs, up = SLEW_MS_PER_S) => { const dt = Math.max(0, dtMs) / 1000; return cur + Math.max(-SLEW_MS_PER_S * dt, Math.min(up * dt, target - cur)); };
 
-/** The room's clock in this page's: offset = room time minus page time, from the snapshot stream. The most a snapshot's room
- * `now` leads its arrival over the last 10 s is the offset less the quickest trip down; a constant trip cancels out (lateness is
- * measured against the same stamps). Slewed, so it never steps; it follows the stream at once for its first 2 s. */
+/** The room's clock in this page's, per snapshot: offset = the snapshot's room `now` minus its arrival, so a sample is stamped at
+ * its snapshot's arrival less its age. The room's own clock is not trusted as a clock: on the Cloudflare capture of 13 Nov 2026
+ * it ran up to 600 ms behind real time at 250 drivers while pings still took 50 ms (Date.now() in a busy Durable Object), and
+ * a map kept from the luckiest snapshot over 10 s, slewed at 5 ms/s, put every stamp 500 ms early: the page dead-reckoned on a
+ * third of frames. Only `age`, a short interval in that clock, is used; the trip down stays in the stamp, as it did on arrival. */
 export class RoomClock {
-  constructor() { this.buckets = []; this.value = null; this.since = null; this.at = null; }
-  observe(roomNow, arrival) {
-    if (!Number.isFinite(roomNow) || !Number.isFinite(arrival)) return;
-    const k = Math.floor(arrival / 1000), d = roomNow - arrival;
-    const b = this.buckets[this.buckets.length - 1];
-    if (b && b.k === k) b.v = Math.max(b.v, d); else this.buckets.push({ k, v: d });
-    while (this.buckets.length && this.buckets[0].k <= k - 10) this.buckets.shift();
-    const raw = Math.max(...this.buckets.map((x) => x.v));
-    if (this.value === null) { this.value = raw; this.since = arrival; }
-    else if (arrival - this.since < 2000) this.value = raw;
-    else this.value = slew(this.value, raw, arrival - this.at);
-    this.at = arrival;
-  }
+  constructor() { this.value = null; }
+  observe(roomNow, arrival) { if (Number.isFinite(roomNow) && Number.isFinite(arrival)) this.value = roomNow - arrival; }
   offset() { return this.value; }
 }
 
@@ -265,13 +258,17 @@ export class RenderClock {
         this.target = Math.min(600, Math.max(DELAY_MS, Math.round(gap * 1.3), lateNeed));
       }
     }
-    this.cur = this.at === null ? this.cur : slew(this.cur, this.target, now - this.at);
+    this.cur = this.at === null ? this.cur : slew(this.cur, this.target, now - this.at, SLEW_UP_MS_PER_S);
     this.at = now;
     return this.cur;
   }
 }
 
-export const EASE_MS = 150; // a correction when a late sample lands dies away over a few times this
+/** When to draw peer `p` at `now`: the shared delay, or the car's own old rule (1.3 × its median gap, at least 150 ms) if that is
+ * longer, so a car whose samples come sparsely (a bad link, a stalled sender) is not dead-reckoned through every gap. */
+export const peerRenderTime = (p, now, clock) => now - Math.max(clock.delay(now), renderDelay(p.samples));
+
+export const EASE_MS = 300; // a correction when a late sample lands dies away over a few times this
 const EASE_MAX_M = 8; // a bigger change than this is a real jump: drawn at once
 const VEL_DT = 5; // ms, for a velocity by finite difference
 const angle = (d) => (d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d);

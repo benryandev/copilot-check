@@ -65,17 +65,8 @@ test('RenderClock: starts at 250 ms, follows lateness plus the gap, never moves 
   assert.equal(Math.round(old.delay(60_000)), 150, 'an older room (no ages): the old rule');
 });
 
-test('RoomClock: the most a snapshot leads its arrival over 10 s; after its first 2 s it never steps', () => {
-  const r = new RoomClock();
-  r.observe(5000 + 100, 100); assert.equal(r.offset(), 5000);
-  r.observe(5000 + 200 - 30, 200); assert.equal(r.offset(), 5000, 'a slower one does not lower it');
-  r.observe(5000 + 300 + 20, 300); assert.equal(r.offset(), 5020, 'a quicker one in the first 2 s: taken at once');
-  let last = r.offset();
-  let lastT = 300;
-  for (let t = 2500; t < 30_000; t += 100) { r.observe(5000 + t + 80, t); const o = r.offset(); assert.ok(Math.abs(o - last) <= SLEW_MS_PER_S * (t - lastT) / 1000 + 1e-9, `${o} after ${last}`); last = o; lastT = t; }
-  assert.ok(Math.abs(last - 5080) < 1, `slewed up to 5080: ${last}`);
-});
-
+// RoomClock's old test (the most a snapshot led its arrival over 10 s, slewed) is gone with that design: the Cloudflare capture
+// showed the room's clock itself lags under load. Its replacement is in qa/smooth-real-unit.mjs.
 test('poseAt: past the newest sample a car carries on turning at its heading rate, along an arc', () => {
   const s = [{ at: 0, x: 0, z: 0, h: 0, s: 10 }, { at: 100, x: 0, z: -1, h: 0.1, s: 10 }];
   const p = poseAt(s, 200);

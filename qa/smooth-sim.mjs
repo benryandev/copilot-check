@@ -120,7 +120,7 @@ export function simulate({ version, path = "corner", load = 250, fps = 60, secon
     else { roomClock.observe(a.now, a.at); M.takeSnapshot(map, m, "hub", a.at, roomClock.offset(a.at) + roomBias, renderClock); } // roomBias: a constant error in the room clock (it should cancel)
   };
   const draw = (p, t, dt) => {
-    if (version === "fix") { const rt = t - renderClock.delay(t); return { rt, pose: M.drawPose(p, rt, dt) }; }
+    if (version === "fix") { const rt = M.peerRenderTime(p, t, renderClock); return { rt, pose: M.drawPose(p, rt, dt) }; }
     const rt = t - M.renderDelay(p.samples);
     return { rt, pose: M.poseAt(p.samples, rt) };
   };
