@@ -372,3 +372,10 @@ test('hiMessage says batch; rosterLists reads a roster frame, ignoring anything 
   assert.deepEqual(rosterLists({ t: 'roster' }), { join: [], leave: [] });
   assert.deepEqual(rosterLists({ t: 'roster', join: 'x', leave: {} }), { join: [], leave: [] });
 });
+
+test('review RF-I2: rosterLists leaves out this page\'s own id, so it is never told that it just arrived', async () => {
+  const { rosterLists } = await import('../ecosystem/js/peers-math.js');
+  const m = { t: 'roster', join: [{ id: 'me', name: 'Me' }, { id: 'a', name: 'A' }] };
+  assert.deepEqual(rosterLists(m, 'me').join.map((p) => p.id), ['a']);
+  assert.deepEqual(rosterLists({ t: 'roster', join: [{ id: 'me', name: 'Me' }] }, 'me').join, []);
+});

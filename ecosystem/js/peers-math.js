@@ -303,8 +303,9 @@ export function drawPose(p, rt, dt) {
 
 /** The joins and leaves in a roster frame (the room gathers them once per flush for a page that says batch): { join: [views
  * with an id], leave: [ids] }, anything malformed left out. */
-export function rosterLists(m) {
-  const join = Array.isArray(m?.join) ? m.join.filter((p) => p && typeof p === "object" && typeof p.id === "string") : [];
+export function rosterLists(m, meId = null) {
+  // this page's own id is left out (review RF-I2: a room that named the joiner made the page say it had just arrived)
+  const join = Array.isArray(m?.join) ? m.join.filter((p) => p && typeof p === "object" && typeof p.id === "string" && p.id !== meId) : [];
   const leave = Array.isArray(m?.leave) ? m.leave.filter((id) => typeof id === "string") : [];
   return { join, leave };
 }

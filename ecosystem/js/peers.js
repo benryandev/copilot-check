@@ -118,7 +118,7 @@ function handle(m) {
     case "n": keepZones(m.zones); emit({ type: "n" }); break;
     case "leave": remove(m.id); emit({ type: "leave" }); break;
     case "roster": { // joins and leaves gathered by the room, once per flush (peers-math.js rosterLists)
-      const { join, leave } = rosterLists(m);
+      const { join, leave } = rosterLists(m, me?.id ?? null);
       join.forEach(add); leave.forEach(remove);
       if (join.length === 1) emit({ type: "join", name: join[0].name, zone: zoneOf(join[0].zone) }); // one arrival: its note, as before
       else if (join.length || leave.length) emit({ type: join.length ? "joins" : "leave" });
