@@ -27,6 +27,7 @@ export function interp(a, b, t) {
 /** The pose at time `t` from samples sorted by `at`: held before the first and after the last, blended between. */
 export const EXTRAP_MS = 250; // past the latest sample a car carries on along its last velocity this long, then holds
 const EXTRAP_GAP_MAX = 500; // only from two samples this close in time (not a heartbeat after a stop)
+const TURN_MAX = 4; // rad/s, the most dead reckoning turns (a car at full lock turns about 2) (review M-3)
 const EXTRAP_GAP_MIN = 20; // and never from two this close: a velocity over a few ms runs off (13 Nov 2026, a stalled page's burst)
 export function poseAt(samples, t) {
   if (!samples.length) return null;
@@ -47,7 +48,7 @@ export function poseAt(samples, t) {
       vx = sg * last.s * fx; vz = sg * last.s * fz;
     }
     let dh = last.h - prev.h; if (dh > Math.PI) dh -= 2 * Math.PI; else if (dh < -Math.PI) dh += 2 * Math.PI;
-    const w = dh / g, th = w * tau;
+    const w = Math.max(-TURN_MAX, Math.min(TURN_MAX, dh / g)), th = w * tau; // capped: two close samples across a spin or a reset are not a rate
     // the velocity rotated with the heading (forward = (-sin h, -cos h), so a turn of a rotates (a, b) to (a cos + b sin, b cos - a sin)), integrated
     const S = Math.abs(th) < 1e-6 ? tau : Math.sin(th) / w, C = Math.abs(th) < 1e-6 ? 0 : (1 - Math.cos(th)) / w;
     return { x: last.x + vx * S + vz * C, z: last.z + vz * S - vx * C, h: last.h + th };
@@ -60,15 +61,17 @@ export function poseAt(samples, t) {
 }
 
 const wrapPi = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
-/** Between samples i and i+1 when both carry their speed (13 Nov 2026): a cubic through both positions whose velocity at each
- * end is that sample's own (speed along its heading, signed by the way the car actually went), so the drawn velocity never
- * jumps where one segment meets the next, whatever the stamps' jitter. The heading turns evenly between the two samples (a curve
+/** Between samples i and i+1 when both carry their speed (the drawPose path, 13 Nov 2026): a cubic through both positions whose
+ * velocity at each end is the same on both sides of it, so the drawn velocity never jumps where one segment meets the next. The heading turns evenly between the two samples (a curve
  * there measured worse: its rate changed a little on every frame). */
 function hermite(samples, i, t) {
   const a = samples[i], b = samples[i + 1], T = b.at - a.at, u = (t - a.at) / T;
   const cx = b.x - a.x, cz = b.z - a.z;
-  const vel = (q) => { const fx = -Math.sin(q.h), fz = -Math.cos(q.h), sg = fx * cx + fz * cz < 0 ? -1 : 1; return [sg * q.s * fx * T / 1000, sg * q.s * fz * T / 1000]; };
-  const [ax, az] = vel(a), [bx, bz] = vel(b);
+  // Each end's velocity from its neighbours' positions (Catmull-Rom), else the chord: the sent speed and heading are rounded to
+  // 0.1 m/s and 0.01 rad and made the curve wiggle a little on every frame (local replays, 13 Nov 2026); positions also follow a
+  // car sliding sideways, which a tangent along the heading did not (review M-4)
+  const vel = (k) => { const p = samples[k - 1], n = samples[k + 1]; if (!p || !n || !(n.at > p.at)) return [cx, cz]; const d = n.at - p.at; return [(n.x - p.x) * T / d, (n.z - p.z) * T / d]; };
+  const [ax, az] = vel(i), [bx, bz] = vel(i + 1);
   const u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
   return { x: h00 * a.x + h10 * ax + h01 * b.x + h11 * bx, z: h00 * a.z + h10 * az + h01 * b.z + h11 * bz, h: a.h + wrapPi(b.h - a.h) * u };
 }
@@ -141,7 +144,7 @@ export function takeSnapshot(peers, m, zone, now, offset = null, clock = null) {
     if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; p.awayAt = null; p.pre = null; p.corr = null; } // a teleport, or back in range: snap, don't slide across the map
     else {
       if (!p.pre) p.pre = p.samples.map((q) => ({ ...q })); // what this car was drawn from before, so drawPose can ease the change in
-      if (clock && last && at > last.at) clock.gap(at - last.at);
+      if (clock && last && at > last.at && Number.isFinite(sp) && sp > 0.5) clock.gap(at - last.at); // moving samples only: a parked car's 1 Hz heartbeat must not set everyone's delay
       // In time order: a pose that cannot land after the last sample (stamps clamped together after a stalled page, a moved
       // offset, queued snapshots handled in one millisecond) replaces the last, the newer position at the last's time. Never a
       // sample 1 ms after it (poseAt's dead reckoning would run off), and never its arrival time (after a stall that is late)
@@ -230,21 +233,36 @@ export class RoomClock {
   offset() { return this.value; }
 }
 
+export const LATE_CAP = 2048; // lateness values kept: a ring, so a hidden tab's snapshots cost nothing on return (review C-1)
+export const RESUME_MS = 2000; // frames this far apart: the tab was hidden or asleep, and what was measured is not trusted
+/** Whether a frame at `now` follows the last one (`last`) after a gap long enough that the clocks must settle again. */
+export const resumed = (last, now) => last != null && now - last > RESUME_MS;
+const MOVING_GAP_MS = 500; // a gap longer than this is a parked car's heartbeat or a pause: it does not set the delay (review I-1)
+
 /** One render delay for every car, so they stay consistent with each other: the larger of the old rule (1.3 × the median gap
- * between samples, at least DELAY_MS) and the LATE_PCT share of recent lateness plus the median gap, capped at 600 ms. It starts
- * at DELAY_START_MS and moves at most SLEW_MS_PER_S, so the render clock never jumps. */
+ * between moving samples, at least DELAY_MS) and the LATE_PCT share of recent lateness plus the median gap, capped at 600 ms. It
+ * starts at DELAY_START_MS and moves at most SLEW_MS_PER_S, so the render clock never jumps. Lateness is a ring of LATE_CAP
+ * values pruned by age as it is written; gaps are a ring of 200; neither grows while the tab is hidden. */
 export class RenderClock {
-  constructor() { this.late = []; this.gaps = []; this.cur = DELAY_START_MS; this.at = null; this.targetAt = -Infinity; this.target = DELAY_START_MS; }
-  lateness(ms, now) { this.late.push([now, ms]); }
-  gap(ms) { this.gaps.push(ms); if (this.gaps.length > 200) this.gaps.shift(); }
+  constructor() { this.cur = DELAY_START_MS; this.target = DELAY_START_MS; this.at = null; this.targetAt = -Infinity; this.clear(); }
+  clear() { this.lt = new Float64Array(LATE_CAP); this.lv = new Float64Array(LATE_CAP); this.ln = 0; this.lh = 0; this.gv = new Float64Array(200); this.gn = 0; this.gh = 0; }
+  /** Forget what was measured (a tab back from hidden, a sleep): the delay itself stays where it is and settles again. */
+  reset(now) { this.clear(); this.at = now; this.targetAt = -Infinity; }
+  lateCount() { return this.ln; }
+  lateness(ms, now) {
+    while (this.ln && this.lt[(this.lh - this.ln + LATE_CAP) % LATE_CAP] < now - LATE_WINDOW_MS) this.ln--; // the oldest, by age
+    this.lt[this.lh] = now; this.lv[this.lh] = ms; this.lh = (this.lh + 1) % LATE_CAP; if (this.ln < LATE_CAP) this.ln++;
+  }
+  gap(ms) { if (!(ms > 0 && ms <= MOVING_GAP_MS)) return; this.gv[this.gh] = ms; this.gh = (this.gh + 1) % 200; if (this.gn < 200) this.gn++; }
   delay(now) {
     if (now - this.targetAt >= 250) { // the target is worked out four times a second
       this.targetAt = now;
-      while (this.late.length && this.late[0][0] < now - LATE_WINDOW_MS) this.late.shift();
-      if (this.gaps.length >= 3) { // an older room sends no ages: no lateness, and the old rule alone
-        const q = (xs, f) => { const v = [...xs].sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.floor(f * v.length))]; };
-        const gap = q(this.gaps, 0.5), late = this.late.length >= 10 ? q(this.late.map((x) => x[1]), LATE_PCT) + q(this.gaps, GAP_PCT) : 0;
-        this.target = Math.min(600, Math.max(DELAY_MS, Math.round(gap * 1.3), late));
+      const late = [];
+      for (let k = 0; k < this.ln; k++) { const i = (this.lh - 1 - k + LATE_CAP) % LATE_CAP; if (this.lt[i] < now - LATE_WINDOW_MS) break; late.push(this.lv[i]); }
+      if (this.gn >= 3) { // an older room sends no ages: no lateness, and the old rule alone
+        const q = (xs, f) => { const v = Float64Array.from(xs).sort(); return v[Math.min(v.length - 1, Math.floor(f * v.length))]; };
+        const gaps = this.gv.subarray(0, this.gn), gap = q(gaps, 0.5), lateNeed = late.length >= 10 ? q(late, LATE_PCT) + q(gaps, GAP_PCT) : 0;
+        this.target = Math.min(600, Math.max(DELAY_MS, Math.round(gap * 1.3), lateNeed));
       }
     }
     this.cur = this.at === null ? this.cur : slew(this.cur, this.target, now - this.at);

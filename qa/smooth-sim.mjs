@@ -21,9 +21,15 @@ import * as fix from "../ecosystem/js/peers-math.js";
 
 const SERVER_AHEAD = 5000;
 export const LOADS = {
-  // one-way base, jitter mean, the room's queue before a message is handled (mean), and rare spikes on the way down
-  50: { base: 22, jit: 2, queue: 0, spikeP: 0.01, spike: 80 },
-  250: { base: 22, jit: 2, queue: 35, spikeP: 0.02, spike: 120 },
+  // one-way base, jitter mean (both ways), the room's queue before a message is handled (mean, with rare long waits), extra
+  // jitter on the way down (mean), and rare spikes on the way down
+  50: { base: 22, jit: 2, queue: 0, qSpikeP: 0, qSpike: 0, downJit: 0, spikeP: 0.01, spike: 80 },
+  250: { base: 22, jit: 2, queue: 35, qSpikeP: 0, qSpike: 0, downJit: 0, spikeP: 0.02, spike: 120 }, // prod.log's 250 step
+  // prod2.log's 250 step (review: relay p50/p95 145/285, rtt p50/p95/p99 86/282/569): a deeper queue with long waits
+  // object-wide busy spells: every so often (stallEvery mean) the room handles nothing, flushes included, for stallMean (mean)
+  "250b": { base: 22, jit: 2, queue: 35, qSpikeP: 0, qSpike: 0, downJit: 0, spikeP: 0.02, spike: 120, stallEvery: 1000, stallMean: 150 },
+  // lateness on the way down rather than in the room (review: downlink jitter 40 ms, 5 % spikes)
+  down: { base: 22, jit: 2, queue: 0, qSpikeP: 0, qSpike: 0, downJit: 40, spikeP: 0.05, spike: 150 },
 };
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const pct = (xs, q) => { if (!xs.length) return NaN; const s = Float64Array.from(xs).sort(); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
@@ -47,20 +53,28 @@ export function truePath(kind, ms) {
 }
 
 /** One run of one version: { extrap, dv95, dr95, corr95, lag50, relay50, relay95, rtt50, rtt95 }. */
-export function simulate({ version, path = "corner", load = 250, fps = 60, seconds = 40, seed = 1, others = 60, roomBias = 0 }) {
+// `movers` more moving cars and `parked` cars at rest (1 Hz heartbeats) are on the page with the measured car and share its clocks
+// (review: the delay is shared); `others` are cars elsewhere in the room that only drive its flush timing (3 for a quiet room).
+export function simulate({ version, path = "corner", load = 250, fps = 60, seconds = 40, seed = 1, others = 60, movers = 0, parked = 0, roomBias = 0 }) {
   const rnd = rng(seed);
   const exp = (m) => (m > 0 ? -Math.log(1 - rnd()) * m : 0);
   const L = LOADS[load];
-  const up = () => L.base + exp(L.jit), down = () => L.base + exp(L.jit) + (rnd() < L.spikeP ? exp(L.spike) : 0), queue = () => exp(L.queue);
+  const up = () => L.base + exp(L.jit), down = () => L.base + exp(L.jit) + exp(L.downJit) + (rnd() < L.spikeP ? exp(L.spike) : 0), queue = () => exp(L.queue) + (rnd() < L.qSpikeP ? exp(L.qSpike) : 0);
   const T = (seconds + 2) * 1000;
+  // the room's busy spells (prod2.log's 250 step): nothing is handled or flushed inside one
+  const stalls = [];
+  if (L.stallEvery) for (let t = exp(L.stallEvery); t < T; t += exp(L.stallEvery)) { const d = exp(L.stallMean); stalls.push([t, t + d]); t += d; }
+  const free = (t) => { for (const [a, b] of stalls) { if (t < a) break; if (t < b) return b; } return t; };
   const P = truePath(path, T);
   // Senders: our car (0) and the others, each posting on its page's frames once 100 ms have passed (100 to 117 ms apart)
   const sends = [];
-  for (let car = 0; car <= others; car++) {
+  const total = 1 + movers + parked + others, isParked = (car) => car > movers && car <= movers + parked, onPage = (car) => car <= movers + parked;
+  for (let car = 0; car < total; car++) {
     let f = rnd() * 16.7, last = -Infinity, prevHandled = -Infinity;
+    const every = isParked(car) ? 1000 : 100; // a parked page beats once a second
     while (f < seconds * 1000) {
       // one socket's messages are handled in the order they arrive (the room's queue is first in, first out)
-      if (f - last >= 100) { last = f; const handled = Math.max(f + up() + queue(), prevHandled + 0.5); prevHandled = handled; sends.push({ car, t: f, handled }); }
+      if (f - last >= every) { last = f; const handled = Math.max(free(f + up()) + queue(), prevHandled + 0.5); prevHandled = handled; sends.push({ car, t: f, handled }); }
       f += 16.67 * (0.95 + 0.1 * rnd());
     }
   }
@@ -68,19 +82,27 @@ export function simulate({ version, path = "corner", load = 250, fps = 60, secon
   // The room: flush at once 100 ms after the last snapshot, else at lastSnap + 100; the age is flush minus handled
   const flushes = [];
   let lastSnap = -Infinity, pendingAt = null, dirty = new Map();
-  const flush = (at) => { flushes.push({ at, rows: [...dirty.values()] }); dirty = new Map(); lastSnap = at; pendingAt = null; };
+  const flush = (at0) => { const at = free(at0); flushes.push({ at, rows: [...dirty.values()] }); dirty = new Map(); lastSnap = at; pendingAt = null; };
   for (const s of sends) { if (pendingAt !== null && s.handled >= pendingAt) flush(pendingAt); dirty.set(s.car, s); if (s.handled - lastSnap >= 100) flush(s.handled); else pendingAt ??= lastSnap + 100; }
   const arrivals = [], relay = [], rtt = [];
+  let lastArr = -Infinity;
   for (const f of flushes) {
-    const row = f.rows.find((r) => r.car === 0);
-    if (!row) continue;
-    const i = Math.min(T - 1, Math.max(0, Math.round(row.t)));
-    const arr = f.at + down();
-    arrivals.push({ at: arr, now: f.at + SERVER_AHEAD, x: Math.round(P.x[i] * 10) / 10, z: Math.round(P.z[i] * 10) / 10, h: Math.round(wrap(P.h[i]) * 100) / 100, s: Math.round(P.s[i] * 10) / 10, age: Math.round(f.at - row.handled) });
-    relay.push(arr - row.t);
+    const rows = [];
+    for (const r of f.rows) {
+      if (!onPage(r.car)) continue;
+      const age = Math.round(f.at - r.handled);
+      if (isParked(r.car)) { rows.push([`c${r.car}`, 10 * r.car, 30, 0, 0, 0, 0, age]); continue; }
+      const i = Math.min(T - 1, Math.max(0, Math.round(r.t + r.car * 1700))) % T; // movers drive the same path, spread along it
+      rows.push([`c${r.car}`, Math.round(P.x[i] * 10) / 10, Math.round(P.z[i] * 10) / 10, Math.round(wrap(P.h[i]) * 100) / 100, Math.round(P.s[i] * 10) / 10, 0, 0, age]);
+      if (r.car === 0) relay.push(f.at + 0 - r.t); // completed below with the trip down
+    }
+    if (!rows.length) continue;
+    const arr = Math.max(f.at + down(), lastArr + 0.1); // one socket never reorders
+    lastArr = arr;
+    if (rows.some((r) => r[0] === "c0")) relay[relay.length - 1] += arr - f.at;
+    arrivals.push({ at: arr, now: f.at + SERVER_AHEAD, rows });
   }
-  for (let k = 0; k < 400; k++) rtt.push(up() + queue() + down());
-  arrivals.sort((a, b) => a.at - b.at);
+  for (let k = 0; k < 400; k++) { const t0 = rnd() * seconds * 1000, a = t0 + up(); rtt.push(free(a) + queue() - t0 + down()); }
   // The live page's ping offset: right, plus an error that steps by 10 to 20 ms every 10 s
   const err0 = (rnd() * 2 - 1) * 5;
   const steps = [];
@@ -88,10 +110,11 @@ export function simulate({ version, path = "corner", load = 250, fps = 60, secon
   const pingOffset = (t) => { let e = err0; for (const [s, x] of steps) if (t >= s) e = x; return SERVER_AHEAD + e; };
 
   const M = version === "morning" ? morning : version === "live" ? live : fix;
-  const peers = new Map([["c", { id: "c", zone: "hub", samples: [], lastSeen: 0 }]]);
+  const peers = new Map();
+  for (let car = 0; car <= movers + parked; car++) peers.set(`c${car}`, { id: `c${car}`, zone: "hub", samples: [], lastSeen: 0 });
   const roomClock = version === "fix" ? new fix.RoomClock() : null, renderClock = version === "fix" ? new fix.RenderClock() : null;
   const apply = (map, a) => {
-    const m = { t: "s", now: a.now, p: [["c", a.x, a.z, a.h, a.s, 0, 0, a.age]] };
+    const m = { t: "s", now: a.now, p: a.rows };
     if (version === "morning") M.takeSnapshot(map, m, "hub", a.at);
     else if (version === "live") M.takeSnapshot(map, m, "hub", a.at, pingOffset(a.at));
     else { roomClock.observe(a.now, a.at); M.takeSnapshot(map, m, "hub", a.at, roomClock.offset(a.at) + roomBias, renderClock); } // roomBias: a constant error in the room clock (it should cancel)
@@ -106,14 +129,16 @@ export function simulate({ version, path = "corner", load = 250, fps = 60, secon
   const out = { extrap: 0, n: 0, dv: [], dr: [], corr: [], lag: [] };
   let k = 0, prev = null, prevV = null, prevR = null;
   for (let t = 1000; t < seconds * 1000; t += frame) {
-    const p = peers.get("c");
+    const p = peers.get("c0");
     let landed = false, without = null;
     if (k < arrivals.length && arrivals[k].at <= t && p.samples.length) without = draw(clone(p), t, frame).pose;
     while (k < arrivals.length && arrivals[k].at <= t) { apply(peers, arrivals[k++]); landed = true; }
-    const { rt, pose } = draw(peers.get("c"), t, frame);
+    // every car on the page is drawn each frame (drawPose keeps state per car); the measured one is c0
+    if (version === "fix") for (const q of peers.values()) if (q.id !== "c0") draw(q, t, frame);
+    const { rt, pose } = draw(peers.get("c0"), t, frame);
     if (!pose) continue;
     if (t < 5000) { prev = { t, ...pose }; prevV = prevR = null; continue; }
-    const s = peers.get("c").samples;
+    const s = peers.get("c0").samples;
     out.n++;
     if (rt > s[s.length - 1].at) out.extrap++;
     if (landed && without) out.corr.push(Math.hypot(pose.x - without.x, pose.z - without.z));
