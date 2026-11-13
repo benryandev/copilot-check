@@ -5,6 +5,7 @@
 //   summary  one or two sentences in our words, checked against the live product
 //   points   up to three short facts (how it uses Strike, who runs it)
 //   site     its https home page; github / x optional (x is a handle without @)
+//   shape    optional: the building's model (a SHAPES / MODELS name in build.js); defaults to the generic shop
 //   logo     optional: true when img/projects/<key>.png exists (square, 256 px, fetched and checked by hand)
 // No APR, yield or "recommended" claims, same as every other sheet.
 export const PROJECTS = [
@@ -19,6 +20,7 @@ export const PROJECTS = [
     ],
     site: "https://strike.matotam.io/",
     x: "matotam_ada",
+    shape: "shoptamtam",
     logo: true,
   },
   {
@@ -32,6 +34,7 @@ export const PROJECTS = [
     ],
     site: "https://www.hizz.io/",
     x: "hizz_io",
+    shape: "shophizz",
     logo: true,
   },
   {
@@ -45,6 +48,7 @@ export const PROJECTS = [
     ],
     site: "https://crowdtime.io/",
     x: "crowdtrendz",
+    shape: "shopcrowdtime",
     logo: true,
   },
 ];
