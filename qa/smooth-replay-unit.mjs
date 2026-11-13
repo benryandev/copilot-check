@@ -38,3 +38,9 @@ test('the versions order as the simulation says: the fix extrapolates least and 
     assert.ok(f.over + f.under <= Math.min(m.over + m.under, l.over + l.under), `${fps}: uneven steps`);
   }
 });
+
+test('the maximum of a long recording\'s values does not overflow the stack (Math.max(...xs) did at the production capture)', async () => {
+  const { maxOf } = await import('./smooth-replay.mjs');
+  const xs = new Array(2_000_000).fill(1); xs[1_234_567] = 7;
+  assert.equal(maxOf(xs), 7); assert.ok(Number.isNaN(maxOf([])));
+});

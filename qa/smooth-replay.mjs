@@ -17,6 +17,8 @@ import { clockOffset } from "../ecosystem/js/race-live-math.js";
 const VERSIONS = { morning, live, fix };
 const pct = (xs, q) => { if (!xs.length) return NaN; const s = Float64Array.from(xs).sort(); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+/** The largest value, NaN for none: a loop, since Math.max(...xs) overflows the stack on a long recording. */
+export const maxOf = (xs) => { let m = -Infinity; for (const x of xs) if (x > m) m = x; return xs.length ? m : NaN; };
 const DRAW = 24, RANK_EVERY = 60, RANGE = 250;
 
 /** Parse a recording's NDJSON text: { head, frames: [{ pn, ep, m }], pings: [{ pn }] }. */
@@ -121,7 +123,7 @@ export function replay(rec, { version, fps, truth = null }) {
     }
     for (const id of [...state.keys()]) if (!drawn.has(id)) state.delete(id);
   }
-  return { version, fps, frames: out.frames, extrap: out.extrap / Math.max(1, out.frames), dv50: pct(out.dv, 0.5), dv95: pct(out.dv, 0.95), dvMax: out.dv.length ? Math.max(...out.dv) : NaN,
+  return { version, fps, frames: out.frames, extrap: out.extrap / Math.max(1, out.frames), dv50: pct(out.dv, 0.5), dv95: pct(out.dv, 0.95), dvMax: maxOf(out.dv),
     dr95: pct(out.dr, 0.95), over: out.over, under: out.under, steps: out.steps, lag50: truth ? pct(out.lag, 0.5) : null };
 }
 
