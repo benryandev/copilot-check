@@ -27,6 +27,7 @@ export function interp(a, b, t) {
 /** The pose at time `t` from samples sorted by `at`: held before the first and after the last, blended between. */
 export const EXTRAP_MS = 250; // past the latest sample a car carries on along its last velocity this long, then holds
 const EXTRAP_GAP_MAX = 500; // only from two samples this close in time (not a heartbeat after a stop)
+const EXTRAP_GAP_MIN = 20; // and never from two this close: a velocity over a few ms runs off (13 Nov 2026, a stalled page's burst)
 export function poseAt(samples, t) {
   if (!samples.length) return null;
   const pick = ({ x, z, h }) => ({ x, z, h });
@@ -36,7 +37,7 @@ export function poseAt(samples, t) {
     // Dead reckoning: a late sample (slow sender, lossy link) stalls the car otherwise, and the jump when it lands reads as lag
     const prev = samples.length > 1 ? samples[samples.length - 2] : null;
     const gap = prev ? last.at - prev.at : 0;
-    if (!prev || gap <= 0 || gap > EXTRAP_GAP_MAX) return pick(last);
+    if (!prev || gap < EXTRAP_GAP_MIN || gap > EXTRAP_GAP_MAX) return pick(last);
     const ahead = Math.min(EXTRAP_MS, t - last.at) / gap;
     return { x: last.x + (last.x - prev.x) * ahead, z: last.z + (last.z - prev.z) * ahead, h: last.h };
   }
@@ -99,7 +100,7 @@ export const STAMP_BACK_MS = 500;
  * zone add a sample (a teleport snaps). A sample is timed when its pose reached the room: the snapshot's `now` minus the row's
  * age (its eighth field, 13 Nov 2026), turned into the page clock with `offset` (server = page + offset, from the pings); until
  * there is an offset, or for a row from an older room, it is the arrival time. It is never later than arrival, never earlier
- * than arrival minus STAMP_BACK_MS, and always after the sample before it (else it is stamped at its arrival). In a crowd the room sends each visitor only its
+ * than arrival minus STAMP_BACK_MS, and always after the sample before it (else it replaces that sample). In a crowd the room sends each visitor only its
  * nearest movers and names in `m.o` the ones it stops sending: those are put away (`away`) rather than left frozen where they
  * were last heard, and a row for one starts it afresh, with no slide from the old place. */
 export function takeSnapshot(peers, m, zone, now, offset = null) {
@@ -113,10 +114,11 @@ export function takeSnapshot(peers, m, zone, now, offset = null) {
     if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
     if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; p.awayAt = null; } // a teleport, or back in range: snap, don't slide across the map
     else {
-      // In time order: a pose stamped at or before the one before it (a clamped stamp, a moved offset) falls back to its arrival.
-      // Never a nudge of a millisecond: two samples a millisecond apart make poseAt's dead reckoning run off at hundreds of m/s
-      if (last && sample.at <= last.at) sample.at = Math.max(now, last.at + 1);
-      p.samples.push(sample); if (p.samples.length > 12) p.samples.shift();
+      // In time order: a pose that cannot land after the last sample (stamps clamped together after a stalled page, a moved
+      // offset, queued snapshots handled in one millisecond) replaces the last, the newer position at the last's time. Never a
+      // sample 1 ms after it (poseAt's dead reckoning would run off), and never its arrival time (after a stall that is late)
+      if (last && sample.at <= last.at) { sample.at = last.at; p.samples[p.samples.length - 1] = sample; }
+      else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
     }
     p.lastSeen = now;
   }
