@@ -292,8 +292,8 @@ export const STOPS = [
     key: "daily-crates",
     district: "perps",
     name: "Daily Crates",
-    shape: "vault",
-    pos: [35, -172], // by hand: an auto slot would be the 15th auto stop and grow the plaza from 54 m to 64 m (moving its roads and every test fingerprint); this spot is in the open east half of the plaza
+    shape: "crate",
+    pos: [-16, -168], // by hand, west of the HQ mouth's line to the centre: a 15th auto stop would grow the plaza from 54 m to 64 m. Every model and pad stands 8 m or more off the straight lines from the east, west and HQ mouths to the centre, and 13.5 m or more from every other pad and model
     summary:
       "Trade enough as a taker in one UTC day and you unlock a crate. Each crate pays a USD reward and carries a chance at a larger Legendary reward and the Grand Reward. These are a different thing from the crates in this map's Fill Yard, which show each trade as it arrives.",
     points: [
@@ -312,8 +312,8 @@ export const STOPS = [
     key: "funding-rates",
     district: "perps",
     name: "Funding rates",
-    shape: "flag",
-    pos: [26, -159], // inside the plaza east of the gate, mirroring the live board on the west; the windsocks stand on the east side of the road in
+    shape: "funding",
+    pos: [28, -160], // inside the plaza east of the HQ line, near where the windsocks arrive (the live board mirrors it on the west) and 20 m off the east road's line to the centre
     summary:
       "Funding keeps a perpetual's price near its index by moving money between longs and shorts, every hour on the hour UTC. It is paid trader to trader, and Strike keeps none of it.",
     points: [
