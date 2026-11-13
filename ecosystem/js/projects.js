@@ -34,4 +34,17 @@ export const PROJECTS = [
     x: "hizz_io",
     logo: true,
   },
+  {
+    key: "crowdtime",
+    name: "CrowdTime",
+    summary: "A visual explorer for trades on Strike. Each trade drops into a block as a ball sized by its value, with a green border for a long and a red border for a short, and every market shares one view.",
+    points: [
+      "Pick a window of 5 minutes, 15 minutes, 30 minutes or 1 hour, refreshed every minute. Filter by trade size or by token, and tap a market to open its trading page on Strike.",
+      "It reads Strike's public market data API and shows totals for longs and shorts with a table of the latest trades. The explorer works without connecting a wallet, while other parts of the CrowdTime site such as swaps do ask for one.",
+      "By CrowdTrendz Ltd. Submitted 14 Nov 2026 and checked against the live app.",
+    ],
+    site: "https://crowdtime.io/",
+    x: "crowdtrendz",
+    logo: true,
+  },
 ];
