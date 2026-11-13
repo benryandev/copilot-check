@@ -379,3 +379,21 @@ test('review RF-I2: rosterLists leaves out this page\'s own id, so it is never t
   assert.deepEqual(rosterLists(m, 'me').join.map((p) => p.id), ['a']);
   assert.deepEqual(rosterLists({ t: 'roster', join: [{ id: 'me', name: 'Me' }] }, 'me').join, []);
 });
+
+// ── Other drivers: Show or Hide (13 Nov 2026) ──
+test('othersPref reads the stored choice (Show by default, Hide only when saved), and othersShown shows them in a live race', async () => {
+  const { othersPref, othersShown, OTHERS_KEY } = await import('../ecosystem/js/peers-math.js');
+  assert.equal(OTHERS_KEY, 'eco-others');
+  assert.equal(othersPref(() => ({ getItem: () => null })), 'show');
+  assert.equal(othersPref(() => ({ getItem: () => 'hide' })), 'hide');
+  assert.equal(othersPref(() => ({ getItem: () => 'junk' })), 'show');
+  assert.equal(othersPref(() => { throw new Error('blocked'); }), 'show', 'blocked storage: show');
+  assert.equal(othersShown('show', false), true); assert.equal(othersShown('hide', false), false); assert.equal(othersShown('hide', true), true, 'a live race shows them');
+});
+
+test('hiMessage says others: false only when the other drivers are hidden', async () => {
+  const { hiMessage } = await import('../ecosystem/js/peers-math.js');
+  assert.equal('others' in hiMessage({ name: 'N', zone: 'hub' }), false);
+  assert.equal('others' in hiMessage({ name: 'N', zone: 'hub', others: true }), false);
+  assert.equal(hiMessage({ name: 'N', zone: 'hub', others: false }).others, false);
+});

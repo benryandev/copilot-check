@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
+import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, othersPref, othersShown, OTHERS_KEY, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -29,6 +29,25 @@ const zoneOf = (z) => (typeof z === "string" && /^[a-z0-9-]{1,40}$/.test(z) ? z 
 const peers = new Map(); // id → { id, name, colour, samples, lastSeen, car, building, pinned, fly, lv }
 const listeners = new Set();
 let lastSent = -Infinity;
+// Other drivers, Show or Hide (13 Nov 2026): hidden, none are drawn and the room sends no pose snapshots; a live race shows them
+let othersChoice = othersPref(() => localStorage), othersInRace = false;
+const showingOthers = () => othersShown(othersChoice, othersInRace);
+function tellOthers(was) {
+  const now = showingOthers();
+  if (now === was) return;
+  if (status === "on" && ws?.readyState === 1) ws.send(JSON.stringify({ t: "others", show: now }));
+  emit({ type: "others" });
+}
+/** The visitor's choice from the Settings tab: "show" or "hide", kept on this device. */
+export function setOthersPref(pref) {
+  const was = showingOthers();
+  othersChoice = pref === "hide" ? "hide" : "show";
+  try { localStorage.setItem(OTHERS_KEY, othersChoice); } catch {}
+  tellOthers(was);
+}
+/** Whether this visitor is in a live race (race-live.js): the other cars are shown for it whatever the choice. */
+export function setOthersInRace(on) { const was = showingOthers(); othersInRace = !!on; tellOthers(was); }
+export const othersChoiceNow = () => othersChoice;
 let roomClock = new RoomClock(), renderClock = new RenderClock(); // the room's clock from the snapshots, and the one render delay
 
 // ── Where someone is, in words ─────────────────────────────────────────
@@ -146,7 +165,7 @@ function connect() {
   ws = sock;
   sock.addEventListener("open", () => {
     const device = safeDevice(deviceToken, () => localStorage); // blocked storage: no device field, hi still goes out
-    sock.send(JSON.stringify(hiMessage({ name: read(NAME_KEY), zone, owner: read(OWNER_KEY), device, car: hooks.car?.design })));
+    sock.send(JSON.stringify(hiMessage({ name: read(NAME_KEY), zone, owner: read(OWNER_KEY), device, car: hooks.car?.design, others: showingOthers() })));
   });
   sock.addEventListener("message", (e) => {
     for (const line of String(e.data).split("\n")) {
@@ -338,6 +357,7 @@ export function peersTick(dt, camPos) {
   // Who could be drawn: a known pose, not gone quiet, within range of the camera. Every car is drawn the same time behind,
   // set by how late samples arrive (peers-math.js RenderClock: slewed, at least the old 150 ms rule, at most 600 ms)
   renderClock.delay(now); // the shared delay moves once a frame; each car is drawn at it or at its own old rule if longer
+  if (!showingOthers()) { for (const p of peers.values()) park(p, now); return; } // hidden: no cars, labels, spray or bubbles over them
   const cands = [];
   for (const p of peers.values()) {
     if (p.zone !== zone) { park(p, now); continue; } // listed and counted, but driving somewhere else

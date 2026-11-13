@@ -4,7 +4,7 @@
 // line, so a race lap can post to the leaderboard like any other.
 import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startHint, hintTrack, raceLapMessage } from "./race-live-math.js";
 import { trackAt, trackLen, trackDef, setActiveTrack, trackName } from "./terrain.js";
-import { sendRace, serverNow, setRacers, peersState } from "./peers.js";
+import { sendRace, serverNow, setRacers, peersState, setOthersInRace } from "./peers.js";
 import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
 
 // A race runs on the track its host opened it on (race.track): placing the car on its grid makes that the active track first
@@ -186,6 +186,8 @@ function hideInvite() { $("race-invite").hidden = true; }
 
 /** Buttons and labels from the current state. */
 function draw() {
+  // In a live race, from the grid to the end, the other cars are shown even if this visitor hides them (peers.js)
+  setOthersInRace(!!race && entered && race.state !== "done");
   const btn = $("peers-race"), go = $("race-go");
   const n = peersState().peers.length;
   const open = openTrack();

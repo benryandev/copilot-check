@@ -310,6 +310,15 @@ export function rosterLists(m, meId = null) {
   return { join, leave };
 }
 
+// ── Other drivers: Show or Hide, kept per device (13 Nov 2026) ──
+export const OTHERS_KEY = "eco-others";
+/** The saved choice: "hide" only when saved so, else "show" (the default, and with storage blocked). */
+export function othersPref(getStore) {
+  try { return getStore()?.getItem(OTHERS_KEY) === "hide" ? "hide" : "show"; } catch { return "show"; }
+}
+/** Whether other cars are drawn: unless hidden, and always while this visitor is in a live race (it needs them). */
+export const othersShown = (pref, inRace) => pref !== "hide" || !!inRace;
+
 /** Reconnect delay for the n-th attempt: the first anywhere from 0.5 to 3 s (`rnd` is a test seam), so a room restart does not
  * bring every page back in the same second; then 2 s doubling, capped at 30 s. */
 export const backoff = (n, rnd = Math.random) => (n <= 0 ? Math.floor(500 + 2500 * rnd()) : Math.min(30000, 1000 * 2 ** n));
@@ -357,11 +366,12 @@ export function safeDevice(tokenFor, getStore) {
   try { return tokenFor(getStore()) || null; } catch { return null; }
 }
 /** The `hi` frame: no token means no `device` field, never no `hi`. */
-export function hiMessage({ name, zone, owner, device, car }) {
+export function hiMessage({ name, zone, owner, device, car, others = true }) {
   const c = parseCar(car); // the design we drive (car-design.js); none is no field
   // raceTracks: this page sends race.open with its track and can drive to a race on any track (the room sends a race off
   // RealFi only to pages that say so)
   // near: this page puts away the cars a crowded room names in a snapshot's o, so the room may send it only its nearest (13 Nov 2026)
   // batch: this page reads the room's roster frame, so joins and leaves come gathered once per flush (13 Nov 2026)
-  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true, batch: true };
+  // others: false when this visitor hides other drivers: the room then sends no pose snapshots (13 Nov 2026)
+  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true, batch: true, ...(others === false ? { others: false } : {}) };
 }

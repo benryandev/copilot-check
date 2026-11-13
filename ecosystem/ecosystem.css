@@ -706,6 +706,7 @@ body.is-focus :is(.hud:not(.focus-bar), .touch) { visibility: hidden; }
 .sheet .setting-label { margin: 0; font-family: var(--font-body); font-weight: 600; font-size: 1rem; line-height: 1.4; }
 .sheet .setting-hint { margin: 0; font-size: 0.875rem; line-height: 1.4; color: var(--text-secondary); }
 .segmented { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; border: 1px solid var(--border-color); border-radius: 10rem; background: var(--bg-page); }
+.segmented--two { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Other drivers: Show or Hide, each half the row */
 .seg {
   min-height: 44px; padding: 0; border: 0; border-radius: 10rem; background: transparent; color: var(--text-secondary);
   font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.03rem; text-transform: uppercase; cursor: pointer;
