@@ -102,6 +102,7 @@ export function replay(rec, { version, fps, truth = null, phases = null, stampin
     if (m.t === "ok") { me = m.id; peers.clear(); (m.peers || []).forEach((p) => add(p, now)); }
     else if (m.t === "join") add(m, now);
     else if (m.t === "leave") peers.delete(m.id);
+    else if (m.t === "roster") { for (const p of Array.isArray(m.join) ? m.join : []) add(p, now); for (const id of Array.isArray(m.leave) ? m.leave : []) peers.delete(id); } // a room that gathers joins and leaves
     else if (m.t === "pong") { pings = M.pingSample ? M.pingSample(pings, { sentAt: Number(m.echo), receivedAt: now, serverNow: Number(m.now) }) : pings; offset = clockOffset(pings); }
     else if (m.t === "s") {
       for (const row of m.p || []) speed.set(row[0], row[4]);

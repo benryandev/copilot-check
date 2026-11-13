@@ -62,3 +62,9 @@ test('on the production slice the page is at or below this morning\'s on every s
     assert.ok(f.lag50 - m.lag50 < 40, `${at}: drawn lag ${f.lag50.toFixed(0)} against ${m.lag50.toFixed(0)} ms`);
   }
 });
+
+test('a recording from a room that gathers joins and leaves (roster frames) replays the same as one with single frames', () => {
+  const single = parseRecording(rec);
+  const gathered = { head: single.head, frames: single.frames.map((f) => (f.m.t === 'join' ? { ...f, m: { t: 'roster', join: [f.m] } } : f.m.t === 'leave' ? { ...f, m: { t: 'roster', leave: [f.m.id] } } : f)) };
+  for (const v of ['morning', 'fix']) assert.deepEqual(replay(gathered, { version: v, fps: 60 }), replay(single, { version: v, fps: 60 }));
+});

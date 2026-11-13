@@ -301,6 +301,14 @@ export function drawPose(p, rt, dt) {
   return { x: raw.x + (q.x0 + q.x1 * q.e) * k, z: raw.z + (q.z0 + q.z1 * q.e) * k, h: raw.h + (q.h0 + q.h1 * q.e) * k };
 }
 
+/** The joins and leaves in a roster frame (the room gathers them once per flush for a page that says batch): { join: [views
+ * with an id], leave: [ids] }, anything malformed left out. */
+export function rosterLists(m) {
+  const join = Array.isArray(m?.join) ? m.join.filter((p) => p && typeof p === "object" && typeof p.id === "string") : [];
+  const leave = Array.isArray(m?.leave) ? m.leave.filter((id) => typeof id === "string") : [];
+  return { join, leave };
+}
+
 /** Reconnect delay for the n-th attempt: the first anywhere from 0.5 to 3 s (`rnd` is a test seam), so a room restart does not
  * bring every page back in the same second; then 2 s doubling, capped at 30 s. */
 export const backoff = (n, rnd = Math.random) => (n <= 0 ? Math.floor(500 + 2500 * rnd()) : Math.min(30000, 1000 * 2 ** n));
@@ -353,5 +361,6 @@ export function hiMessage({ name, zone, owner, device, car }) {
   // raceTracks: this page sends race.open with its track and can drive to a race on any track (the room sends a race off
   // RealFi only to pages that say so)
   // near: this page puts away the cars a crowded room names in a snapshot's o, so the room may send it only its nearest (13 Nov 2026)
-  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true };
+  // batch: this page reads the room's roster frame, so joins and leaves come gathered once per flush (13 Nov 2026)
+  return { t: 'hi', v: 1, name: name || undefined, zone, ...(device ? { device } : {}), ...(owner ? { owner } : {}), ...(c !== null ? { car: c } : {}), raceTracks: true, near: true, batch: true };
 }

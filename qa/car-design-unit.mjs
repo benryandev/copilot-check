@@ -52,7 +52,7 @@ test('?car=N pins the design without overwriting the saved pick', () => {
 });
 
 test('hiMessage carries car 0..4, and nothing for none or junk', () => {
-  assert.deepEqual(hiMessage({ name: 'Nova', zone: 'hub', car: 2 }), { t: 'hi', v: 1, name: 'Nova', zone: 'hub', car: 2, raceTracks: true, near: true });
+  assert.deepEqual(hiMessage({ name: 'Nova', zone: 'hub', car: 2 }), { t: 'hi', v: 1, name: 'Nova', zone: 'hub', car: 2, raceTracks: true, near: true, batch: true });
   assert.equal(hiMessage({ name: 'Nova', zone: 'hub', car: 0 }).car, 0);
   for (const car of [undefined, null, 5, '1']) assert.equal('car' in hiMessage({ name: 'Nova', zone: 'hub', car }), false, String(car));
   assert.ok(JSON.stringify(hiMessage({ name: 'Nova', zone: 'hub', car: 3 })).length < 100, 'still tiny (the room takes 256)');

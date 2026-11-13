@@ -132,9 +132,9 @@ test('hi without storage: a throwing storage getter gives no device field, and t
   assert.equal(safeDevice(() => { throw new Error('quota'); }, () => ({})), null, 'the token read throws');
   assert.equal(safeDevice(() => 'a'.repeat(32), () => ({})), 'a'.repeat(32));
   const hi = hiMessage({ name: 'Nova', zone: 'hub', owner: null, device: safeDevice(() => 'x', blocked) });
-  assert.deepEqual(hi, { t: 'hi', v: 1, name: 'Nova', zone: 'hub', raceTracks: true, near: true });
+  assert.deepEqual(hi, { t: 'hi', v: 1, name: 'Nova', zone: 'hub', raceTracks: true, near: true, batch: true });
   assert.ok(!('device' in hi) && !('owner' in hi));
-  assert.deepEqual(hiMessage({ name: '', zone: 'realfi-v1', owner: 'o', device: 'd' }), { t: 'hi', v: 1, name: undefined, zone: 'realfi-v1', device: 'd', owner: 'o', raceTracks: true, near: true });
+  assert.deepEqual(hiMessage({ name: '', zone: 'realfi-v1', owner: 'o', device: 'd' }), { t: 'hi', v: 1, name: undefined, zone: 'realfi-v1', device: 'd', owner: 'o', raceTracks: true, near: true, batch: true });
 });
 
 test('hi says this page knows about race tracks (raceTracks: true), so the room sends it races on every track', () => {
@@ -361,4 +361,14 @@ test('poseAt: never carries on from two samples less than 20 ms apart (holds the
   assert.deepEqual(poseAt(s, 1200), { x: 3, z: 0, h: 0 }, '1 ms apart: no 3 km/s dead reckoning');
   assert.deepEqual(poseAt([{ at: 1000, x: 0, z: 0, h: 0 }, { at: 1019, x: 0.6, z: 0, h: 0 }], 1100), { x: 0.6, z: 0, h: 0 });
   assert.deepEqual(poseAt([{ at: 1000, x: 0, z: 0, h: 0 }, { at: 1020, x: 0.6, z: 0, h: 0 }], 1040), { x: 1.2, z: 0, h: 0 }, '20 ms: carries on as before');
+});
+
+// ── Joins and leaves gathered (13 Nov 2026, room R-I2): the room sends a page that says batch one roster frame per flush ──
+test('hiMessage says batch; rosterLists reads a roster frame, ignoring anything malformed', async () => {
+  const { hiMessage, rosterLists } = await import('../ecosystem/js/peers-math.js');
+  assert.equal(hiMessage({ name: 'Nova', zone: 'hub' }).batch, true);
+  assert.deepEqual(rosterLists({ t: 'roster', join: [{ id: 'a', name: 'A', colour: '#fff', zone: 'hub' }, { name: 'no id' }, null], leave: ['b', 7, 'c'] }),
+    { join: [{ id: 'a', name: 'A', colour: '#fff', zone: 'hub' }], leave: ['b', 'c'] });
+  assert.deepEqual(rosterLists({ t: 'roster' }), { join: [], leave: [] });
+  assert.deepEqual(rosterLists({ t: 'roster', join: 'x', leave: {} }), { join: [], leave: [] });
 });

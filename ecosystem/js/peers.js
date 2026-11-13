@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
+import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -117,6 +117,13 @@ function handle(m) {
     case "join": add(m); emit({ type: "join", name: m.name, zone: zoneOf(m.zone) }); break;
     case "n": keepZones(m.zones); emit({ type: "n" }); break;
     case "leave": remove(m.id); emit({ type: "leave" }); break;
+    case "roster": { // joins and leaves gathered by the room, once per flush (peers-math.js rosterLists)
+      const { join, leave } = rosterLists(m);
+      join.forEach(add); leave.forEach(remove);
+      if (join.length === 1) emit({ type: "join", name: join[0].name, zone: zoneOf(join[0].zone) }); // one arrival: its note, as before
+      else if (join.length || leave.length) emit({ type: join.length ? "joins" : "leave" });
+      break;
+    }
     case "rename": { const p = peers.get(m.id); if (p) { p.name = m.name; p.car?.tag.redraw(); emit({ type: "rename" }); } break; }
     case "named": if (me) { me.name = m.name; emit({ type: "named", name: m.name, reason: m.reason, asked: m.asked }); } break; // the typed name stays in storage; the room's rendering ("Aveli (2)") is shown, not kept
     case "s": { const t = performance.now(); roomClock.observe(m.now, t); takeSnapshot(peers, m, zone, t, roomClock.offset(), renderClock); break; } // each pose timed by the room clock, read from the snapshots themselves (peers-math.js RoomClock)
