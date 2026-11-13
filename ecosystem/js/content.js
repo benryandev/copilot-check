@@ -16,6 +16,7 @@ export const HEIGHT = {
   tower: 14.1, twin: 12.9, pillar: 14.0, terminal: 17.2, grid: 11.4, townhall: 14.9, slpvault: 12.7, rotunda: 12.8,
   gatehouse: 11.7, bridgegate: 11.6, exchange: 10.4, hq: 14.4, cluster: 9.0, cliff: 8.8, shop: 8.7, coinstack: 8.2,
   dome: 7.9, arch: 7.5, vault: 7.1, observatory: 6.0, coins: 5.7, antenna: 5.5, kiosk: 5.3, plot: 3.2,
+  crate: 5.5, funding: 9.2, // Daily Crates and Funding rates (funding is read with node translations: its coin stands on a node)
   clock: 11, flag: 11, cabinet: 2.2, depot: 5, pitbox: 6.3,
   slpengine: 8.0, stake: 7.8, // the monuments (Part B1): capped at 8 m by the design; read with node translations (7.95 and 7.85)
   plinth: 7.1, stacks: 7.6, beacon: 7.9, // the monuments (Part B2): read with node translations (7.05, 7.55 and 7.85)

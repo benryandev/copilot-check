@@ -248,6 +248,17 @@ const SHAPES = {
     if (!reduceMotion) { markLive(door); animated.push((t) => (door.rotation.y = t * 0.3)); }
     return 7;
   },
+  crate(g, A) { // Daily Crates: a low stall with a lid (crate.glb replaces it)
+    g.add(box(7, 3.2, 5, M.build, 0, 0, 0));
+    g.add(box(7.6, 0.4, 5.6, A, 0, 3.2, 0));
+    return 5.5;
+  },
+  funding(g, A) { // Funding rates: a post with a beam (funding.glb replaces it)
+    g.add(box(6, 0.6, 6, M.trim, 0, 0, 0));
+    g.add(box(1, 7, 1, M.build, 0, 0.6, 0));
+    g.add(box(6, 0.5, 0.8, A, 0, 7, 0));
+    return 9;
+  },
   coins(g, A) {
     [[-2.2, 0, 5], [0.4, -1.6, 8], [2.3, 1.2, 3]].forEach(([x, z, n]) => {
       for (let i = 0; i < n; i++) g.add(cyl(1.4, 0.45, i % 2 ? A : M.build, x, i * 0.5, z, 24));
@@ -694,6 +705,7 @@ const MODELS = {
   slpengine: "slp-engine.glb", stake: "stake.glb", // the monuments (Part B1)
   plinth: "chart-plinth.glb", stacks: "collateral-stacks.glb", beacon: "beacon.glb", // the monuments (Part B2)
   obelisk: "feed-obelisk.glb", pylons: "three-pylons.glb", orrery: "orrery.glb", // the monuments (Part B3)
+  crate: "crate.glb", funding: "funding.glb", // Daily Crates and Funding rates (14 Nov 2026)
 };
 // Models whose front was built facing another way: turn them so it faces the pad (+z)
 const MODEL_YAW = { "cliff.glb": -Math.PI / 2 };
