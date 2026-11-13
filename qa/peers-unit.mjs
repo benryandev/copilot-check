@@ -218,3 +218,26 @@ test('sentLevel: 1 when either sample about the drawn moment carries l: 1, else 
   assert.deepEqual([-10, 50, 150, 250, 400].map((t) => sentLevel(s, t)), [0, 1, 1, 1, 1]);
   assert.equal(sentLevel(s.slice(3), 400), 0); assert.equal(sentLevel([], 0), 0);
 });
+
+// ── A crowded room (13 Nov 2026): the room sends each visitor its nearest movers and names the ones it stops sending in `o` ──
+test('takeSnapshot: rows add samples as before; a car named in o is put away, and its next row starts it afresh', async () => {
+  const { takeSnapshot } = await import('../ecosystem/js/peers-math.js');
+  const mk = (id, zone = 'hub') => ({ id, zone, samples: [{ at: 0, x: 0, z: 0, h: 0 }], lastSeen: 0, fly: { y: 1 }, lv: { level: 0 } });
+  const peers = new Map([['a', mk('a')], ['b', mk('b')], ['v', mk('v', 'lagoon-v2')]]);
+  takeSnapshot(peers, { t: 's', now: 1, p: [['a', 5, 6, 0.5, 3, 0], ['b', 1, 1, 0, 3, 1, 1], ['v', 9, 9, 0, 3, 0], ['me', 0, 0, 0, 0, 0]] }, 'hub', 100);
+  assert.deepEqual(peers.get('a').samples.at(-1), { at: 100, x: 5, z: 6, h: 0.5 }); assert.equal(peers.get('a').samples.length, 2); assert.equal(peers.get('a').lastSeen, 100);
+  assert.deepEqual(peers.get('b').samples, [{ at: 100, x: 1, z: 1, h: 0, l: 1 }], 'a teleport snaps');
+  assert.equal(peers.get('v').samples.length, 1, 'another zone: ignored');
+  // the room stops sending b: it is put away at once, not left frozen where it was last heard
+  takeSnapshot(peers, { t: 's', now: 2, p: [['a', 6, 6, 0.5, 3, 0]], o: ['b', 'nobody'] }, 'hub', 200);
+  assert.equal(peers.get('b').away, true); assert.equal(peers.get('a').away, undefined);
+  assert.equal(peers.has('nobody'), false);
+  // b comes back into range: one fresh sample, no slide from where it was last seen
+  takeSnapshot(peers, { t: 's', now: 3, p: [['b', 80, 80, 1, 3, 0]] }, 'hub', 300);
+  const b = peers.get('b');
+  assert.equal(b.away, false); assert.deepEqual(b.samples, [{ at: 300, x: 80, z: 80, h: 1 }]); assert.equal(b.fly, null); assert.equal(b.lv, null); assert.equal(b.lastSeen, 300);
+  // a snapshot with no o (every room before this one) changes nothing about away
+  takeSnapshot(peers, { t: 's', now: 4 }, 'hub', 400);
+  assert.equal(peers.get('a').samples.length, 3);
+});
+

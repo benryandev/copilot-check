@@ -92,6 +92,23 @@ export function pickDrawn(peers, cam, cap) {
     .map((e) => e.p);
 }
 
+/** A snapshot `m` from the room into the peer records (`peers`: id → record), received at `now`. Rows of my zone add a sample
+ * (a teleport snaps). In a crowd the room sends each visitor only its nearest movers and names in `m.o` the ones it stops
+ * sending (13 Nov 2026): those are put away (`away`) rather than left frozen where they were last heard, and a row for one
+ * starts it afresh, with no slide from the old place. */
+export function takeSnapshot(peers, m, zone, now) {
+  for (const [id, x, z, h, , j, l] of m.p || []) {
+    const p = peers.get(id);
+    if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
+    const sample = { at: now, x, z, h };
+    if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
+    if (j || p.away) { p.samples = [sample]; p.fly = null; p.lv = null; p.away = false; } // a teleport, or back in range: snap, don't slide across the map
+    else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
+    p.lastSeen = now;
+  }
+  for (const id of Array.isArray(m.o) ? m.o : []) { const p = peers.get(id); if (p) p.away = true; }
+}
+
 /** Reconnect delay for the n-th attempt: 1 s doubling, capped at 30 s. */
 export const backoff = (n) => Math.min(30000, 1000 * 2 ** Math.max(0, n));
 

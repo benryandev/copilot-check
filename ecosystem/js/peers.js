@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel } from "./peers-math.js";
+import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot } from "./peers-math.js";
 
 const WS_DEFAULT = "wss://copilot-world.benryan.workers.dev/ws";
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
@@ -116,19 +116,7 @@ function handle(m) {
     case "leave": remove(m.id); emit({ type: "leave" }); break;
     case "rename": { const p = peers.get(m.id); if (p) { p.name = m.name; p.car?.tag.redraw(); emit({ type: "rename" }); } break; }
     case "named": if (me) { me.name = m.name; emit({ type: "named", name: m.name, reason: m.reason, asked: m.asked }); } break; // the typed name stays in storage; the room's rendering ("Aveli (2)") is shown, not kept
-    case "s": {
-      const now = performance.now();
-      for (const [id, x, z, h, , j, l] of m.p || []) {
-        const p = peers.get(id);
-        if (!p || p.zone !== zone) continue; // the room sends only my zone; an old room sends everyone, all in the hub
-        const sample = { at: now, x, z, h };
-        if (l === 1) sample.l = 1; // on a bridge deck (a seventh field, only from a page that knows decks)
-        if (j) { p.samples = [sample]; p.fly = null; p.lv = null; } // a teleport: snap, don't slide across the map
-        else { p.samples.push(sample); if (p.samples.length > 12) p.samples.shift(); }
-        p.lastSeen = now;
-      }
-      break;
-    }
+    case "s": takeSnapshot(peers, m, zone, performance.now()); break;
     case "record": emit({ type: "record", name: String(m.name ?? "").slice(0, 20), ms: Number(m.ms), track: m.track, trackName: typeof m.trackName === "string" ? m.trackName.slice(0, 40) : null }); break; // a new #1 on a track
     case "emote": emit({ type: "emote", id: String(m.id), e: Number(m.e) }); break; // someone waved (emote.js draws it)
     case "err": if (m.error === "dup") dupSeen = true; emit({ type: "err", error: m.error, why: typeof m.why === "string" ? m.why : undefined }); break;
@@ -318,7 +306,7 @@ export function peersTick(dt, camPos) {
   const cands = [];
   for (const p of peers.values()) {
     if (p.zone !== zone) { park(p, now); continue; } // listed and counted, but driving somewhere else
-    const gone = !p.pinned && now - p.lastSeen > GONE_MS;
+    const gone = p.away || (!p.pinned && now - p.lastSeen > GONE_MS); // away: the room stopped sending it (a crowd, out of my nearest)
     const pose = gone ? null : poseAt(p.samples, now - renderDelay(p.samples));
     if (!pose || Math.hypot(pose.x - camPos.x, pose.z - camPos.z) > DRAW_RANGE) { park(p, now); continue; }
     cands.push({ p, x: pose.x, z: pose.z, h: pose.h });
