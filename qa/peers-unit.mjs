@@ -310,3 +310,55 @@ test('loadRoomClose: in the load room, two closes with no ok in between and the 
   assert.deepEqual(loadRoomClose({ load: true, gotOk: false, fails: 1 }), { fails: 2, refused: true });
   assert.deepEqual(loadRoomClose({ load: true, gotOk: true, fails: 1 }), { fails: 0, refused: false }, 'it was in: a later drop is a reconnect');
 });
+
+// ── After the Cloudflare run (13 Nov 2026): a sample is timed when its pose was made, not when its snapshot arrived ──
+test('takeSnapshot: with a clock offset, a row with an age is stamped at the room time minus its age, in the page clock; clamped to arrival and arrival minus 500 ms; kept in order', async () => {
+  const { takeSnapshot } = await import('../ecosystem/js/peers-math.js');
+  const mk = () => new Map([['a', { id: 'a', zone: 'hub', samples: [], lastSeen: 0 }]]);
+  // offset: server = page + 5000. The snapshot left the room at server 15_100; the pose waited 60 ms there
+  let peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 60]] }, 'hub', 10_200, 5000);
+  assert.equal(peers.get('a').samples[0].at, 10_040, 'server 15_040 is page 10_040');
+  // no offset yet: arrival time, as before
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 60]] }, 'hub', 10_200, null);
+  assert.equal(peers.get('a').samples[0].at, 10_200);
+  // a row from an old room (six or seven fields): arrival time
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 1]] }, 'hub', 10_200, 5000);
+  assert.deepEqual(peers.get('a').samples[0], { at: 10_200, x: 1, z: 2, h: 0, l: 1 });
+  // a bad offset: never later than arrival, never earlier than arrival minus 500 ms
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 0]] }, 'hub', 10_200, -9000);
+  assert.equal(peers.get('a').samples[0].at, 10_200);
+  takeSnapshot(peers, { t: 's', now: 15_200, p: [['a', 2, 2, 0, 30, 0, 0, 0]] }, 'hub', 10_300, 99_000);
+  assert.deepEqual(peers.get('a').samples.map((x) => [x.at, x.x]), [[10_200, 2]], 'clamped to 9_800, before the sample before it: it replaces that one');
+  // in order: a sample is never stamped before the one before it
+  peers = mk();
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 2, 0, 30, 0, 0, 0]] }, 'hub', 10_200, 5000);
+  takeSnapshot(peers, { t: 's', now: 15_150, p: [['a', 2, 2, 0, 30, 0, 0, 99]] }, 'hub', 10_220, 5000);
+  const s = peers.get('a').samples;
+  assert.deepEqual(s.map((x) => [x.at, x.x]), [[10_100, 2]], 'out of order: the newer position replaces the last, never a millisecond after it');
+  assert.equal(peers.get('a').lastSeen, 10_220, 'lastSeen stays the arrival time');
+});
+
+test('takeSnapshot: a sample that cannot land after the last one replaces it, never 1 ms after it (after-run review I-B)', async () => {
+  const { takeSnapshot } = await import('../ecosystem/js/peers-math.js');
+  const peers = new Map([['a', { id: 'a', zone: 'hub', samples: [], lastSeen: 0 }]]);
+  // two snapshots handled in the same millisecond after a stall; the second pose's stamp clamps to arrival, which is the last's
+  takeSnapshot(peers, { t: 's', now: 15_100, p: [['a', 1, 0, 0, 30, 0, 0, 0]] }, 'hub', 10_000, 5000);
+  takeSnapshot(peers, { t: 's', now: 15_200, p: [['a', 4, 0, 0, 30, 0, 0, 0]] }, 'hub', 10_000, 5000);
+  const s = peers.get('a').samples;
+  assert.equal(s.length, 1, 'replaced'); assert.deepEqual(s[0], { at: 10_000, x: 4, z: 0, h: 0 });
+  // a teleport still snaps
+  takeSnapshot(peers, { t: 's', now: 15_300, p: [['a', 90, 0, 0, 30, 1, 0, 0]] }, 'hub', 10_000, 5000);
+  assert.deepEqual(peers.get('a').samples.map((x) => x.x), [90]);
+});
+
+test('poseAt: never carries on from two samples less than 20 ms apart (holds the last)', async () => {
+  const { poseAt } = await import('../ecosystem/js/peers-math.js');
+  const s = [{ at: 1000, x: 0, z: 0, h: 0 }, { at: 1001, x: 3, z: 0, h: 0 }];
+  assert.deepEqual(poseAt(s, 1200), { x: 3, z: 0, h: 0 }, '1 ms apart: no 3 km/s dead reckoning');
+  assert.deepEqual(poseAt([{ at: 1000, x: 0, z: 0, h: 0 }, { at: 1019, x: 0.6, z: 0, h: 0 }], 1100), { x: 0.6, z: 0, h: 0 });
+  assert.deepEqual(poseAt([{ at: 1000, x: 0, z: 0, h: 0 }, { at: 1020, x: 0.6, z: 0, h: 0 }], 1040), { x: 1.2, z: 0, h: 0 }, '20 ms: carries on as before');
+});
