@@ -397,3 +397,20 @@ test('hiMessage says others: false only when the other drivers are hidden', asyn
   assert.equal('others' in hiMessage({ name: 'N', zone: 'hub', others: true }), false);
   assert.equal(hiMessage({ name: 'N', zone: 'hub', others: false }).others, false);
 });
+
+test('round two: the hide toggle sends at most one state per 500 ms and always the last one, so page and room agree', async () => {
+  const { latestSender } = await import('../ecosystem/js/peers-math.js');
+  let t = 0; const sent = [], timers = [];
+  const s = latestSender((v) => sent.push(v), { gapMs: 500, now: () => t, later: (f, ms) => timers.push({ f, at: t + ms }) });
+  s.reset(true); // the hi said shown
+  t = 0; s.set(false); t = 100; s.set(true); t = 200; s.set(false); t = 300; s.set(true);
+  assert.deepEqual(sent, [false], 'the first goes at once; the rest wait');
+  for (const x of timers.splice(0)) { t = x.at; x.f(); }
+  assert.deepEqual(sent, [false, true], 'the last one goes when the gap allows');
+  t = 2000; s.set(false); t = 2100; s.set(true);
+  for (const x of timers.splice(0)) { t = x.at; x.f(); }
+  assert.deepEqual(sent, [false, true, false, true], 'the last click wins');
+  t = 4000; s.set(false); t = 4100; s.set(true); t = 4200; s.set(false);
+  for (const x of timers.splice(0)) { t = x.at; x.f(); }
+  assert.deepEqual(sent, [false, true, false, true, false], 'back where the room was by the time the gap ends: nothing more to send');
+});

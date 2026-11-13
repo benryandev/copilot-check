@@ -318,6 +318,16 @@ export function othersPref(getStore) {
 }
 /** Whether other cars are drawn: unless hidden, and always while this visitor is in a live race (it needs them). */
 export const othersShown = (pref, inRace) => pref !== "hide" || !!inRace;
+/** Sends a state at most once per `gapMs` and always the latest one (review H-1: three quick toggles must leave the page and the
+ * room agreeing). `reset(v)` records what the room already has (the hi). `now` and `later` are test seams. */
+export function latestSender(send, { gapMs = 500, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms) } = {}) {
+  let lastAt = -Infinity, sent, want, timer = false;
+  const go = () => { timer = false; if (want === sent) return; lastAt = now(); sent = want; send(want); };
+  return {
+    set(v) { want = v; if (timer) return; const wait = lastAt + gapMs - now(); if (wait <= 0) go(); else { timer = true; later(go, wait); } },
+    reset(v) { sent = want = v; },
+  };
+}
 
 /** Reconnect delay for the n-th attempt: the first anywhere from 0.5 to 3 s (`rnd` is a test seam), so a room restart does not
  * bring every page back in the same second; then 2 s doubling, capped at 30 s. */

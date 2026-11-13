@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, othersPref, othersShown, OTHERS_KEY, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
+import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, othersPref, othersShown, latestSender, OTHERS_KEY, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -32,10 +32,12 @@ let lastSent = -Infinity;
 // Other drivers, Show or Hide (13 Nov 2026): hidden, none are drawn and the room sends no pose snapshots; a live race shows them
 let othersChoice = othersPref(() => localStorage), othersInRace = false;
 const showingOthers = () => othersShown(othersChoice, othersInRace);
+// at most two a second, the room's limit, and always the latest (review H-1)
+const othersOut = latestSender((show) => { if (status === "on" && ws?.readyState === 1) ws.send(JSON.stringify({ t: "others", show })); });
 function tellOthers(was) {
   const now = showingOthers();
   if (now === was) return;
-  if (status === "on" && ws?.readyState === 1) ws.send(JSON.stringify({ t: "others", show: now }));
+  othersOut.set(now);
   emit({ type: "others" });
 }
 /** The visitor's choice from the Settings tab: "show" or "hide", kept on this device. */
@@ -165,6 +167,7 @@ function connect() {
   ws = sock;
   sock.addEventListener("open", () => {
     const device = safeDevice(deviceToken, () => localStorage); // blocked storage: no device field, hi still goes out
+    othersOut.reset(showingOthers()); // a new socket is a new player to the room: its state is in this hi
     sock.send(JSON.stringify(hiMessage({ name: read(NAME_KEY), zone, owner: read(OWNER_KEY), device, car: hooks.car?.design, others: showingOthers() })));
   });
   sock.addEventListener("message", (e) => {
