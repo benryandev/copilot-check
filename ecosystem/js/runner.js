@@ -44,6 +44,7 @@ import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
 import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
 import { trackMapGroup, trackCountLine, placeCount, nextTab, mapTracks } from "./map-math.js";
+import { initCrowd, crowdTick, crowdState } from "./crowd.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects, setOthersPref, othersChoiceNow } from "./peers.js";
@@ -136,7 +137,7 @@ export async function runWorld(entry) {
   const sky = createSky({ reduceMotion });
   scene.add(sky);
   await load.step(STEPS[1]);
-  if (entry.builders.stops) buildStops(scene);
+  if (entry.builders.stops) { initCrowd({ coarse, reduceMotion }); buildStops(scene); } // initCrowd first: the shop's hook is read when its glb lands
   if (entry.builders.furniture) buildLamps(scene); // plaza furniture: a lamp beside every pad (needs the pads and the buildings' colliders)
   if (entry.builders.monuments) initMonuments({ coarse, reduceMotion }); // the live centrepieces (monuments.js): attach to the pads' groups, poll the SLP fills
   if (entry.builders.furniture) buildBollards(scene); // and bollards either side of every road mouth
@@ -1501,6 +1502,7 @@ export async function runWorld(entry) {
     stepCrates(dt);
     fps?.mark("crates");
     flowTick(dt);
+    crowdTick(dt, camera);
     monumentsTick(dt);
     peersTick(dt, camera.position);
     emoteTick();
@@ -1630,6 +1632,7 @@ export async function runWorld(entry) {
     overview: (x, y, z, lx = 0, lz = 0) => { debugCam = true; camera.far = 2000; camera.updateProjectionMatrix(); scene.fog = null; camera.position.set(x, y, z); camera.lookAt(lx, 0, lz); Object.values(districtGroups).forEach((g) => (g.visible = true)); },
     info: () => renderer.info.render, arrival: () => arrival, post, raceGates, toStart, inRaceway, activeTrack: () => trackDef()?.id ?? null, renderer, scene, camera, yardInject: injectFills, ghostPreview, peersInject: injectPeers, peersMove: movePeer, peersState, peersClose: closePeers, peersConnects,
     ridge: { set: (closes) => applyRidge(closes), series: () => ridgeSeries() }, // Chart Ridge: QA and clips set a series by hand
+    crowd: crowdState, // CrowdTime's tank: where the balls are (QA)
     windsocks: { set: (raw) => windsocks?.userData.apply(normaliseFunding(raw)), state: () => windsocks?.userData.state() }, // funding windsocks: QA sets a comparison by hand
     cine: (fn) => { cineCam = fn; }, celebrate: (rec = { name: 'Aveli', ms: 24650 }, skip = 0) => { celebrate(rec); fireworks?.userData.skip(skip); }, fireworks, sound,
     raceLive: raceLiveState, raceLap: onLap, raceLiveInject: injectRaceLive, boost: (secs = 1.4) => { car.s.boost = secs; },
