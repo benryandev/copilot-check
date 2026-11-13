@@ -414,3 +414,9 @@ test('round two: the hide toggle sends at most one state per 500 ms and always t
   for (const x of timers.splice(0)) { t = x.at; x.f(); }
   assert.deepEqual(sent, [false, true, false, true, false], 'back where the room was by the time the gap ends: nothing more to send');
 });
+
+test('round two: a ping carries the last pong\'s room time and how long the page held it, so the room can time the loop', async () => {
+  const { pingMessage } = await import('../ecosystem/js/peers-math.js');
+  assert.deepEqual(pingMessage(5000, null, 5000), { t: 'ping', echo: 5000 });
+  assert.deepEqual(pingMessage(15_000, { now: 1_234_567, at: 5120.4 }, 15_000), { t: 'ping', echo: 15_000, back: 1_234_567, held: 9880 });
+});

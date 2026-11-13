@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, othersPref, othersShown, latestSender, OTHERS_KEY, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
+import { nextSendDelay, pickDrawn, backoff, flyY, opacityFor, pingSample, DELAY_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, drawPose, RoomClock, RenderClock, resumed, peerRenderTime, rosterLists, othersPref, othersShown, latestSender, pingMessage, OTHERS_KEY, LOAD_KEY_STORE, WS_DEFAULT, socketPlan, loadRoomClose, peerGone, peerQuiet } from "./peers-math.js";
 
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -151,7 +151,7 @@ function handle(m) {
     case "record": emit({ type: "record", name: String(m.name ?? "").slice(0, 20), ms: Number(m.ms), track: m.track, trackName: typeof m.trackName === "string" ? m.trackName.slice(0, 40) : null }); break; // a new #1 on a track
     case "emote": emit({ type: "emote", id: String(m.id), e: Number(m.e) }); break; // someone waved (emote.js draws it)
     case "err": if (m.error === "dup") dupSeen = true; emit({ type: "err", error: m.error, why: typeof m.why === "string" ? m.why : undefined }); break;
-    case "pong": { pings = pingSample(pings, { sentAt: Number(m.echo), receivedAt: performance.now(), serverNow: Number(m.now) }); offset = clockOffset(pings); break; }
+    case "pong": { pings = pingSample(pings, { sentAt: Number(m.echo), receivedAt: performance.now(), serverNow: Number(m.now) }); offset = clockOffset(pings); lastPong = { now: Number(m.now), at: performance.now() }; break; }
     default: if (typeof m.t === "string" && m.t.startsWith("race.")) emit({ type: "race", m }); break;
   }
 }
@@ -167,7 +167,7 @@ function connect() {
   ws = sock;
   sock.addEventListener("open", () => {
     const device = safeDevice(deviceToken, () => localStorage); // blocked storage: no device field, hi still goes out
-    othersOut.reset(showingOthers()); // a new socket is a new player to the room: its state is in this hi
+    othersOut.reset(showingOthers()); lastPong = null; // a new socket is a new player to the room: its state is in this hi, its loop untimed
     sock.send(JSON.stringify(hiMessage({ name: read(NAME_KEY), zone, owner: read(OWNER_KEY), device, car: hooks.car?.design, others: showingOthers() })));
   });
   sock.addEventListener("message", (e) => {
@@ -215,12 +215,12 @@ function scheduleRetry() {
 }
 
 // ── Live races ride the same socket: race.* messages out and in, and a server clock from the pings ──
-let racers = new Set(), pings = [], offset = 0, lastPing = -Infinity;
+let racers = new Set(), pings = [], offset = 0, lastPing = -Infinity, lastPong = null;
 const PING_MS = 10_000;
 function ping() {
   if (!ws || ws.readyState !== 1) return;
   lastPing = performance.now();
-  ws.send(JSON.stringify({ t: "ping", echo: lastPing }));
+  ws.send(JSON.stringify(pingMessage(lastPing, lastPong, lastPing)));
 }
 /** Server time now (ms, the room's Date.now()); the wall clock until the first pong has answered. */
 export const serverNow = () => (pings.length ? performance.now() + offset : Date.now());

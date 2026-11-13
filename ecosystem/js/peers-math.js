@@ -328,6 +328,11 @@ export function latestSender(send, { gapMs = 500, now = () => performance.now(),
     reset(v) { sent = want = v; },
   };
 }
+/** A ping: `echo` for the page's own clock estimate, and once a pong has come, that pong's room time (`back`) and how long the
+ * page held it (`held`, ms), so the room can time the round trip on its own clock (a race's allowance, round two). */
+export function pingMessage(echo, lastPong, nowMs) {
+  return lastPong ? { t: "ping", echo, back: lastPong.now, held: Math.max(0, Math.round(nowMs - lastPong.at)) } : { t: "ping", echo };
+}
 
 /** Reconnect delay for the n-th attempt: the first anywhere from 0.5 to 3 s (`rnd` is a test seam), so a room restart does not
  * bring every page back in the same second; then 2 s doubling, capped at 30 s. */
