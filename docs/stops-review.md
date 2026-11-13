@@ -1,6 +1,6 @@
-# Ecosystem world: every sheet for review (generated 2026-11-10)
+# Ecosystem world: every sheet for review (generated 2026-11-14)
 
-Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 79 stops. Empty Builders' Row plots and arcade cabinets are left out.
+Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 81 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
 ## Strike HQ
 
@@ -171,6 +171,17 @@ Two pages in the app's Tools menu, with no docs page of their own. Funding Compa
 - The app's own caveat is that funding carry is a live snapshot and moves with the market, and that correlation measured from past data can break down.
 
 Link: [Funding Comparison in the app](https://app.strikefinance.org/funding-comparison) · [Carry Scanner in the app](https://app.strikefinance.org/carry-scanner)
+
+### Daily Crates
+
+Trade enough as a taker in one UTC day and you unlock a crate. Each crate pays a USD reward and carries a chance at a larger Legendary reward and the Grand Reward. These are a different thing from the crates in this map's Fill Yard, which show each trade as it arrives.
+
+- There are three tiers. Bronze unlocks at $10,000 of taker volume in the day, Silver at $100,000 and Gold at $500,000. You get one crate per tier per day, and maker fills don't count.
+- Crates are funded by 5% of the trading fees left after referral rewards. Half goes to the day's reward pool and half to the Grand Reward pool.
+- Each result is computed from a public randomness round, so anyone can recompute it, and every crate has a Verify link.
+- Volume and unopened crates reset at 00:00 UTC. Your fees for the day cap what a crate can pay, and Strike's docs say that trading only to open crates always costs more than it pays back.
+
+Link: [Docs: Daily Crates](https://docs.strikefinance.org/perpetuals/daily-crates) · [Open Daily Crates](https://app.strikefinance.org/crates)
 
 ### Funding rates
 
@@ -478,6 +489,17 @@ A multi-chain crypto terminal for token discovery, market signals, smart-wallet 
 - Third-party project, listed after a basic check. It is not an endorsement, so look into it before you connect a wallet or an API key.
 
 Link: [Visit Hizz](https://www.hizz.io/) · [On X](https://x.com/hizz_io)
+
+### CrowdTime
+
+A visual explorer for trades on Strike. Each trade drops into a block as a ball sized by its value, with a green border for a long and a red border for a short, and every market shares one view.
+
+- Pick a window of 5 minutes, 15 minutes, 30 minutes or 1 hour, refreshed every minute. Filter by trade size or by token, and tap a market to open its trading page on Strike.
+- It reads Strike's public market data API and shows totals for longs and shorts with a table of the latest trades. The explorer works without connecting a wallet, while other parts of the CrowdTime site such as swaps do ask for one.
+- By CrowdTrendz Ltd. Submitted 14 Nov 2026 and checked against the live app.
+- Third-party project, listed after a basic check. It is not an endorsement, so look into it before you connect a wallet or an API key.
+
+Link: [Visit CrowdTime](https://crowdtime.io/) · [On X](https://x.com/crowdtrendz)
 
 ### The Feed Obelisk
 
