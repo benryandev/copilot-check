@@ -13,7 +13,7 @@ function projectStop(p) {
     key: `project-${p.key}`,
     district: "developers",
     name: p.name,
-    shape: "shop",
+    shape: p.shape || "shop",
     row: "builders",
     logo: p.logo ? `img/projects/${p.key}.png` : null,
     summary: p.summary,
@@ -330,7 +330,7 @@ export const STOPS = [
     key: "copilot-check",
     district: "developers",
     name: "Copilot Check",
-    shape: "shop",
+    shape: "shopcheck",
     row: "builders",
     summary:
       "Paste a Hyperliquid wallet and see whether it's worth copying on Strike. It shows how much of its profit is on markets Strike lists, the catches in its record, and how a copy would have done at your size.",
@@ -347,7 +347,7 @@ export const STOPS = [
     key: "copilot-watch",
     district: "developers",
     name: "Copilot Watch",
-    shape: "shop",
+    shape: "shopwatch",
     row: "builders",
     summary:
       "Telegram and Discord alerts for Strike copy traders. They fire when a copy is close to liquidation, when the copied wallet has left a position your copy still holds, or when a trade wasn't copied.",
@@ -364,7 +364,7 @@ export const STOPS = [
     key: "strike-copilot",
     district: "developers",
     name: "Strike Copilot",
-    shape: "shop",
+    shape: "shopcopilot",
     row: "builders",
     summary:
       "Review your Strike copy-trading account, find traders worth copying and set copies up, by chatting with Claude on your own computer.",
