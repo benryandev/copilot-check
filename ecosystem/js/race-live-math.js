@@ -81,3 +81,13 @@ export function celebrationNote(rec, self, time, venueName = null) {
   if (rec.trackName) return `${rec.name} set a new record on ${rec.trackName} with ${time}`;
   return `${rec.name} just took #1 on ${place} with ${time}`;
 }
+
+/** The message for a lap event in a live race: "cp" with the gate index, "fin" with the lap ms (for the card). Each carries `el`,
+ * the ms since this page released the car at Go, on its own clock (performance.now), so the room can rank by it rather than by
+ * when the message reached it (13 Nov 2026). Without a release (`releasedAt` null) there is no `el` and the room times it. */
+export function raceLapMessage(kind, v, releasedAt, now) {
+  const el = Number.isFinite(releasedAt) ? { el: Math.round(now - releasedAt) } : {};
+  if (kind === "cp") return { t: "race.cp", i: v, ...el };
+  if (kind === "fin") return { t: "race.fin", ms: v, ...el };
+  return null;
+}

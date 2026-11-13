@@ -2,9 +2,9 @@
 // mirrors it: puts the car on the grid, locks the throttle until the shared Go, shows the countdown and positions, reports
 // checkpoints and the finish, and offers the Race / Join buttons. The lap itself is still timed by race.js, line to
 // line, so a race lap can post to the leaderboard like any other.
-import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startHint, hintTrack } from "./race-live-math.js";
+import { positionLine, countdownText, raceErrNote, LIVE_TRACKS, liveTrackOf, inviteText, gridNote, gridPlacement, startHint, hintTrack, raceLapMessage } from "./race-live-math.js";
 import { trackAt, trackLen, trackDef, setActiveTrack, trackName } from "./terrain.js";
-import { sendRace, serverNow, setRacers, peersState } from "./peers.js";
+import { sendRace, serverNow, setRacers, peersState, setOthersInRace } from "./peers.js";
 import { setLiveLine, setGhostHidden, onTrackChange } from "./race.js";
 
 // A race runs on the track its host opened it on (race.track): placing the car on its grid makes that the active track first
@@ -13,6 +13,7 @@ const TERRAIN = { activeId: () => trackDef()?.id ?? null, setActive: setActiveTr
 const $ = (id) => document.getElementById(id);
 let hooks = {}; // { place(x, z, heading, s), note(text, ms), closeSheets(), sound, cancelLap(), raceTrack: () => id | null }
 let race = null; // { id, host, name, track, startsAt, grid, state, order, dnf }
+let releasedAt = null; // performance.now() when this page released the car at Go, the zero of the times it sends
 let entered = false, locked = false, onGrid = false, lastCount = null, lastGoIn = null;
 
 const myId = () => peersState().me?.id ?? null;
@@ -37,13 +38,13 @@ export function raceError(m) {
 export function raceEvent(m) {
   switch (m.t) {
     case "race.open":
-      race = { id: m.id, host: m.host, name: m.name, track: liveTrackOf(m), startsAt: m.startsAt, grid: m.grid, state: "open", order: [], dnf: [] };
+      race = { id: m.id, host: m.host, name: m.name, track: liveTrackOf(m), startsAt: m.startsAt, grid: m.grid, state: "open", order: [], dnf: [] }; releasedAt = null;
       entered = isEntrant();
       if (entered) toGrid(); else showInvite(m);
       break;
     case "race.sync": // the room told us on arrival about a race already on (we are never in it: new socket, new id)
       offGrid();
-      race = { id: m.id, host: m.host, name: m.name, track: liveTrackOf(m), startsAt: m.startsAt, grid: m.grid, state: m.state, order: m.order || [], dnf: [] };
+      race = { id: m.id, host: m.host, name: m.name, track: liveTrackOf(m), startsAt: m.startsAt, grid: m.grid, state: m.state, order: m.order || [], dnf: [] }; releasedAt = null; // joined mid-way: no release of ours, the room times it
       entered = false;
       if (race.state === "open") showInvite(m);
       break;
@@ -93,14 +94,14 @@ export function raceLiveTick() {
     hooks.note?.(text, 950);
     hooks.sound?.countdown?.(text === "Go" ? 0 : Number(text));
   }
-  if (now >= race.startsAt && locked) { locked = false; onGrid = false; race.state = "running"; draw(); }
+  if (now >= race.startsAt && locked) { locked = false; onGrid = false; race.state = "running"; releasedAt = performance.now(); draw(); } // the race's own clock starts here
 }
 
 /** race.js tells us about the lap: "cp" with the gate index, "fin" with the lap ms. */
 export function onLap(kind, v) {
   if (!race || !entered || race.state !== "running") return;
-  if (kind === "cp") sendRace({ t: "race.cp", i: v });
-  else if (kind === "fin") sendRace({ t: "race.fin", ms: v });
+  const m = raceLapMessage(kind, v, releasedAt, performance.now()); // timed on this page from its release (race-live-math.js)
+  if (m) sendRace(m);
 }
 
 export const raceLocked = () => locked;
@@ -148,7 +149,7 @@ function offGrid() {
 }
 function clear() {
   offGrid();
-  race = null; entered = false;
+  race = null; entered = false; releasedAt = null;
   hideInvite();
   $("race-live-line").hidden = true;
 }
@@ -185,6 +186,8 @@ function hideInvite() { $("race-invite").hidden = true; }
 
 /** Buttons and labels from the current state. */
 function draw() {
+  // In a live race, from the grid to the end, the other cars are shown even if this visitor hides them (peers.js)
+  setOthersInRace(!!race && entered && race.state !== "done");
   const btn = $("peers-race"), go = $("race-go");
   const n = peersState().peers.length;
   const open = openTrack();

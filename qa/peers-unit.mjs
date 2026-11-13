@@ -379,3 +379,44 @@ test('review RF-I2: rosterLists leaves out this page\'s own id, so it is never t
   assert.deepEqual(rosterLists(m, 'me').join.map((p) => p.id), ['a']);
   assert.deepEqual(rosterLists({ t: 'roster', join: [{ id: 'me', name: 'Me' }] }, 'me').join, []);
 });
+
+// ── Other drivers: Show or Hide (13 Nov 2026) ──
+test('othersPref reads the stored choice (Show by default, Hide only when saved), and othersShown shows them in a live race', async () => {
+  const { othersPref, othersShown, OTHERS_KEY } = await import('../ecosystem/js/peers-math.js');
+  assert.equal(OTHERS_KEY, 'eco-others');
+  assert.equal(othersPref(() => ({ getItem: () => null })), 'show');
+  assert.equal(othersPref(() => ({ getItem: () => 'hide' })), 'hide');
+  assert.equal(othersPref(() => ({ getItem: () => 'junk' })), 'show');
+  assert.equal(othersPref(() => { throw new Error('blocked'); }), 'show', 'blocked storage: show');
+  assert.equal(othersShown('show', false), true); assert.equal(othersShown('hide', false), false); assert.equal(othersShown('hide', true), true, 'a live race shows them');
+});
+
+test('hiMessage says others: false only when the other drivers are hidden', async () => {
+  const { hiMessage } = await import('../ecosystem/js/peers-math.js');
+  assert.equal('others' in hiMessage({ name: 'N', zone: 'hub' }), false);
+  assert.equal('others' in hiMessage({ name: 'N', zone: 'hub', others: true }), false);
+  assert.equal(hiMessage({ name: 'N', zone: 'hub', others: false }).others, false);
+});
+
+test('round two: the hide toggle sends at most one state per 500 ms and always the last one, so page and room agree', async () => {
+  const { latestSender } = await import('../ecosystem/js/peers-math.js');
+  let t = 0; const sent = [], timers = [];
+  const s = latestSender((v) => sent.push(v), { gapMs: 500, now: () => t, later: (f, ms) => timers.push({ f, at: t + ms }) });
+  s.reset(true); // the hi said shown
+  t = 0; s.set(false); t = 100; s.set(true); t = 200; s.set(false); t = 300; s.set(true);
+  assert.deepEqual(sent, [false], 'the first goes at once; the rest wait');
+  for (const x of timers.splice(0)) { t = x.at; x.f(); }
+  assert.deepEqual(sent, [false, true], 'the last one goes when the gap allows');
+  t = 2000; s.set(false); t = 2100; s.set(true);
+  for (const x of timers.splice(0)) { t = x.at; x.f(); }
+  assert.deepEqual(sent, [false, true, false, true], 'the last click wins');
+  t = 4000; s.set(false); t = 4100; s.set(true); t = 4200; s.set(false);
+  for (const x of timers.splice(0)) { t = x.at; x.f(); }
+  assert.deepEqual(sent, [false, true, false, true, false], 'back where the room was by the time the gap ends: nothing more to send');
+});
+
+test('round two: a ping carries the last pong\'s room time and how long the page held it, so the room can time the loop', async () => {
+  const { pingMessage } = await import('../ecosystem/js/peers-math.js');
+  assert.deepEqual(pingMessage(5000, null, 5000), { t: 'ping', echo: 5000 });
+  assert.deepEqual(pingMessage(15_000, { now: 1_234_567, at: 5120.4 }, 15_000), { t: 'ping', echo: 15_000, back: 1_234_567, held: 9880 });
+});

@@ -46,7 +46,7 @@ import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoa
 import { trackMapGroup, trackCountLine, placeCount, nextTab, mapTracks } from "./map-math.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
-import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects } from "./peers.js";
+import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects, setOthersPref, othersChoiceNow } from "./peers.js";
 import { initEmotes, openEmotes, closeEmotes, toggleEmotes, emoteKeydown, showBubble, emoteTick, activeEmotes } from "./emote.js";
 import { loader, paint, wantsArrival, startArrival } from "./arrive.js";
 import { trackFlight } from "./entries.js";
@@ -1353,6 +1353,10 @@ export async function runWorld(entry) {
   const drawGhostPref = () => document.querySelectorAll("[data-ghost]").forEach((b) => setAttr(b, "aria-checked", String(ghostShown())));
   document.querySelectorAll("[data-ghost]").forEach((b) => b.addEventListener("click", () => { setGhostPref(!ghostShown()); drawGhostPref(); }));
   drawGhostPref();
+  // The Other drivers row: Show or Hide the other cars, kept in this browser (peers.js)
+  const drawOthers = () => document.querySelectorAll("[data-others]").forEach((b) => setAttr(b, "aria-pressed", String(b.dataset.others === othersChoiceNow())));
+  document.querySelectorAll("[data-others]").forEach((b) => b.addEventListener("click", () => { setOthersPref(b.dataset.others); drawOthers(); }));
+  drawOthers();
   document.querySelectorAll("[data-quality]").forEach((b) =>
     b.addEventListener("click", () => {
       qualityPref = b.dataset.quality;
