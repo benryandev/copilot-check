@@ -1111,7 +1111,10 @@ export function buildRoadSigns(scene) {
     const a = tries.find((c) => clearance(c.x, c.z) > 4) ?? tries[0];
     buildSignpost(groupFor(scene, "hub"), a.x, a.z, [{ text: to.name, colour: to.colour, dir: [a.tx, a.tz] }]);
     // At the district: back to HQ, and along the ring road both ways
-    const b = side(0.95, -(ROAD_HALF + 3.4)); // clear of the arch posts
+    // clear of the arch posts; on Developers' road the verge beside the first Builders' Row plot is left to the shop, so the post stands on the other one (its arms hid Copilot Check)
+    const row = r.to === "developers" ? builderSlots[0] : null;
+    const rowSide = row ? Math.sign((row.x - r.curve.getPointAt(0.95).x) * -r.curve.getTangentAt(0.95).z + (row.z - r.curve.getPointAt(0.95).z) * r.curve.getTangentAt(0.95).x) || 1 : 1;
+    const b = side(0.95, -(ROAD_HALF + 3.4) * (row ? rowSide : 1));
     const arms = [{ text: "Strike HQ", colour: districts().hub.colour, dir: [-b.tx, -b.tz] }];
     for (const e of to.exits) {
       if (namesHidden(e.to)) continue;
