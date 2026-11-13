@@ -142,3 +142,12 @@ test('review I1: while a race is open or running the sheet names the race\'s tra
   assert.equal(hintTrack(null, 'lagoon-v2'), 'lagoon-v2');
   assert.equal(hintTrack(null, null), null);
 });
+
+// ── Race times from the page (13 Nov 2026, the owner's ruling "D") ──
+test('raceLapMessage: a checkpoint or the finish carries el, ms on this page\'s clock since its own release at Go', async () => {
+  const { raceLapMessage } = await import('../ecosystem/js/race-live-math.js');
+  assert.deepEqual(raceLapMessage('cp', 3, 1000, 13_456.7), { t: 'race.cp', i: 3, el: 12_457 });
+  assert.deepEqual(raceLapMessage('fin', 28_900, 1000, 31_000.2), { t: 'race.fin', ms: 28_900, el: 30_000 });
+  assert.deepEqual(raceLapMessage('cp', 1, null, 5000), { t: 'race.cp', i: 1 }, 'not released (a page joined mid-race): no el, the room times it');
+  assert.equal(raceLapMessage('x', 1, 0, 1), null);
+});
