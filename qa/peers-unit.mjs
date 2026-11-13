@@ -241,3 +241,27 @@ test('takeSnapshot: rows add samples as before; a car named in o is put away, an
   assert.equal(peers.get('a').samples.length, 3);
 });
 
+// ── The load-test room (13 Nov 2026): ?room=load in the address and #lk=<16 hex> in the fragment, kept for the tab ──
+test('loadKey: the room only with ?room=load and a 16 hex key from the fragment or the tab; roomUrl adds them to the socket address', async () => {
+  const { loadKey, roomUrl, LOAD_KEY_STORE } = await import('../ecosystem/js/peers-math.js');
+  const K = '0123456789abcdef';
+  assert.equal(LOAD_KEY_STORE, 'eco-load-key');
+  assert.deepEqual(loadKey('?room=load', '#lk=' + K, null), { key: K, hash: '' });
+  assert.deepEqual(loadKey('?track=enzo&enzo=1&room=load', `#key=fedcba9876543210&lk=${K}`, null), { key: K, hash: '#key=fedcba9876543210' }, 'beside the preview key');
+  assert.deepEqual(loadKey('?room=load', '', K), { key: K, hash: null }, 'from the tab, nothing to take from the address');
+  for (const [search, hash, stored] of [['', '#lk=' + K, null], ['?room=main', '#lk=' + K, K], ['?room=load', '#lk=XYZ', null], ['?room=load', '#lk=' + K.slice(1), 'nope'], ['?room=load', '#key=' + K, null], ['?room=loads', '#lk=' + K, null]])
+    assert.equal(loadKey(search, hash, stored), null, `${search} ${hash} ${stored}`);
+  // with the Enzo preview link: ?track=enzo&enzo=1&room=load#key=<preview>&lk=<load>, the preview key taken first (runner.js),
+  // then the load key (peers.js initPeers), in either order in the fragment
+  const { takeKey } = await import('../ecosystem/js/race-post.js');
+  const P = 'fedcba9876543210';
+  for (const h of [`#key=${P}&lk=${K}`, `#lk=${K}&key=${P}`]) {
+    const t = takeKey(h);
+    assert.equal(t.key, P);
+    assert.deepEqual(loadKey('?track=enzo&enzo=1&room=load', t.hash, null), { key: K, hash: '' }, h);
+  }
+  const WS = 'wss://copilot-world.benryan.workers.dev/ws';
+  assert.equal(roomUrl(WS, null), WS, 'no key: exactly the address the page builds today');
+  assert.equal(roomUrl(WS, K), `${WS}?room=load&key=${K}`);
+  assert.equal(roomUrl('ws://127.0.0.1:8787/ws?x=1', K), `ws://127.0.0.1:8787/ws?x=1&room=load&key=${K}`);
+});

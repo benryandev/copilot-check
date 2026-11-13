@@ -12,7 +12,7 @@ import { nameTag } from "./tags.js";
 import { markLive } from "./freeze.js";
 import { clockOffset } from "./race-live-math.js";
 import { deviceToken } from "./race-post.js";
-import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot } from "./peers-math.js";
+import { nextSendDelay, poseAt, pickDrawn, backoff, flyY, opacityFor, pingSample, renderDelay, DELAY_MS, QUIET_MS, GONE_MS, PARK_MS, IDLE_MS, DRAW_CAP, DRAW_RANGE, sprayDue, safeDevice, hiMessage, peerLevel, sentLevel, takeSnapshot, loadKey, roomUrl, LOAD_KEY_STORE } from "./peers-math.js";
 
 const WS_DEFAULT = "wss://copilot-world.benryan.workers.dev/ws";
 const NAME_KEY = "eco-race-name", OWNER_KEY = "eco-owner";
@@ -200,6 +200,16 @@ export function initPeers({ scene, car, renderer, camera, tierName, enabled: on 
   zone = zoneOf(z);
   enabled = on;
   if (!enabled) { status = "off"; emit({ type: "off" }); return; }
+  // The load room (peers-math.js loadKey): ?room=load with #lk=<key>, or the key this tab already holds. The key is kept for the
+  // tab and taken out of the address bar, and a small line on screen says which room this is (its module loads only here)
+  let held = null;
+  try { held = sessionStorage.getItem(LOAD_KEY_STORE); } catch {}
+  const load = loadKey(location.search, location.hash, held);
+  if (load) {
+    try { sessionStorage.setItem(LOAD_KEY_STORE, load.key); } catch { /* storage blocked: this page load only */ }
+    if (load.hash !== null) { try { history.replaceState(history.state, "", location.pathname + location.search + load.hash); } catch {} }
+    import("./load-room.js").then((m) => m.showLoadRoom()).catch(() => {});
+  }
   // Ben's owner token can arrive as #owner=… (easier than a console on a phone); it's stored and the hash is cleared
   const tok = new URLSearchParams(location.hash.slice(1)).get("owner");
   if (tok) { write(OWNER_KEY, tok); history.replaceState(null, "", location.pathname + location.search); }
@@ -207,7 +217,7 @@ export function initPeers({ scene, car, renderer, camera, tierName, enabled: on 
   // everyone else puts our car away. Browsers slow background timers to about once a second, which is exactly this rate.
   if (!heartbeat) heartbeat = setInterval(() => { if (hooks.car?.s && performance.now() - lastSent >= IDLE_MS) sendPose(hooks.car.s, false, performance.now()); if (performance.now() - lastPing >= PING_MS) ping(); }, IDLE_MS);
   const local = ["localhost", "127.0.0.1"].includes(location.hostname);
-  url = wsUrl || (local && new URLSearchParams(location.search).get("ws")) || WS_DEFAULT;
+  url = roomUrl(wsUrl || (local && new URLSearchParams(location.search).get("ws")) || WS_DEFAULT, load?.key ?? null);
   connect();
 }
 

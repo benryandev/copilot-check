@@ -109,6 +109,30 @@ export function takeSnapshot(peers, m, zone, now) {
   for (const id of Array.isArray(m.o) ? m.o : []) { const p = peers.get(id); if (p) p.away = true; }
 }
 
+// ── The load room (13 Nov 2026): a separate room in copilot-world for a crowd of test drivers, which no visitor sees. The owner watches it
+// with ?room=load in the address and its key in the fragment (#lk=<16 hex>), kept for the tab like the organiser's key
+// (race-post.js takeKey). Without both the page connects exactly as before. ──
+export const LOAD_KEY_STORE = "eco-load-key";
+const LOAD_KEY_RE = /^[0-9a-f]{16}$/;
+/** The load room's key when the address asks for the room: { key, hash } with `hash` the fragment without `lk` (null when the
+ * key came from the tab's storage, so there is nothing to take out of the address), or null. */
+export function loadKey(search, hash, stored) {
+  if (new URLSearchParams(String(search ?? "")).get("room") !== "load") return null;
+  const parts = String(hash ?? "").replace(/^#/, "").split("&").filter(Boolean);
+  const i = parts.findIndex((p) => p.startsWith("lk="));
+  if (i >= 0 && LOAD_KEY_RE.test(parts[i].slice(3))) {
+    const key = parts[i].slice(3);
+    parts.splice(i, 1);
+    return { key, hash: parts.length ? "#" + parts.join("&") : "" };
+  }
+  return typeof stored === "string" && LOAD_KEY_RE.test(stored) ? { key: stored, hash: null } : null;
+}
+/** The socket address: `base` as it is, or with the load room and its key added. */
+export function roomUrl(base, key) {
+  if (!key) return base;
+  return `${base}${base.includes("?") ? "&" : "?"}room=load&key=${key}`;
+}
+
 /** Reconnect delay for the n-th attempt: 1 s doubling, capped at 30 s. */
 export const backoff = (n) => Math.min(30000, 1000 * 2 ** Math.max(0, n));
 
