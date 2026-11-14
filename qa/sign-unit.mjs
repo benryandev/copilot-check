@@ -56,3 +56,56 @@ test('the arms still point the right ways: back to HQ along the road, and at eac
   }
   assert.ok(Math.abs(ARM.to - ARM.from - 5.4) < 1e-9);
 });
+
+// ── What else a post could stand in or reach over (14 Nov 2026 pass over all nine) ──
+import { roadEdgeGap, ROAD_GAP, keepOutPoints } from '../ecosystem/js/sign-math.js';
+import { polePositions } from '../ecosystem/js/windsock-math.js';
+import { rimLampSpots } from '../ecosystem/js/furniture-math.js';
+import { treeKeepOut, worldTreeSpots } from '../ecosystem/js/trees.js';
+const sq = (x, z, h) => [[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]];
+const dot = (x, z, h = 0.1) => ({ q: sq(x, z, h), y0: 0, y1: 12 });
+
+test('the post stands off every road and no arm hangs over one', () => {
+  for (const r of spokes) {
+    const p = post(r, () => false), boxes = armBoxes(p.x, p.z, p.arms);
+    assert.ok(roadEdgeGap(boxes) >= ROAD_GAP, `${r.to}: ${roadEdgeGap(boxes).toFixed(2)} m from a road's edge`);
+    const info = T.roadInfo(p.x, p.z);
+    assert.ok(info.d - info.half >= 1.5, `${r.to}: the post is ${(info.d - info.half).toFixed(1)} m off the road`);
+  }
+});
+test('no arm reaches a jump', () => {
+  for (const r of spokes) {
+    const p = post(r, () => false), arms = armBoxes(p.x, p.z, p.arms);
+    for (const j of T.jumps) {
+      const nx = -j.fz, nz = j.fx, w = j.width / 2, P = (u, v) => [j.ox + j.fx * u + nx * v, j.oz + j.fz * u + nz * v];
+      const box = { q: [P(0, -w), P(j.length, -w), P(j.length, w), P(0, w)], y0: 0, y1: 12 };
+      assert.ok(minGap(arms, [box]) >= 0.5, `${r.to}: a jump at ${j.ox.toFixed(0)}, ${j.oz.toFixed(0)}`);
+    }
+  }
+});
+test('the funding windsocks\' poles (Perps) and every plaza\'s near-rim lamps are clear of the posts and their arms', () => {
+  const sp = spokes.find((r) => r.to === 'perps'), pp = polePositions(sp.len);
+  const at = (s, v) => { const u = Math.min(1, Math.max(0, s / sp.len)), p = sp.curve.getPointAt(u), t = sp.curve.getTangentAt(u), l = Math.hypot(t.x, t.z); return [p.x + (-t.z / l) * (sp.half + v), p.z + (t.x / l) * (sp.half + v)]; };
+  const poles = [...pp.strike, ...pp.cex, pp.board].map((q) => at(q.s, q.v));
+  assert.ok(poles.length > 9);
+  for (const r of spokes) {
+    const p = post(r, () => false), arms = armBoxes(p.x, p.z, p.arms), d = DISTRICTS[r.to];
+    const lamps = rimLampSpots(d, T.kerbGapsOf(d)).map((s) => dot(s.x, s.z));
+    assert.ok(minGap(arms, lamps) >= 1, `${r.to}: a rim lamp is ${minGap(arms, lamps).toFixed(2)} m from an arm`);
+    if (r.to === 'perps') assert.ok(minGap(arms, poles.map(([x, z]) => dot(x, z, 0.2))) >= 1, 'a windsock pole');
+  }
+});
+test('no tree grows under an arm: the keep-out points the build registers hold every tree away', () => {
+  treeKeepOut.length = 0;
+  for (const r of spokes) { const p = post(r, () => false); for (const a of p.arms) treeKeepOut.push(...keepOutPoints(p.x, p.z, a.dir)); }
+  try {
+    const { list } = worldTreeSpots({});
+    for (const r of spokes) {
+      const p = post(r, () => false);
+      for (const a of p.arms) for (let u = 0; u <= 5.6; u += 0.7) {
+        const x = p.x + a.dir[0] * u, z = p.z + a.dir[1] * u;
+        assert.ok(!list.some((t) => Math.hypot(t.x - x, t.z - z) < 3), `${r.to}: a tree trunk within 3 m of the ${a.text} arm`);
+      }
+    }
+  } finally { treeKeepOut.length = 0; }
+});

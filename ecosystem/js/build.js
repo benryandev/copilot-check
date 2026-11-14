@@ -4,7 +4,8 @@ import * as THREE from "../vendor/three.module.min.js";
 import { glowIntensity } from "./post.js";
 import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT, TRACK_GATE, trackGateLines } from "./content.js";
 import { LABELS } from "./data.js";
-import { archFrame, districtPost } from "./sign-math.js";
+import { archFrame, districtPost, keepOutPoints } from "./sign-math.js";
+import { treeKeepOut } from "./trees.js";
 import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks, cobbleMaterial } from "./terrain.js";
 import { hiddenDistrict, visitorFlags } from "./track-math.js";
 import { tint, setDark } from "./colours.js";
@@ -1072,6 +1073,7 @@ export function buildSignpost(parent, x, z, arms) {
     arrow.position.y = 4.8 - i * 1.35;
     // Board's local +x points along dir
     arrow.rotation.y = Math.atan2(-arm.dir[1], arm.dir[0]);
+    treeKeepOut.push(...keepOutPoints(x, z, arm.dir)); // no tree under the arm (trees.js)
     g.add(arrow);
   });
   parent.add(g);

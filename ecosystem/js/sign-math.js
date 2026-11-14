@@ -2,10 +2,10 @@
 // qa/sign-unit.mjs runs it in node and build.js (buildRoadSigns, buildArch, buildSignpost) uses the same numbers.
 // Boxes are plan quads (four [x, z] corners) with a height range [y0, y1].
 
-import { ROAD_HALF } from "./terrain.js";
+import { ROAD_HALF, roadInfo } from "./terrain.js";
 
 export const GATE_GAP = 0.5; // metres an arm keeps from the gate's pillars, panel and bar, at its full length (the test's floor)
-const PREFER_GAP = 1; // the placement looks for this much, so a spot is not chosen on the edge of the rule
+const PREFER_GAP = 1, PREFER_SHOP = 1; // the placement looks for this much from the gate and from a shop, so a spot is not chosen on the edge of the rule
 // buildSignpost: an arm's board runs from 0.15 to 5.55 m out along its direction, 1.12 m tall, 0.12 m thick; the i-th arm hangs at 4.8 - 1.35 i
 export const ARM = { from: 0.15, to: 5.55, h: 1.12, thick: 0.12, y: 4.8, step: 1.35 };
 export const POST_Y1 = 6.1; // the post's cone tip
@@ -61,6 +61,18 @@ export const solidGap = (a, b) => (a.y1 < b.y0 || b.y1 < a.y0 ? Infinity : planD
 /** The smallest gap between any arm (or the post's shaft) and any of the other solids. */
 export const minGap = (arms, others) => Math.min(Infinity, ...arms.flatMap((a) => others.map((o) => solidGap(a, o))));
 
+/** Metres from the nearest road's edge to the nearest point of the post and its arms (negative: over a road). Arms are sampled every 0.5 m. */
+export function roadEdgeGap(boxes) {
+  let m = Infinity;
+  boxes.forEach((b, i) => {
+    const pts = i === 0 ? [[(b.q[0][0] + b.q[2][0]) / 2, (b.q[0][1] + b.q[2][1]) / 2]]
+      : Array.from({ length: Math.round((ARM.to - ARM.from) / 0.5) + 1 }, (_, k) => { const u = k / Math.round((ARM.to - ARM.from) / 0.5); return [b.q[0][0] + (b.q[1][0] - b.q[0][0]) * u + (b.q[3][0] - b.q[0][0]) / 2, b.q[0][1] + (b.q[1][1] - b.q[0][1]) * u + (b.q[3][1] - b.q[0][1]) / 2]; });
+    for (const [x, z] of pts) { const r = roadInfo(x, z); if (r) m = Math.min(m, r.d - r.half); }
+  });
+  return m;
+}
+export const ROAD_GAP = 0.3; // an arm keeps this far from every road's edge, in plan, so none hangs over a road a car drives
+
 /** Row shops' footprints (shop.glb 8.4 x 7.6 m, front towards slot.face), as solids 0 to 11 m. */
 export function slotBoxes(slots) {
   return slots.map((s) => {
@@ -109,8 +121,9 @@ export function districtPost(r, to, districts, { slots = [], roads = [], hidden 
   for (const c of tries) {
     const b = place(c);
     if (!ok(b.x, b.z)) continue;
-    const arms = armsAt(b), gap = minGap(armBoxes(b.x, b.z, arms), [...gate, ...shops]);
-    if (gap >= PREFER_GAP) return { ...b, arms, gap };
+    const arms = armsAt(b), boxes = armBoxes(b.x, b.z, arms), gg = minGap(boxes, gate), sg = minGap(boxes, shops), gap = Math.min(gg, sg);
+    if (roadEdgeGap(boxes) < ROAD_GAP) continue; // an arm over a road, or the post on one
+    if (gg >= PREFER_GAP && sg >= PREFER_SHOP) return { ...b, arms, gap };
     if (!best || gap > best.gap) best = { ...b, arms, gap }; // nothing reached the preferred gap: the widest one
   }
   if (best) return best;
@@ -127,4 +140,11 @@ export function originalPost(r, to, districts, slots = [], roads = []) {
   for (const e of to.exits) { const n = districts[e.to], l = Math.hypot(e.at[0] - b.x, e.at[1] - b.z) || 1; arms.push({ text: n.name, colour: n.colour, dir: [(e.at[0] - b.x) / l, (e.at[1] - b.z) / l] }); }
   for (const l of roads) { if ((l.kind !== "link" && l.kind !== "drive") || l.from !== to.key) continue; const n = districts[l.to], d = Math.hypot(l.pts[0][0] - b.x, l.pts[0][1] - b.z) || 1; arms.push({ text: n.name, colour: n.colour, dir: [(l.pts[0][0] - b.x) / d, (l.pts[0][1] - b.z) / d] }); }
   return { ...b, arms };
+}
+
+/** Points along an arm where no tree may grow ({ x, z, r }): every 1.4 m of its length, 4.2 m round (trees.js treeKeepOut). */
+export function keepOutPoints(x, z, dir) {
+  const l = Math.hypot(dir[0], dir[1]) || 1, out = [];
+  for (let u = 0; u <= 5.6; u += 1.4) out.push({ x: x + (dir[0] * u) / l, z: z + (dir[1] * u) / l, r: 4.2 });
+  return out;
 }
