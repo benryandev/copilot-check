@@ -1,8 +1,9 @@
 // CrowdTime's tank (Builders' Row): the balls' radius, colour and a small deterministic simulation. No three.js and no DOM,
-// so qa/crowd-unit.mjs runs it in node; crowd.js draws it. Balls are circles in the tank's front plane (x across, y up)
-// that fall from the chute, bounce off the floor and the side walls and each other, damp, and go to sleep. Each ball also
-// has a fixed depth offset z inside the tank's 2.3 m, so the pile has volume without a third axis in the physics.
-// Numbers are the shop-crowdtime.glb tank in its own frame (x right, y up, z towards the pad).
+// so qa/crowd-unit.mjs runs it in node; crowd.js draws it. Balls are spheres in three dimensions: they fall from the chute,
+// bounce off the floor, the side walls, the back wall and an invisible front wall (the tank is open-fronted and nothing may
+// roll out) and off each other, damp, and go to sleep until a new ball lands or a neighbour is taken away. A settled pile
+// rests on the floor and on itself in every view. Numbers are the shop-crowdtime.glb tank in its own frame (x right, y up,
+// z towards the pad).
 
 export const TANK = { x0: -2.7, x1: 2.7, floor: 4.45, top: 8.05, z0: -2.03, z1: 0.3, chute: { x: 0.6, y: 8.05, z: -0.9 } };
 // A ball's radius from the trade's dollar value: a log scale over the Fill Yard's own range ($50 to $500K, flow.js sizeOf).
@@ -17,78 +18,102 @@ export const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.
 
 export const DROPS_PER_S = 4; // a burst queues and drops at most this many a second
 const QUEUE_MAX = 12; // and a backlog beyond this keeps only the newest
-const FILL = 0.8; // once the settled pile reaches this share of the tank's height the oldest balls go
+export const FILL = 0.62; // the pile may rise to this share of the tank's height; older balls go first when it would climb past
+const VOLUME_SHARE = 0.5; // the balls together fill at most this share of the tank's volume up to that height (loose spheres pack near 0.6)
 const FADE = 0.4; // seconds an evicted ball takes to shrink away
 const G = 9.8, H = 1 / 120, MAX_STEP = 0.05;
-const E_WALL = 0.3, E_BALL = 0.2, CALM_SPEED = 0.15, CALM_TIME = 0.35;
+const E_WALL = 0.25, E_BALL = 0.2, CALM_SPEED = 0.25, CALM_TIME = 0.3;
+const TOL = 1e-6;
 
-export function createTank({ seed = 1, cap = 28 } = {}) {
+export function createTank({ seed = 1, cap = 64 } = {}) {
   const rnd = mulberry32(seed);
   let nextId = 1;
-  const tank = { balls: [], queue: [], asleep: true, cap, seed: undefined, step: undefined };
+  const tank = { balls: [], queue: [], asleep: true, cap };
   let timer = 1 / DROPS_PER_S; // the first drop is ready at once
   const alive = () => tank.balls.filter((b) => !b.dying);
   const wake = () => { tank.asleep = false; for (const b of tank.balls) b.calm = 0; };
   const rad = (b) => b.r * b.scale;
-  const pileTop = () => { let m = TANK.floor; for (const b of alive()) if (Math.hypot(b.vx, b.vy) < 0.5) m = Math.max(m, b.y + b.r); return m; };
   const limit = TANK.floor + FILL * (TANK.top - TANK.floor);
-  const BUDGET = 0.62 * (TANK.x1 - TANK.x0) * (limit - TANK.floor);
+  const BUDGET = VOLUME_SHARE * (TANK.x1 - TANK.x0) * (TANK.z1 - TANK.z0) * (limit - TANK.floor);
+  const vol = (r) => (4 / 3) * Math.PI * r ** 3;
+  const pileTop = () => { let m = TANK.floor; for (const b of tank.balls) if (!b.dying && Math.hypot(b.vx, b.vy, b.vz) < 0.5) m = Math.max(m, b.y + b.r); return m; };
 
   function evictOldest(instant = false) {
     const a = alive();
     if (!a.length) return false;
     if (instant) tank.balls.splice(tank.balls.indexOf(a[0]), 1); else a[0].dying = 1e-6;
+    wake(); // whatever rested on it falls and settles again
     return true;
   }
   function spawn(t) {
-    const area = (b) => Math.PI * b.r * b.r, add = Math.PI * radiusFor(t.usd) ** 2;
-    // the count cap, and the area budget: the balls together fill at most 62 percent of the pile's allowed height, so a pile never needs to climb past it
-    while (alive().length >= tank.cap || (alive().length && alive().reduce((s, b) => s + area(b), add) > BUDGET)) if (!evictOldest()) break;
-    if (alive().length && pileTop() > limit) evictOldest(); // the pile reached 80 percent of the height: one oldest goes per new ball, so the pile settles lower rather than emptying
+    const add = vol(radiusFor(t.usd));
+    while (alive().length >= tank.cap || (alive().length && alive().reduce((s, b) => s + vol(b.r), add) > BUDGET)) if (!evictOldest()) break;
+    if (alive().length && pileTop() + 2 * radiusFor(t.usd) > TANK.top - 0.05) evictOldest(); // the new ball must still fit under the top: one oldest goes per new ball
     const r = radiusFor(t.usd);
     const b = {
-      id: nextId++, x: TANK.chute.x + (rnd() - 0.5) * 0.3, y: TANK.top - r, vx: (rnd() - 0.5) * 0.8, vy: -0.5,
+      id: nextId++, x: TANK.chute.x + (rnd() - 0.5) * 0.24, y: TANK.top - r, z: TANK.chute.z + (rnd() - 0.5) * 0.24,
+      vx: (rnd() - 0.5) * 0.5, vy: -0.5, vz: (rnd() - 0.5) * 0.5,
       r, scale: 1, dying: 0, calm: 0, buy: !!t.buy, usd: Number(t.usd) || 0,
-      z: TANK.z0 + r + rnd() * Math.max(0, TANK.z1 - TANK.z0 - 2 * r),
     };
+    b.x = Math.min(TANK.x1 - r, Math.max(TANK.x0 + r, b.x)); b.z = Math.min(TANK.z1 - r, Math.max(TANK.z0 + r, b.z));
     tank.balls.push(b);
     wake();
     return b;
   }
 
   function substep() {
-    for (const b of tank.balls) {
-      b.vy -= G * H; b.x += b.vx * H; b.y += b.vy * H;
-      const k = 1 - 0.3 * H; b.vx *= k; b.vy *= k;
+    const bs = tank.balls, n = bs.length;
+    for (let i = 0; i < n; i++) {
+      const b = bs[i];
+      b.vy -= G * H; b.x += b.vx * H; b.y += b.vy * H; b.z += b.vz * H;
+      const k = 1 - 0.5 * H; b.vx *= k; b.vy *= k; b.vz *= k;
     }
     for (let it = 0; it < 4; it++) {
-      for (const b of tank.balls) {
-        const r = rad(b);
-        if (b.x < TANK.x0 + r) { b.x = TANK.x0 + r; if (b.vx < 0) b.vx = b.vx < -0.6 ? -b.vx * E_WALL : 0; }
-        else if (b.x > TANK.x1 - r) { b.x = TANK.x1 - r; if (b.vx > 0) b.vx = b.vx > 0.6 ? -b.vx * E_WALL : 0; }
-        if (b.y < TANK.floor + r) { b.y = TANK.floor + r; if (b.vy < 0) b.vy = b.vy < -0.8 ? -b.vy * E_WALL : 0; b.vx *= 1 - 4 * H; }
+      for (let i = 0; i < n; i++) {
+        const b = bs[i], r = rad(b);
+        if (b.x < TANK.x0 + r) { b.x = TANK.x0 + r; if (b.vx < 0) b.vx = b.vx < -0.6 ? -b.vx * E_WALL : 0; b.vy *= 1 - 3 * H; b.vz *= 1 - 3 * H; }
+        else if (b.x > TANK.x1 - r) { b.x = TANK.x1 - r; if (b.vx > 0) b.vx = b.vx > 0.6 ? -b.vx * E_WALL : 0; b.vy *= 1 - 3 * H; b.vz *= 1 - 3 * H; }
+        if (b.z < TANK.z0 + r) { b.z = TANK.z0 + r; if (b.vz < 0) b.vz = b.vz < -0.6 ? -b.vz * E_WALL : 0; b.vx *= 1 - 3 * H; b.vy *= 1 - 3 * H; }
+        else if (b.z > TANK.z1 - r) { b.z = TANK.z1 - r; if (b.vz > 0) b.vz = b.vz > 0.6 ? -b.vz * E_WALL : 0; b.vx *= 1 - 3 * H; b.vy *= 1 - 3 * H; }
+        if (b.y < TANK.floor + r) { b.y = TANK.floor + r; if (b.vy < 0) b.vy = b.vy < -0.8 ? -b.vy * E_WALL : 0; b.vx *= 1 - 5 * H; b.vz *= 1 - 5 * H; }
       }
-      const n = tank.balls.length;
-      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-        const a = tank.balls[i], c = tank.balls[j];
-        const ra = rad(a), rc = rad(c);
-        let dx = a.x - c.x, dy = a.y - c.y, d = Math.hypot(dx, dy);
-        const min = ra + rc;
-        if (d >= min) continue;
-        if (d < 1e-6) { dx = (rnd() - 0.5) * 1e-3; dy = 1e-3; d = Math.hypot(dx, dy); }
-        const nx = dx / d, ny = dy / d, ma = ra * ra, mc = rc * rc, sum = ma + mc;
-        const push = min - d;
-        a.x += nx * push * (mc / sum); a.y += ny * push * (mc / sum);
-        c.x -= nx * push * (ma / sum); c.y -= ny * push * (ma / sum);
-        const vn = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
-        if (vn < 0) {
-          const e = vn < -0.8 ? E_BALL : 0, j2 = (-(1 + e) * vn) / (1 / ma + 1 / mc);
-          a.vx += (j2 * nx) / ma; a.vy += (j2 * ny) / ma; c.vx -= (j2 * nx) / mc; c.vy -= (j2 * ny) / mc;
+      for (let i = 0; i < n; i++) {
+        const a = bs[i], ra = rad(a);
+        for (let j = i + 1; j < n; j++) {
+          const c = bs[j], rc = ra + rad(c);
+          let dx = a.x - c.x; if (dx > rc || dx < -rc) continue;
+          let dy = a.y - c.y; if (dy > rc || dy < -rc) continue;
+          let dz = a.z - c.z; if (dz > rc || dz < -rc) continue;
+          let d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= rc * rc) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-6) { dx = (rnd() - 0.5) * 1e-3; dy = 1e-3; dz = (rnd() - 0.5) * 1e-3; d = Math.hypot(dx, dy, dz); }
+          const nx = dx / d, ny = dy / d, nz = dz / d, ma = ra ** 3, mc = rad(c) ** 3, sum = ma + mc, push = rc - d;
+          a.x += nx * push * (mc / sum); a.y += ny * push * (mc / sum); a.z += nz * push * (mc / sum);
+          c.x -= nx * push * (ma / sum); c.y -= ny * push * (ma / sum); c.z -= nz * push * (ma / sum);
+          const rvx = a.vx - c.vx, rvy = a.vy - c.vy, rvz = a.vz - c.vz, vn = rvx * nx + rvy * ny + rvz * nz;
+          if (vn < 0) {
+            const e = vn < -0.8 ? E_BALL : 0, j2 = (-(1 + e) * vn) / (1 / ma + 1 / mc);
+            a.vx += (j2 * nx) / ma; a.vy += (j2 * ny) / ma; a.vz += (j2 * nz) / ma; c.vx -= (j2 * nx) / mc; c.vy -= (j2 * ny) / mc; c.vz -= (j2 * nz) / mc;
+          }
+          // rolling and sliding friction in contact: the tangential part of the relative velocity bleeds off
+          const tx = rvx - vn * nx, ty = rvy - vn * ny, tz = rvz - vn * nz, f = 6 * H;
+          a.vx -= tx * f * (mc / sum); a.vy -= ty * f * (mc / sum); a.vz -= tz * f * (mc / sum);
+          c.vx += tx * f * (ma / sum); c.vy += ty * f * (ma / sum); c.vz += tz * f * (ma / sum);
         }
       }
     }
   }
 
+  // On going to sleep: a ball that stopped a hair above what it rests on (it slowed on its last roll) comes down to touch it
+  function snapDown() {
+    const bs = tank.balls.filter((b) => !b.dying).sort((a, b) => a.y - b.y);
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i]; let lo = TANK.floor + b.r;
+      for (let j = 0; j < i; j++) { const o = bs[j], d2 = (b.x - o.x) ** 2 + (b.z - o.z) ** 2, m = b.r + o.r; if (d2 < m * m) lo = Math.max(lo, o.y + Math.sqrt(m * m - d2)); }
+      if (b.y > lo && b.y - lo < 0.15) b.y = lo;
+    }
+  }
   function advance(dt) {
     let left = dt;
     while (left > 1e-9) {
@@ -96,13 +121,14 @@ export function createTank({ seed = 1, cap = 28 } = {}) {
       substep();
       for (const b of tank.balls) {
         if (b.dying) { b.dying += h; b.scale = Math.max(0.02, 1 - b.dying / FADE); }
-        else if (Math.hypot(b.vx, b.vy) < CALM_SPEED) b.calm += h; else b.calm = 0;
+        else if (Math.hypot(b.vx, b.vy, b.vz) < CALM_SPEED) b.calm += h; else b.calm = 0;
       }
-      if (tank.balls.some((b) => b.dying >= FADE)) tank.balls = tank.balls.filter((b) => !(b.dying >= FADE));
+      if (tank.balls.some((b) => b.dying >= FADE)) { tank.balls = tank.balls.filter((b) => !(b.dying >= FADE)); wake(); }
     }
     if (tank.balls.every((b) => !b.dying && b.calm > CALM_TIME)) {
-      for (const b of tank.balls) { b.vx = 0; b.vy = 0; }
-      tank.asleep = true;
+      for (const b of tank.balls) { b.vx = 0; b.vy = 0; b.vz = 0; }
+      snapDown();
+      tank.asleep = true; // frozen: nothing below runs until a ball lands or one is taken away
     }
   }
 
@@ -110,33 +136,29 @@ export function createTank({ seed = 1, cap = 28 } = {}) {
   tank.push = (t) => {
     tank.queue.push({ usd: t.usd, buy: t.buy });
     if (tank.queue.length > QUEUE_MAX) tank.queue.splice(0, tank.queue.length - QUEUE_MAX);
-    tank.asleep = false;
   };
-  /** A frame: drops what the pacing allows, steps the pile; false when nothing was awake. A long gap (a hidden tab) counts as 50 ms. */
+  /** A frame: drops what the pacing allows, steps the pile; false (and no work) when everything is asleep. A long gap counts as 50 ms. */
   tank.step = (dt) => {
     if (tank.asleep && !tank.queue.length) return false;
     dt = Math.min(Math.max(dt, 0), MAX_STEP);
     timer = Math.min(timer + dt, 1 / DROPS_PER_S + MAX_STEP);
     if (tank.queue.length && timer >= 1 / DROPS_PER_S) { spawn(tank.queue.shift()); timer = 0; }
-    if (tank.asleep && !tank.queue.length) return false;
+    if (tank.asleep) return false;
     advance(dt);
     return true;
   };
   /** Trades the page already has, placed settled: dropped in quick succession and run to rest at once, nothing left falling. */
   tank.seed = (list) => {
-    for (const t of list.slice(-tank.cap)) { spawn(t); advance(0.22); }
+    for (const t of list.slice(-tank.cap)) { spawn(t); advance(0.1); }
     tank.settle();
   };
-  /** Run to rest now (reduced motion, or a ball that arrived while the shop was far away). */
-  tank.settle = (maxSeconds = 8) => {
+  /** Run to rest now (reduced motion, a seed, or a ball that arrived while the shop was far away): nothing is ever shown in mid-air. */
+  tank.settle = (maxSeconds = 12) => {
     for (let s = 0; s < maxSeconds * 60 && !tank.asleep; s++) advance(1 / 60);
     tank.balls = tank.balls.filter((b) => !b.dying);
     for (const b of tank.balls) { b.scale = 1; }
-    for (let k = 0; k < tank.cap && alive().length && pileTop() > limit; k++) {
-      evictOldest(true);
-      wake();
-      for (let s = 0; s < 4 * 60 && !tank.asleep; s++) advance(1 / 60);
-    }
+    if (!tank.asleep) { for (const b of tank.balls) { b.vx = b.vy = b.vz = 0; } snapDown(); tank.asleep = true; }
+    for (let k = 0; k < tank.cap && tank.balls.length && pileTop() > TANK.top - 0.02; k++) { evictOldest(true); for (let q = 0; q < 12 * 60 && !tank.asleep; q++) advance(1 / 60); } // never above the top
     tank.asleep = true;
   };
   tank.addSettled = (t) => { spawn(t); tank.settle(); };
