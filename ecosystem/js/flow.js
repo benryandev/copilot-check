@@ -307,7 +307,7 @@ export const onYardStats = (f) => statsListeners.push(f);
 /** The recent fills the yard backfilled at load ({ sym, buy, usd, t }, oldest first), once they are in; at once if they already are. Trades from the stream after that arrive through onTrade. */
 const backfillListeners = [];
 let backfilled = false;
-export const onBackfill = (fn) => { backfillListeners.push(fn); if (backfilled) fn(state.fills.slice(-60)); };
+export const onBackfill = (fn) => { backfillListeners.push(fn); if (backfilled) fn(state.fills.slice(-80)); };
 /** The stream's raw trade messages ({ s, p, q, m, T, t }), after the dedupe, test fills included. */
 export const onTrade = (fn) => tradeListeners.push(fn);
 /** The stream's status ("live", "reconnecting", "offline"), the current one at once. */
@@ -451,7 +451,7 @@ async function backfill() {
     if (!state.seeded && yard) { state.seeded = true; seed(orders.slice(-8)); }
     yard?.screen.redraw();
     backfilled = true;
-    backfillListeners.forEach((fn) => fn(state.fills.slice(-60)));
+    backfillListeners.forEach((fn) => fn(state.fills.slice(-80)));
   } catch (err) {
     console.warn("[eco] fill yard backfill", err);
   }
