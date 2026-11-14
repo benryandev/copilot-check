@@ -22,8 +22,9 @@ const BEST = { ms: 27500, splits: [9230, 13100, 18300, 21800, 23900], trace: nul
 /** `name` is the output stem: tools/out/showcase/<name>.mp4, <name>-forum.mp4 and <name>-frames/. With --size=WxH the
  *  stem gains -WxH (trailer-1600x1200), so a cut at another frame size sits beside the default one and shares none of
  *  its segments (the Awwwards element clips are 4:3 at 1600 × 1200; the posts' cuts stay 16:9). `query` is added to every
- *  page's URL (enzo-shots.mjs pins the car's design with &car=N, so day and night show the same car). */
-export async function createKit({ name, args = process.argv.slice(2), size = [1280, 720], fps = 30, query = '' } = {}) {
+ *  page's URL (enzo-shots.mjs pins the car's design with &car=N, so day and night show the same car). `routes(ctx)` is awaited on every new
+ *  context before its page loads, for routes of a cut's own. */
+export async function createKit({ name, args = process.argv.slice(2), size = [1280, 720], fps = 30, query = '', routes = null } = {}) {
   const base = args.find((a) => !a.startsWith('--')) || 'http://localhost:8766';
   const only = (args.find((a) => a.startsWith('--shots='))?.slice(8) || '').split(',').filter(Boolean);
   const NO_AUDIO = args.includes('--no-audio');
@@ -42,6 +43,7 @@ export async function createKit({ name, args = process.argv.slice(2), size = [12
   async function open({ theme = 'light', arrive = false } = {}) {
     const ctx = await browser.newContext({ viewport: { width: SIZE[0], height: SIZE[1] }, deviceScaleFactor: 1, colorScheme: theme });
     await ctx.route(/\/race\/(event|time)$/, (r) => r.fulfill({ status: 204, body: '' })); // no funnel counts or posts from a clip
+    if (routes) await routes(ctx); // a cut may add its own routes (builders-row-clip.mjs silences the trade socket)
     await ctx.addInitScript((best) => {
       try { localStorage.setItem('eco-quality', 'high'); localStorage.setItem('eco-race-best:realfi-v1', JSON.stringify(best)); localStorage.setItem('eco-race-name', JSON.stringify('BenRyan')); } catch {}
       let now = 0, queue = [], live = true;

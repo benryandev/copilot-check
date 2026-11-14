@@ -21,8 +21,10 @@ const QUEUE_MAX = 12; // and a backlog beyond this keeps only the newest
 export const RIM = TANK.floor + 0.9 * (TANK.top - TANK.floor); // no settled ball rises above this: a new ball that would not fit under it takes the oldest away, one for each new ball
 const FADE = 0.4; // seconds an evicted ball takes to shrink away
 const G = 9.8, H = 1 / 120, MAX_STEP = 0.05;
-const E_WALL = 0.25, E_BALL = 0.2, CALM_SPEED = 0.25, CALM_TIME = 0.3;
+const E_WALL = 0.25, E_BALL = 0.2, CALM_SPEED = 0.4, CALM_TIME = 0.25;
 const CONTACT_DAMP = 6;
+const JIT_X = 2.0, JIT_Z = 1.6; // a ball leaves the chute anywhere in this much of the mouth's width and depth, so the pile does not grow a spire under it
+const ROLL = 2.0, ROLLS = 8; // m/s of the deterministic roll a perched ball is given down and away from the ball it stands on, and how many tries it gets
 const SPACING = 8; // substeps between the seed's balls (a ball every 1/15 s)
 
 /** The trades the page has (oldest first), topped up to n by repeating sizes sampled from them, deterministically: a fresh visitor sees a full tank. The real trades stay last, so they are the newest. */
@@ -42,25 +44,29 @@ export function createTank({ seed = 1, cap = 170 } = {}) {
   const rad = (b) => b.r * b.scale;
   const pileTop = () => { let m = TANK.floor; for (const b of tank.balls) if (!b.dying && Math.hypot(b.vx, b.vy, b.vz) < 0.5) m = Math.max(m, b.y + b.r); return m; };
 
+  // The oldest ball with nothing resting on it goes (a ball under others would drop the whole column above it); if every one carries
+  // another, the oldest.
   function evictOldest(instant = false) {
     const a = alive();
     if (!a.length) return false;
-    if (instant) tank.balls.splice(tank.balls.indexOf(a[0]), 1); else a[0].dying = 1e-6;
+    const carries = (b) => a.some((o) => o !== b && o.y > b.y + 0.01 && Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z) <= o.r + b.r + 0.04);
+    const v = a.find((b) => !carries(b)) ?? a[0];
+    if (instant) tank.balls.splice(tank.balls.indexOf(v), 1); else v.dying = 1e-6;
     wake(); // whatever rested on it falls and settles again
     return true;
   }
-  function spawn(t, at = null) {
+  function spawn(t, at = null, seeding = false) {
     while (alive().length >= tank.cap) if (!evictOldest()) break; // the count cap
-    if (alive().length && pileTop() + 1.4 * radiusFor(t.usd) > RIM) evictOldest(); // it must fit under the rim: only as much of the oldest goes as it needs, one ball for each new one
+    if (!seeding && alive().length && pileTop() + 1.4 * radiusFor(t.usd) > RIM) evictOldest(); // (a seed is let fall to the cap and trimmed to the rim at the end: its piles are mid-air while it runs) // it must fit under the rim: only as much of the oldest goes as it needs, one ball for each new one
     const r = radiusFor(t.usd);
     const b = {
-      id: nextId++, x: TANK.chute.x + (rnd() - 0.5) * (at ? at.spread : 0.24), y: TANK.top - r - (at ? at.dy : 0), z: TANK.chute.z + (rnd() - 0.5) * (at ? at.spread * 0.6 : 0.24),
+      id: nextId++, x: TANK.chute.x + (rnd() - 0.5) * (at ? at.spread : JIT_X), y: TANK.top - r - (at ? at.dy : 0), z: TANK.chute.z + (rnd() - 0.5) * (at ? at.spread * 0.6 : JIT_Z),
       vx: (rnd() - 0.5) * 0.5, vy: -0.5, vz: (rnd() - 0.5) * 0.5,
-      r, scale: 1, dying: 0, calm: 0, touch: false, px: 0, py: 0, pz: 0, buy: !!t.buy, usd: Number(t.usd) || 0,
+      r, scale: 1, dying: 0, calm: 0, touch: false, rolls: 0, px: 0, py: 0, pz: 0, buy: !!t.buy, usd: Number(t.usd) || 0,
     };
     b.px = 0; b.x = Math.min(TANK.x1 - r, Math.max(TANK.x0 + r, b.x)); b.z = Math.min(TANK.z1 - r, Math.max(TANK.z0 + r, b.z)); b.y = Math.max(TANK.floor + r, b.y);
     tank.balls.push(b);
-    wake();
+    tank.asleep = false; // the resting balls keep their calm: only what is disturbed starts again
     return b;
   }
 
@@ -120,6 +126,22 @@ export function createTank({ seed = 1, cap = 170 } = {}) {
       if (b.y > lo && b.y - lo < 0.15) b.y = lo;
     }
   }
+  // A ball may not come to rest standing on one other ball: it is given a small deterministic roll down and away from it, and only
+  // goes to sleep once it has found a seat (the floor, a wall, or at least two balls below it). Returns whether anything was rolled.
+  function unperch() {
+    const bs = tank.balls.filter((b) => !b.dying); let rolled = false;
+    for (const b of bs) {
+      if (b.y - b.r <= TANK.floor + 0.03 || b.rolls >= ROLLS) continue;
+      let low = 0, all = 0, sx = 0, sz = 0;
+      for (const o of bs) { if (o === b) continue; if (Math.hypot(b.x - o.x, b.y - o.y, b.z - o.z) <= b.r + o.r + 0.04) { all++; if (o.y < b.y - 0.01) { low++; sx = b.x - o.x; sz = b.z - o.z; } } }
+      all += (b.x - b.r <= TANK.x0 + 0.03) + (b.x + b.r >= TANK.x1 - 0.03) + (b.z - b.r <= TANK.z0 + 0.03) + (b.z + b.r >= TANK.z1 - 0.03);
+      if (low > 1 || all >= 3) continue; // seated: two balls beneath it, or held on three sides (balls or walls)
+      let l = Math.hypot(sx, sz);
+      if (l < 0.02) { const a = rnd() * Math.PI * 2; sx = Math.cos(a); sz = Math.sin(a); l = 1; }
+      b.vx += (sx / l) * ROLL; b.vz += (sz / l) * ROLL; b.calm = 0; b.rolls++; rolled = true;
+    }
+    return rolled;
+  }
   function advance(dt) {
     let left = dt;
     while (left > 1e-9) {
@@ -133,8 +155,9 @@ export function createTank({ seed = 1, cap = 170 } = {}) {
     }
     if (tank.balls.every((b) => !b.dying && b.calm > CALM_TIME)) {
       if (pileTop() > RIM) { const hi = alive().reduce((m, b) => (b.y + b.r > m.y + m.r ? b : m)); hi.dying = 1e-6; wake(); return; } // settled above the rim (a big ball landed on a full pile): the ball sticking out goes, the pile settles again
-      for (const b of tank.balls) { b.vx = 0; b.vy = 0; b.vz = 0; }
       snapDown();
+      if (unperch()) return; // somebody was standing on a single ball: it rolls off first
+      for (const b of tank.balls) { b.vx = 0; b.vy = 0; b.vz = 0; b.rolls = 0; }
       tank.asleep = true; // frozen: nothing below runs until a ball lands or one is taken away
     }
   }
@@ -160,7 +183,7 @@ export function createTank({ seed = 1, cap = 170 } = {}) {
    * rest and is trimmed to the rim. Nothing may use the tank until the job is done (it yields after each unit).
    */
   tank.seedJob = function* (list) {
-    for (const t of list.slice(-tank.cap)) { spawn(t); for (let k = 0; k < SPACING; k++) { advance(H); yield; } }
+    for (const t of list.slice(-tank.cap)) { spawn(t, null, true); for (let k = 0; k < SPACING; k++) { advance(H); yield; } }
     for (let s = 0; s < 14 * 120 && !tank.asleep; s++) { advance(H); yield; }
     tank.balls = tank.balls.filter((b) => !b.dying);
     for (const b of tank.balls) b.scale = 1;

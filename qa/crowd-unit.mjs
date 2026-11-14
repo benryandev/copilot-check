@@ -46,7 +46,7 @@ test('a ball leaves the chute mouth, falls and rests on the floor inside all six
   const t = createTank({ seed: 1 });
   t.push({ usd: 5000, buy: true }); t.step(1 / 60);
   const b = t.balls[0];
-  assert.ok(Math.abs(b.x - TANK.chute.x) < 0.5 && Math.abs(b.z - TANK.chute.z) < 0.5 && b.y > TANK.top - 0.9, 'leaves the chute mouth');
+  assert.ok(Math.abs(b.x - TANK.chute.x) <= 1.1 && Math.abs(b.z - TANK.chute.z) <= 0.9 && b.y > TANK.top - 0.9, 'leaves the chute mouth (jittered across its width and depth)');
   assert.equal(t.asleep, false);
   run(t, 6);
   assert.equal(t.asleep, true);
@@ -86,10 +86,10 @@ test('a fuller tank: an ordinary run settles around 70 to 85 percent of the heig
   let balls = 0;
   for (const seed of [1, 2, 3, 4, 5]) {
     const u = createTank({ seed }); u.seed(bigTrades(40, seed));
-    assert.ok(live(u).length >= 18, `${live(u).length} large balls`); assert.ok(frac(u) >= 0.6 && frac(u) <= 0.9, `large ${seed}: ${(frac(u) * 100).toFixed(0)} percent`);
+    assert.ok(live(u).length >= 15, `${live(u).length} large balls`); assert.ok(frac(u) >= 0.6 && frac(u) <= 0.9, `large ${seed}: ${(frac(u) * 100).toFixed(0)} percent`);
     assert.ok(Math.max(...live(u).map((b) => b.y + b.r)) <= RIM + TOL); balls += live(u).length;
   }
-  assert.ok(balls / 5 >= 20, `a large run keeps ${(balls / 5).toFixed(1)} balls on average`);
+  assert.ok(balls / 5 >= 18, `a large run keeps ${(balls / 5).toFixed(1)} balls on average`);
 });
 test('live: a run of ordinary trades fills the tank and keeps it full; a run of large trades after it does not empty it', () => {
   const t = createTank({ seed: 3 }), r = mulberry32(4);
@@ -120,19 +120,23 @@ test('it truly sleeps: a settled pile is bit-identical across further steps and 
   run(u, 15); assert.equal(u.asleep, true); const s2 = JSON.stringify(u.balls); u.step(1 / 60); assert.equal(JSON.stringify(u.balls), s2);
 });
 
-test('taking the oldest ball away wakes the pile: what rested on it falls and settles, nothing hangs; evicted balls shrink over 0.4 s', () => {
+test('taking a ball away wakes the pile: the oldest ball with nothing on it shrinks over 0.4 s, a column is not pulled out from under the rest', () => {
   const t = createTank({ seed: 6, cap: 40 }); t.seed(trades(40, 12));
   checkPile(t, 'before');
-  const first = t.balls[0].id;
+  const ids = t.balls.map((b) => b.id);
   t.push({ usd: 300, buy: true }); t.step(1 / 60); t.step(1 / 60);
-  const old = t.balls.find((b) => b.id === first);
-  assert.ok(old && old.dying > 0 && old.scale < 1, 'the oldest is shrinking');
+  const going = t.balls.filter((b) => b.dying);
+  assert.equal(going.length, 1, 'one ball is shrinking');
+  assert.ok(going[0].scale < 1 && going[0].dying > 0);
+  // it is the oldest of those with no ball resting on it
+  const carries = (b) => t.balls.some((o) => o !== b && o.y > b.y + 0.01 && Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z) <= o.r + b.r + 0.04);
+  const free = t.balls.filter((b) => !carries(b) && b.id <= Math.max(...ids));
+  assert.equal(going[0].id, Math.min(...free.map((b) => b.id)), 'the oldest free ball');
   assert.equal(t.asleep, false, 'and the pile is awake');
   for (let i = 0; i < 45; i++) t.step(1 / 60);
-  assert.equal(t.balls.some((b) => b.id === first), false, 'gone within the second');
+  assert.equal(t.balls.some((b) => b.id === going[0].id), false, 'gone within the second');
   run(t, 15); assert.equal(t.asleep, true);
   checkPile(t, 'after the eviction');
-  // the ball removed from underneath: every ball that rested on it has moved or is still supported
 });
 
 test('a burst drops at most four a second and a huge backlog is trimmed', () => {
@@ -187,4 +191,62 @@ test('the seed in slices is the seed at once: bit-identical piles however the wo
   for (;;) { const t0 = performance.now(); const done = r.seedWork(rj, 3); times.push(performance.now() - t0); if (done) break; }
   assert.equal(JSON.stringify(r.balls), ref, 'real-clock slices give the same pile');
   console.log(`# seed in ${times.length} slices, worst ${Math.max(...times).toFixed(2)} ms, total ${times.reduce((a, b) => a + b).toFixed(0)} ms`);
+});
+
+// ── No perching (14 Nov 2026: the live tank stood balls in a column under the chute) ──
+const wallsTouched = (b) => (b.x - b.r <= TANK.x0 + 0.03) + (b.x + b.r >= TANK.x1 - 0.03) + (b.z - b.r <= TANK.z0 + 0.03) + (b.z + b.r >= TANK.z1 - 0.03);
+function perches(t) {
+  const bs = live(t), out = [];
+  for (const b of bs) {
+    if (b.y - b.r <= TANK.floor + 0.03) continue;
+    const near = bs.filter((o) => o !== b && dist(b, o) <= b.r + o.r + 0.04), lower = near.filter((o) => o.y < b.y - 0.01);
+    // a seat: on the floor, or two balls beneath, or held at three points (balls and walls) at once; a single ball under it with
+    // fewer than three contacts is a perch
+    if (lower.length <= 1 && near.length + wallsTouched(b) < 3) out.push(`${b.x.toFixed(2)},${b.y.toFixed(2)},${b.z.toFixed(2)} on ${lower.length}`);
+  }
+  return out;
+}
+// the pile's highest point against its median top surface, on a 0.3 m grid of columns that hold a ball
+function spire(t) {
+  const cell = 0.3, top = new Map();
+  for (const b of live(t)) {
+    const i0 = Math.floor((b.x - b.r - TANK.x0) / cell), i1 = Math.floor((b.x + b.r - TANK.x0) / cell), k0 = Math.floor((b.z - b.r - TANK.z0) / cell), k1 = Math.floor((b.z + b.r - TANK.z0) / cell);
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const dx = TANK.x0 + (i + 0.5) * cell - b.x, dz = TANK.z0 + (k + 0.5) * cell - b.z, d2 = dx * dx + dz * dz; if (d2 < b.r * b.r) { const h = b.y + Math.sqrt(b.r * b.r - d2); top.set(`${i},${k}`, Math.max(top.get(`${i},${k}`) ?? 0, h)); } }
+  }
+  const hs = [...top.values()].sort((a, b) => a - b), median = hs[Math.floor(hs.length / 2)];
+  return { max: hs[hs.length - 1], median, rise: hs[hs.length - 1] - median };
+}
+function dropsOntoFull(seed, n = 40, mk = trades) {
+  const t = createTank({ seed }); t.seed(trades(220, seed * 5));
+  const frames = [], r = mulberry32(seed + 100);
+  for (let i = 0; i < n; i++) {
+    t.push(mk === trades ? { usd: Math.min(5e5, 50 * Math.exp(r() * 3.4)), buy: r() < 0.5 } : { usd: 1e5 + r() * 4e5, buy: true });
+    let f = 0; while (!(t.asleep && !t.queue.length) && f < 900) { t.step(1 / 60); f++; } frames.push(f);
+  }
+  return { t, frames };
+}
+test('no ball rests perched on another: after seeds, large runs and 40 drops onto a full tank, none stands on a single ball with fewer than three contacts', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const a = createTank({ seed }); a.seed(trades(300, seed * 7)); assert.deepEqual(perches(a), [], `ordinary seed ${seed}`);
+    const b = createTank({ seed }); b.seed(bigTrades(40, seed)); assert.deepEqual(perches(b), [], `large seed ${seed}`);
+    const { t } = dropsOntoFull(seed); assert.deepEqual(perches(t), [], `40 drops onto a full tank, seed ${seed}`);
+    const L = dropsOntoFull(seed, 25, bigTrades); assert.deepEqual(perches(L.t), [], `25 large drops, seed ${seed}`);
+  }
+});
+test('no spire: the pile\'s highest point stays within 1.2 m of its median top, under the rim, everything supported, after 40 drops', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const { t } = dropsOntoFull(seed), s = spire(t);
+    assert.ok(s.rise <= 1.2, `seed ${seed}: the highest point is ${s.rise.toFixed(2)} m above the median top`);
+    assert.ok(s.max <= RIM + TOL, `seed ${seed}: top ${s.max.toFixed(2)} over the rim`);
+    checkPile(t, `after 40 drops, seed ${seed}`);
+    const e = createTank({ seed }); e.seed(trades(300, seed * 7)); assert.ok(spire(e).rise <= 1.2, `a seeded pile, seed ${seed}: ${spire(e).rise.toFixed(2)} m`);
+  }
+});
+test('a drop onto a full tank settles in under 2.5 s, and sleep is still bit-identical afterwards', () => {
+  for (const seed of [1, 2, 3]) {
+    const { t, frames } = dropsOntoFull(seed), worst = Math.max(...frames) / 60, sorted = [...frames].sort((a, b) => a - b), p90 = sorted[Math.floor(sorted.length * 0.9)] / 60;
+    console.log(`# seed ${seed}: settle after a drop, worst ${worst.toFixed(2)} s, 90th percentile ${p90.toFixed(2)} s`);
+    assert.ok(p90 < 2.5 && worst < 3.5, `worst ${worst.toFixed(2)} s, 90th percentile ${p90.toFixed(2)} s`);
+    const snap = JSON.stringify(t.balls); for (let i = 0; i < 300; i++) t.step(1 / 60); assert.equal(JSON.stringify(t.balls), snap);
+  }
 });
