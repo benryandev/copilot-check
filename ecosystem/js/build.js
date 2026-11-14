@@ -4,6 +4,8 @@ import * as THREE from "../vendor/three.module.min.js";
 import { glowIntensity } from "./post.js";
 import { ROADS, layoutStops, boardSpot, isMonument, ENZO_FORECOURT, TRACK_GATE, trackGateLines } from "./content.js";
 import { LABELS } from "./data.js";
+import { archFrame, districtPost, keepOutPoints } from "./sign-math.js";
+import { treeKeepOut } from "./trees.js";
 import { roads, jumps, ROAD_HALF, terrainHeight, builderSlots, roadInfo, kerbGapsOf, districts, stops, tracks, cobbleMaterial } from "./terrain.js";
 import { hiddenDistrict, visitorFlags } from "./track-math.js";
 import { tint, setDark } from "./colours.js";
@@ -1071,6 +1073,7 @@ export function buildSignpost(parent, x, z, arms) {
     arrow.position.y = 4.8 - i * 1.35;
     // Board's local +x points along dir
     arrow.rotation.y = Math.atan2(-arm.dir[1], arm.dir[0]);
+    treeKeepOut.push(...keepOutPoints(x, z, arm.dir)); // no tree under the arm (trees.js)
     g.add(arrow);
   });
   parent.add(g);
@@ -1110,20 +1113,9 @@ export function buildRoadSigns(scene) {
     const tries = [0.03, 0.05, 0.07, 0.09].flatMap((t) => [side(t, ROAD_HALF + 1.6), side(t, -(ROAD_HALF + 1.6))]);
     const a = tries.find((c) => clearance(c.x, c.z) > 4) ?? tries[0];
     buildSignpost(groupFor(scene, "hub"), a.x, a.z, [{ text: to.name, colour: to.colour, dir: [a.tx, a.tz] }]);
-    // At the district: back to HQ, and along the ring road both ways
-    const b = side(0.95, -(ROAD_HALF + 3.4)); // clear of the arch posts
-    const arms = [{ text: "Strike HQ", colour: districts().hub.colour, dir: [-b.tx, -b.tz] }];
-    for (const e of to.exits) {
-      if (namesHidden(e.to)) continue;
-      const n = districts()[e.to];
-      arms.push({ text: n.name, colour: n.colour, dir: unit(e.at[0] - b.x, e.at[1] - b.z) });
-    }
-    // Link roads and drives out of this district (Partners to the raceway, Perps to the Fill Yard)
-    for (const l of roads) {
-      if ((l.kind !== "link" && l.kind !== "drive") || l.from !== r.to) continue;
-      const n = districts()[l.to];
-      arms.push({ text: n.name, colour: n.colour, dir: unit(l.pts[0][0] - b.x, l.pts[0][1] - b.z) });
-    }
+    // At the district: back to HQ, and along the ring road both ways. sign-math.js keeps every arm 1 m clear of the gate and of the Builders' Row shops (on Developers' road, on the verge opposite the first plot)
+    const post = districtPost(r, to, districts(), { slots: r.to === "developers" ? builderSlots : [], roads, hidden: namesHidden });
+    const b = post, arms = post.arms;
     buildSignpost(groupFor(scene, r.to), b.x, b.z, arms);
     buildArch(groupFor(scene, r.to), r, to, to.key === "chains" ? 1 : 5); // Chains: the river's bridge ends just short of the plaza, so its gate stands at the edge (a moat and a drawbridge)
   });
@@ -1316,13 +1308,12 @@ function buildTrackGate(parent, spot, span) {
   return g;
 }
 function buildArch(parent, road, d, back = 5, { start = false } = {}) {
-  const t = start ? back / road.len : 1 - back / road.len; // `start`: the arch stands at the road's beginning instead, facing a car leaving the plaza
-  const p = road.curve.getPointAt(t), tan = road.curve.getTangentAt(t);
+  const f = archFrame(road, back, start); // sign-math.js: the same numbers the signposts' placement keeps clear of
   const g = new THREE.Group();
-  g.position.set(p.x, 0, p.z);
-  g.rotation.y = Math.atan2(tan.x, tan.z) + (start ? Math.PI : 0);
+  g.position.set(f.x, 0, f.z);
+  g.rotation.y = f.ry;
   const A = accent(d.colour);
-  const half = road.half + 1.6;
+  const half = f.half;
   const posts = [box(0.8, 6.4, 0.8, M.build, -half, 0, 0), box(0.8, 6.4, 0.8, M.build, half, 0, 0)];
   g.add(...posts, box(half * 2 + 1.4, 0.3, 1, A, 0, 6.4, 0));
   const { tex, redraw } = canvasTexture(1024, 160, (ctx, w, h, pal) => {

@@ -227,7 +227,8 @@ test('no signpost names it while hidden: not on its road, not as an arm on Token
   assert.equal(hiddenDistrict('enzo', world, live), HIDDEN, 'the committed flag: named on its signs once open');
   for (const k of ['lagoon', 'raceway', 'token', 'community', 'chains']) assert.equal(hiddenDistrict(k, world, live), false, k);
   const src = readFileSync('ecosystem/js/build.js', 'utf8');
-  assert.match(src, /if \(namesHidden\(e\.to\)\) continue;/, 'Token\'s post: no arm to a hidden track');
+  assert.match(readFileSync('ecosystem/js/sign-math.js', 'utf8'), /if \(hidden\(e\.to\)\) continue;/, 'Token\'s post: no arm to a hidden track (the arms moved to sign-math.js, 14 Nov 2026)');
+  assert.match(src, /hidden: namesHidden/, 'and build.js hands it namesHidden');
   assert.match(src, /if \(r\.kind !== "track-road" \|\| namesHidden\(r\.to\)\) return;/, 'no signpost on its road');
 });
 

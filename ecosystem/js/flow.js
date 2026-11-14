@@ -304,6 +304,10 @@ export function yardValues(now = Date.now()) {
   };
 }
 export const onYardStats = (f) => statsListeners.push(f);
+/** The recent fills the yard backfilled at load ({ sym, buy, usd, t }, oldest first), once they are in; at once if they already are. Trades from the stream after that arrive through onTrade. */
+const backfillListeners = [];
+let backfilled = false;
+export const onBackfill = (fn) => { backfillListeners.push(fn); if (backfilled) fn(state.fills.slice(-60)); };
 /** The stream's raw trade messages ({ s, p, q, m, T, t }), after the dedupe, test fills included. */
 export const onTrade = (fn) => tradeListeners.push(fn);
 /** The stream's status ("live", "reconnecting", "offline"), the current one at once. */
@@ -433,7 +437,7 @@ async function backfill() {
     const lists = await Promise.all(top.map((s) => fetch(`${API}/price/v2/trades?symbol=${s}&limit=300`).then((r) => r.json()).catch(() => [])));
     const since = Date.now() - WINDOW_MS;
     const all = lists
-      .flatMap((l, i) => (Array.isArray(l) ? l : []).map((t) => ({ id: t.id, sym: base(top[i]), buy: !t.isBuyerMaker, usd: Number(t.quoteQty) || Number(t.price) * Number(t.qty), t: Number(t.time), raw: { s: top[i], p: t.price, q: t.qty, m: t.isBuyerMaker, T: Number(t.time), t: t.id } })))
+      .flatMap((l, i) => (Array.isArray(l) ? l : []).map((t) => ({ id: t.id, sym: base(top[i]), buy: !t.isBuyerMaker, usd: Number(t.quoteQty) || Number(t.price) * Number(t.qty), t: Number(t.time), raw: { s: top[i], p: t.price, q: t.qty, m: t.isBuyerMaker, T: Number(t.time), t: t.id, backfill: true } })))
       .filter((f) => f.t >= since && f.usd > 0 && remember(f.id))
       .sort((a, b) => a.t - b.t);
     for (const f of all) record(f);
@@ -446,6 +450,8 @@ async function backfill() {
     }
     if (!state.seeded && yard) { state.seeded = true; seed(orders.slice(-8)); }
     yard?.screen.redraw();
+    backfilled = true;
+    backfillListeners.forEach((fn) => fn(state.fills.slice(-60)));
   } catch (err) {
     console.warn("[eco] fill yard backfill", err);
   }

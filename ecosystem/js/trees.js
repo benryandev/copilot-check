@@ -16,6 +16,8 @@ import { flightRange } from "./jump-math.js";
 import { stuntPose } from "./stunt-math.js";
 import { BOOST_CAP } from "./boost-math.js";
 
+/** Spots no tree grows on: { x, z, r }. build.js adds a few along every signpost arm, before the trees are placed (an arm is not a collider: it hangs above the car). */
+export const treeKeepOut = [];
 export const TREES = {
   band: 60, // m deep, the venue ring: radius − band to radius
   cell: 6.5, // m, one tree per cell of a jittered grid (about 1,900 on the Lagoon)
@@ -303,6 +305,7 @@ export function worldTreeSpots({ near = null } = {}) {
   });
   const inWoods = (x, z) => woods.some((w) => Math.hypot(x - w.x, z - w.z) <= w.r);
   const nearFree = (x, z) => {
+    for (const k of treeKeepOut) if (Math.hypot(x - k.x, z - k.z) < k.r) return false; // under a signpost's arm, which stands 4 m up and reaches 5.5 m
     if (near) for (const c of near(x, z, TREES.objectClear)) {
       if (c.tree || !(c.minX <= c.maxX)) continue;
       if (x > c.minX - TREES.objectClear && x < c.maxX + TREES.objectClear && z > c.minZ - TREES.objectClear && z < c.maxZ + TREES.objectClear) return false;
