@@ -27,7 +27,7 @@ test('the instanced mesh stays out of the merge and the culling, and the shop\'s
 });
 test('reduced motion places a ball settled, and the phone tier has fewer, rounder-cheaper balls', () => {
   assert.match(crowd, /reduceMotion\) \{ crowd\.tank\.addSettled/);
-  assert.match(crowd, /coarse \? 16 : 28/); assert.match(crowd, /coarse \? 14 : 24/);
+  assert.match(crowd, /coarse \? 28 : 64/); assert.match(crowd, /coarse \? 14 : 24/);
 });
 test('the glb\'s Long and Short colours are the balls\' (shop-crowdtime.glb baseColorFactor)', () => {
   const b = readFileSync('ecosystem/models/shop-crowdtime.glb');
