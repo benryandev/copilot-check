@@ -9,7 +9,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { modelHooks } from "./build.js";
 import { markKeep } from "./freeze.js";
 import { onTrade, onBackfill } from "./flow.js";
-import { createTank, TANK, sideOf } from "./crowd-math.js";
+import { createTank, TANK, sideOf, topUp } from "./crowd-math.js";
 
 // The glb's own Long and Short materials (baseColorFactor, linear): [0.1, 0.72, 0.3] and [0.88, 0.2, 0.18]
 const COLOUR = { long: new THREE.Color().setRGB(0.1, 0.72, 0.3), short: new THREE.Color().setRGB(0.88, 0.2, 0.18) };
@@ -24,7 +24,7 @@ const geometryFor = (coarse) => new THREE.SphereGeometry(1, coarse ? 14 : 24, co
 
 function attach(g) {
   if (crowd) return;
-  const cap = opts.coarse ? 28 : 64;
+  const cap = opts.coarse ? 100 : 170;
   const tank = createTank({ seed: 20261114, cap });
   const mesh = new THREE.InstancedMesh(geometryFor(opts.coarse), new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0, emissive: 0x1a1a1a }), cap + 8);
   mesh.name = "crowd_balls";
@@ -34,7 +34,7 @@ function attach(g) {
   markKeep(mesh);
   g.add(mesh);
   crowd = { tank, mesh, group: g, dirty: true };
-  if (pending.length) { tank.seed(pending); pending = []; }
+  if (pending.length) { tank.seed(topUp(pending, cap)); pending = []; }
   write();
 }
 
@@ -56,7 +56,7 @@ function write() {
 
 function take(t) {
   if (!(t.usd > 0)) return;
-  if (!crowd) { pending.push(t); pending = pending.slice(-64); return; }
+  if (!crowd) { pending.push(t); pending = pending.slice(-80); return; }
   if (opts.reduceMotion) { crowd.tank.addSettled(t); crowd.dirty = true; return; }
   crowd.tank.push(t);
 }
@@ -69,8 +69,8 @@ export function initCrowd({ coarse = false, reduceMotion = false } = {}) {
   onTrade((ev) => { if (!ev.backfill) take(fromEvent(ev)); });
   onBackfill((fills) => {
     const list = fills.map((f) => ({ usd: f.usd, buy: f.buy }));
-    if (!crowd) { pending = list.slice(-64); return; }
-    if (!crowd.tank.balls.length) { crowd.tank.seed(list); crowd.dirty = true; }
+    if (!crowd) { pending = list.slice(-80); return; }
+    if (!crowd.tank.balls.length) { crowd.tank.seed(topUp(list, crowd.tank.cap)); crowd.dirty = true; }
   });
 }
 

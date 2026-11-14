@@ -2,7 +2,7 @@
 // A real three-dimensional pile: spheres collide in x, y and z with each other and the six bounds (14 Nov 2026: from the
 // side, balls simulated as circles in the front plane floated in mid-air).
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { TANK, R_MIN, R_MAX, radiusFor, sideOf, createTank, mulberry32, DROPS_PER_S, FILL } from '../ecosystem/js/crowd-math.js';
+import { TANK, R_MIN, R_MAX, radiusFor, sideOf, createTank, mulberry32, DROPS_PER_S, RIM, topUp } from '../ecosystem/js/crowd-math.js';
 
 const trades = (n, seed = 7, span = 3.4) => { const r = mulberry32(seed); return Array.from({ length: n }, () => ({ usd: Math.min(5e5, 50 * Math.exp(r() * span)), buy: r() < 0.5 })); };
 const bigTrades = (n, seed = 7) => { const r = mulberry32(seed); return Array.from({ length: n }, () => ({ usd: 1e5 + r() * 4e5, buy: r() < 0.5 })); };
@@ -32,7 +32,7 @@ test('radius: log scale from the smallest trade to a whale, clamped', () => {
   assert.equal(radiusFor(50), R_MIN); assert.equal(radiusFor(1), R_MIN); assert.equal(radiusFor(0), R_MIN);
   assert.ok(Math.abs(radiusFor(500000) - R_MAX) < 1e-9); assert.equal(radiusFor(5e9), R_MAX);
   assert.ok(radiusFor(500) < radiusFor(5000) && radiusFor(5000) < radiusFor(50000));
-  assert.equal(R_MIN, 0.22); assert.equal(R_MAX, 0.8);
+  assert.equal(R_MIN, 0.22); assert.equal(R_MAX, 0.55);
 });
 test('side: a buy is long and green, a sell is short and red (the yard\'s own rule: buy = taker bought)', () => {
   assert.equal(sideOf(true), 'long'); assert.equal(sideOf(false), 'short');
@@ -70,15 +70,41 @@ test('live drops one at a time end supported too, and each settles quickly', () 
   checkPile(t, 'after 40 live drops');
 });
 
-test('capacity: an ordinary run fills the bottom half to two thirds and a large run is not sparse; nothing above the top', () => {
-  const t = createTank({ seed: 2 }); t.seed(trades(150, 9));
-  const top = Math.max(...live(t).map((b) => b.y + b.r)), frac = (top - TANK.floor) / (TANK.top - TANK.floor);
-  assert.ok(live(t).length >= 40 && live(t).length <= 64, `${live(t).length} balls`);
-  assert.ok(frac >= 0.45 && frac <= 0.72, `ordinary pile reaches ${(frac * 100).toFixed(0)} percent`);
+const frac = (t) => (Math.max(...live(t).map((b) => b.y + b.r)) - TANK.floor) / (TANK.top - TANK.floor);
+test('a fuller tank: an ordinary run settles around 70 to 85 percent of the height, a large run still fills it, nothing above the rim', () => {
   let sum = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6]) { const u = createTank({ seed }); u.seed(bigTrades(30, seed)); sum += live(u).length; assert.ok(live(u).length >= 2, `${live(u).length} large balls`); assert.ok(Math.max(...live(u).map((b) => b.y + b.r)) <= TANK.top + TOL); }
-  assert.ok(sum / 6 >= 4.5, `a large run keeps ${(sum / 6).toFixed(1)} balls on average`); // the old area budget kept about 7 small-pile balls; a tank of 1.6 m balls holds about 7
-  assert.ok(FILL > 0.5 && FILL < 0.75);
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const t = createTank({ seed }); t.seed(trades(300, seed * 9));
+    const f = frac(t); sum += f;
+    assert.ok(f >= 0.62 && f <= 0.9, `ordinary ${seed}: ${(f * 100).toFixed(0)} percent`);
+    assert.ok(live(t).length >= 110, `ordinary ${seed}: ${live(t).length} balls`);
+    assert.ok(Math.max(...live(t).map((b) => b.y + b.r)) <= RIM + TOL, 'under the rim');
+    const w = createTank({ seed }); w.seed(trades(300, seed * 9, 5));
+    assert.ok(frac(w) >= 0.62 && frac(w) <= 0.9, `wide sizes ${seed}: ${(frac(w) * 100).toFixed(0)} percent`);
+  }
+  assert.ok(sum / 5 >= 0.68 && sum / 5 <= 0.85, `mean ${(sum / 5 * 100).toFixed(0)} percent`);
+  let balls = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const u = createTank({ seed }); u.seed(bigTrades(40, seed));
+    assert.ok(live(u).length >= 18, `${live(u).length} large balls`); assert.ok(frac(u) >= 0.6 && frac(u) <= 0.9, `large ${seed}: ${(frac(u) * 100).toFixed(0)} percent`);
+    assert.ok(Math.max(...live(u).map((b) => b.y + b.r)) <= RIM + TOL); balls += live(u).length;
+  }
+  assert.ok(balls / 5 >= 20, `a large run keeps ${(balls / 5).toFixed(1)} balls on average`);
+});
+test('live: a run of ordinary trades fills the tank and keeps it full; a run of large trades after it does not empty it', () => {
+  const t = createTank({ seed: 3 }), r = mulberry32(4);
+  for (let i = 0; i < 330; i++) { t.push({ usd: Math.min(5e5, 50 * Math.exp(r() * 3.4)), buy: r() < 0.5 }); for (let f = 0; f < 15; f++) t.step(1 / 60); }
+  run(t, 20); assert.ok(frac(t) >= 0.62 && frac(t) <= 0.92, `${(frac(t) * 100).toFixed(0)} percent`); checkPile(t, 'filled live');
+  for (let i = 0; i < 25; i++) { t.push({ usd: 1e5 + r() * 4e5, buy: true }); for (let f = 0; f < 15; f++) t.step(1 / 60); }
+  run(t, 20); assert.ok(frac(t) >= 0.6, `after the large run: ${(frac(t) * 100).toFixed(0)} percent`); assert.ok(live(t).length >= 20, `${live(t).length} balls`);
+  assert.ok(Math.max(...live(t).map((b) => b.y + b.r)) <= TANK.top);
+  checkPile(t, 'after a large run');
+});
+test('topUp: repeats sizes from the trades the page has, deterministically, keeping the real ones last', () => {
+  const have = trades(12, 3), a = topUp(have, 100, 5), b = topUp(have, 100, 5), c = topUp(have, 100, 6);
+  assert.equal(a.length, 100); assert.deepEqual(a, b); assert.notDeepEqual(a, c);
+  assert.deepEqual(a.slice(-12), have); assert.ok(a.slice(0, 88).every((x) => have.some((h) => h.usd === x.usd)));
+  assert.deepEqual(topUp([], 10), []); assert.equal(topUp(trades(200), 50).length, 50);
 });
 
 test('it truly sleeps: a settled pile is bit-identical across further steps and the tick does no work', () => {

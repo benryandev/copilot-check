@@ -27,7 +27,7 @@ test('the instanced mesh stays out of the merge and the culling, and the shop\'s
 });
 test('reduced motion places a ball settled, and the phone tier has fewer, rounder-cheaper balls', () => {
   assert.match(crowd, /reduceMotion\) \{ crowd\.tank\.addSettled/);
-  assert.match(crowd, /coarse \? 28 : 64/); assert.match(crowd, /coarse \? 14 : 24/);
+  assert.match(crowd, /coarse \? 100 : 170/); assert.match(crowd, /coarse \? 14 : 24/);
 });
 test('the glb\'s Long and Short colours are the balls\' (shop-crowdtime.glb baseColorFactor)', () => {
   const b = readFileSync('ecosystem/models/shop-crowdtime.glb');
@@ -35,4 +35,12 @@ test('the glb\'s Long and Short colours are the balls\' (shop-crowdtime.glb base
   const f = (n) => j.materials.find((m) => m.name === n).pbrMetallicRoughness.baseColorFactor.slice(0, 3).map((v) => +v.toFixed(2));
   assert.deepEqual(f('Long'), [0.1, 0.72, 0.3]); assert.deepEqual(f('Short'), [0.88, 0.2, 0.18]);
   assert.match(crowd, /setRGB\(0\.1, 0\.72, 0\.3\)/); assert.match(crowd, /setRGB\(0\.88, 0\.2, 0\.18\)/);
+});
+
+test('the tank panes are a transparent, depth-write-free material that the merge leaves alone, and the tank tops up its seed from the backfill', () => {
+  const build = readFileSync('ecosystem/js/build.js', 'utf8');
+  assert.match(build, /o\.name === "tank_glass"/); assert.match(build, /transparent: true, opacity: 0\.18, depthWrite: false, side: THREE\.DoubleSide/);
+  assert.match(crowd, /topUp\(list, crowd\.tank\.cap\)/);
+  const b = readFileSync('ecosystem/models/shop-crowdtime.glb'), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  assert.ok(j.nodes.some((n) => n.name === 'tank_glass'), 'the glb has the panes');
 });
