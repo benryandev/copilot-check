@@ -173,14 +173,18 @@ test('the seed in slices is the seed at once: bit-identical piles however the wo
     for (;;) { const n = cuts[i++ % cuts.length]; let done = false; for (let k = 0; k < n && !done; k++) { done = job.next().done; units++; } if (done) break; }
     assert.equal(JSON.stringify(t.balls), ref, `cut every ${cuts}`); assert.equal(t.asleep, true);
   }
-  // seedWork: a time budget, slices of whatever fits
-  const t = createTank({ seed: 6 }), job = t.seedJob(list), times = [];
-  for (;;) { const t0 = performance.now(); const done = t.seedWork(job, 3); times.push(performance.now() - t0); if (done) break; }
+  // seedWork: a time budget, slices of whatever fits. The clock is the test's own (one unit of work costs 1 ms on it), so the budget
+  // rule is checked exactly: a wall-clock bound failed under a loaded suite (95th percentile 7.38 ms against 7, 14 Nov 2026)
+  let clock = 0; const now = () => clock++;
+  const t = createTank({ seed: 6 }), job = t.seedJob(list), sizes = [];
+  for (;;) { const c0 = clock; const done = t.seedWork(job, 3, now); sizes.push(clock - c0 - 1); if (done) break; }
   assert.equal(JSON.stringify(t.balls), ref, 'timed slices give the same pile');
-  const worst = Math.max(...times), total = times.reduce((a, b) => a + b);
-  console.log(`# seed in ${times.length} slices, worst ${worst.toFixed(2)} ms, total ${total.toFixed(0)} ms`);
-  const sorted = [...times].sort((a, b) => a - b), p95 = sorted[Math.floor(sorted.length * 0.95)];
-  // timings in a loaded test run jitter (the suite runs many files at once), so: nearly all slices within the budget, none wildly over
-  assert.ok(p95 < 3 + 4, `95th percentile slice ${p95.toFixed(2)} ms against a 3 ms budget`);
-  assert.ok(worst < 40, `the worst slice took ${worst.toFixed(2)} ms`);
+  assert.ok(sizes.length > 100, `${sizes.length} slices`);
+  for (const n of sizes.slice(0, -1)) assert.equal(n, 3, 'a slice stops at the first unit that reaches its 3 ms budget');
+  assert.ok(sizes.at(-1) >= 0 && sizes.at(-1) <= 3, 'the last slice ends with the job, inside the budget');
+  // and on the real clock it still finishes with the same pile (timings printed, not asserted)
+  const r = createTank({ seed: 6 }), rj = r.seedJob(list), times = [];
+  for (;;) { const t0 = performance.now(); const done = r.seedWork(rj, 3); times.push(performance.now() - t0); if (done) break; }
+  assert.equal(JSON.stringify(r.balls), ref, 'real-clock slices give the same pile');
+  console.log(`# seed in ${times.length} slices, worst ${Math.max(...times).toFixed(2)} ms, total ${times.reduce((a, b) => a + b).toFixed(0)} ms`);
 });
