@@ -19,7 +19,25 @@ const sized = args.some((a) => a.startsWith('--size='));
 const NAME = 'builders-row';
 // The trade socket is silenced: the clip renders about thirty real seconds to a second of picture, so Strike's real stream would arrive
 // thirty times too fast (the tank would be hammered at its four-a-second ceiling); the balls that fall are injected at a believable pace
-const kit = await createKit({ name: NAME, args, size: [1920, 1080], routes: (ctx) => ctx.routeWebSocket(/ws\/price/, () => {}) });
+// Against a local server (shot 8 was re-rendered there on 14 Nov 2026, with the tank's perch fix that the live site did not have yet) Strike's
+// API refuses the origin, so its three backfill calls are answered here with a realistic recent-trades list, mostly small with a few medium,
+// the size of what the live site's tank was seeded with (about 170 balls)
+const LOCAL = !/strikedrive\.xyz/.test(args.find((a) => a.startsWith('http')));
+const MOCK_SYMS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'ADA-USD', 'XRP-USD', 'HYPE-USD'];
+async function mockStrike(ctx) {
+  await ctx.route(/workers\.dev/, (r) => r.abort());
+  await ctx.route(/api\.strikefinance\.org/, async (route) => {
+    const u = route.request().url(), json = (b) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(b) });
+    if (u.includes('/v2/markets')) return json({ markets: Object.fromEntries(MOCK_SYMS.map((s) => [s, { symbol: s, status: 'trading' }])) });
+    if (u.includes('ticker/24hr')) return json(MOCK_SYMS.map((s, i) => ({ symbol: s, quoteVolume: String(1e6 - i * 1e4) })));
+    if (u.includes('/trades')) {
+      const s = new URL(u).searchParams.get('symbol'), k = MOCK_SYMS.indexOf(s), now = Date.now();
+      return json(Array.from({ length: 14 }, (_, i) => { const q = Math.round(50 * Math.exp((Math.sin(i * 12.9898 + k * 7.3) * 0.5 + 0.5) ** 3.6 * 4.2)); return { id: `${s}-${i}`, price: '100', qty: String(q / 100), quoteQty: String(q), isBuyerMaker: Math.sin(i * 78.2 + k) > 0, time: now - 60000 - i * 5000 }; }));
+    }
+    return route.abort();
+  });
+}
+const kit = await createKit({ name: NAME, args, size: [1920, 1080], routes: async (ctx) => { await ctx.routeWebSocket(/ws\/price/, () => {}); if (LOCAL) await mockStrike(ctx); } });
 const { OUT, FR, FPS, rec, skip, dayPage, render, finish } = kit;
 const CLIPS = process.env.CLIPS || new URL('../../Strike/data/x-clips/', import.meta.url).pathname;
 const O = JSON.parse(process.env.BR || '{}'); // framing overrides while drafting
@@ -119,7 +137,7 @@ const SHOTS = [
     await rec(page, O.gSecs ?? 2.2, () => cruise(page, O.gSpeed ?? 5.4));
     await checkCam(page, 'gate');
   }],
-  ['02-check', shopShot('copilot-check', O.s1 ?? 2.8, { back: 3, shift: 10, dolly: 5, y0: 2.6, y1: 3.4, look: 4.6, fov: 48, ...O.check })],
+  ['02-check', shopShot('copilot-check', O.s1 ?? 2.8, { back: 3, shift: O.checkShift ?? 10, dolly: 5, y0: 2.6, y1: 3.4, look: 4.6, fov: 48, ...O.check })],
   ['03-watch', shopShot('copilot-watch', O.s2 ?? 2.8, { back: 6, dolly: 5, y0: 2.8, y1: 3.8, look: 5.2, fov: 48, ...O.watch })],
   ['04-copilot', shopShot('strike-copilot', O.s3 ?? 2.8, { back: 6, dolly: 5, y0: 2.8, y1: 3.6, look: 5.0, fov: 48, ...O.copilot })],
   ['05-tamtam', shopShot('project-tamtam', O.s4 ?? 2.8, { back: 6, dolly: 5, y0: 2.8, y1: 3.6, look: 5.0, fov: 48, ...O.tamtam })],
