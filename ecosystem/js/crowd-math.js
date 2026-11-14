@@ -171,10 +171,10 @@ export function createTank({ seed = 1, cap = 170 } = {}) {
     }
     tank.asleep = true;
   };
-  /** Run a seed job for about `ms` milliseconds (at least one unit); true when it has finished. */
-  tank.seedWork = (job, ms) => {
-    const t0 = performance.now();
-    do { if (job.next().done) return true; } while (performance.now() - t0 < ms);
+  /** Run a seed job for about `ms` milliseconds (at least one unit); true when it has finished. `now` is the clock (a test hands in its own). */
+  tank.seedWork = (job, ms, now = () => performance.now()) => {
+    const t0 = now();
+    do { if (job.next().done) return true; } while (now() - t0 < ms);
     return false;
   };
   /** The whole seed at once (a test, or a caller that can afford it). */
