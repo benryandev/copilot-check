@@ -164,3 +164,20 @@ test('step cost: a step with the pile awake', () => {
   console.log(`# ${live(t).length} balls: ${per.toFixed(3)} ms a frame while awake (${n} frames)`);
   assert.ok(per < 3, `${per} ms`);
 });
+
+test('the seed in slices is the seed at once: bit-identical piles however the work is cut, and every slice stays inside its budget', () => {
+  const list = trades(170, 21), whole = createTank({ seed: 6 }); whole.seed(list);
+  const ref = JSON.stringify(whole.balls);
+  for (const cuts of [[1], [7], [37, 5, 101], [1000]]) {
+    const t = createTank({ seed: 6 }), job = t.seedJob(list); let i = 0, units = 0;
+    for (;;) { const n = cuts[i++ % cuts.length]; let done = false; for (let k = 0; k < n && !done; k++) { done = job.next().done; units++; } if (done) break; }
+    assert.equal(JSON.stringify(t.balls), ref, `cut every ${cuts}`); assert.equal(t.asleep, true);
+  }
+  // seedWork: a time budget, slices of whatever fits
+  const t = createTank({ seed: 6 }), job = t.seedJob(list), times = [];
+  for (;;) { const t0 = performance.now(); const done = t.seedWork(job, 3); times.push(performance.now() - t0); if (done) break; }
+  assert.equal(JSON.stringify(t.balls), ref, 'timed slices give the same pile');
+  const worst = Math.max(...times), total = times.reduce((a, b) => a + b);
+  console.log(`# seed in ${times.length} slices, worst ${worst.toFixed(2)} ms, total ${total.toFixed(0)} ms`);
+  assert.ok(worst < 3 + 3, `the worst slice took ${worst.toFixed(2)} ms against a 3 ms budget`);
+});

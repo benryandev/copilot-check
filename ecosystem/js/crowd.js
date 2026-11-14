@@ -33,10 +33,14 @@ function attach(g) {
   mesh.count = 0;
   markKeep(mesh);
   g.add(mesh);
-  crowd = { tank, mesh, group: g, dirty: true };
-  if (pending.length) { tank.seed(topUp(pending, cap)); pending = []; }
+  crowd = { tank, mesh, group: g, dirty: true, job: null };
+  if (pending.length) { startSeed(topUp(pending, cap)); pending = []; }
   write();
 }
+
+// The seed settles in slices of about 3 ms a frame (crowd-math.js seedJob): the same pile as all at once, nothing drawn until it is done
+const SEED_MS = 3;
+function startSeed(list) { crowd.job = crowd.tank.seedJob(list); crowd.mesh.count = 0; }
 
 const tmp = new THREE.Object3D();
 function write() {
@@ -57,6 +61,7 @@ function write() {
 function take(t) {
   if (!(t.usd > 0)) return;
   if (!crowd) { pending.push(t); pending = pending.slice(-80); return; }
+  if (crowd.job) { crowd.tank.queue.push(t); crowd.tank.queue.splice(0, Math.max(0, crowd.tank.queue.length - 12)); return; } // the tank is still being filled: it waits its turn
   if (opts.reduceMotion) { crowd.tank.addSettled(t); crowd.dirty = true; return; }
   crowd.tank.push(t);
 }
@@ -70,7 +75,7 @@ export function initCrowd({ coarse = false, reduceMotion = false } = {}) {
   onBackfill((fills) => {
     const list = fills.map((f) => ({ usd: f.usd, buy: f.buy }));
     if (!crowd) { pending = list.slice(-80); return; }
-    if (!crowd.tank.balls.length) { crowd.tank.seed(topUp(list, crowd.tank.cap)); crowd.dirty = true; }
+    if (!crowd.tank.balls.length && !crowd.job) startSeed(topUp(list, crowd.tank.cap));
   });
 }
 
@@ -78,6 +83,13 @@ export function initCrowd({ coarse = false, reduceMotion = false } = {}) {
 export function crowdTick(dt, camera) {
   if (!crowd) return;
   const { tank, group } = crowd;
+  if (crowd.job) { // filling: a few milliseconds a frame, and the balls appear when it is finished
+    if (!tank.seedWork(crowd.job, SEED_MS)) return;
+    crowd.job = null; crowd.dirty = true;
+    if (opts.reduceMotion) for (const t of tank.queue.splice(0)) tank.addSettled(t);
+    write();
+    return;
+  }
   if (tank.asleep && !tank.queue.length && !crowd.dirty) return;
   const p = group.position;
   const near = Math.hypot(camera.position.x - p.x, camera.position.z - p.z) < NEAR;

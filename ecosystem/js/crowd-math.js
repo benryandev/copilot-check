@@ -23,6 +23,7 @@ const FADE = 0.4; // seconds an evicted ball takes to shrink away
 const G = 9.8, H = 1 / 120, MAX_STEP = 0.05;
 const E_WALL = 0.25, E_BALL = 0.2, CALM_SPEED = 0.25, CALM_TIME = 0.3;
 const CONTACT_DAMP = 6;
+const SPACING = 8; // substeps between the seed's balls (a ball every 1/15 s)
 
 /** The trades the page has (oldest first), topped up to n by repeating sizes sampled from them, deterministically: a fresh visitor sees a full tank. The real trades stay last, so they are the newest. */
 export function topUp(list, n, seed = 1) {
@@ -153,11 +154,31 @@ export function createTank({ seed = 1, cap = 170 } = {}) {
     advance(dt);
     return true;
   };
-  /** Trades the page already has, placed settled: let fall one after another at the chute and run to rest at once, nothing left in the air. */
-  tank.seed = (list) => {
-    for (const t of list.slice(-tank.cap)) { spawn(t); advance(0.1); }
-    tank.settle();
+  /**
+   * The seed as a job in fixed units of one physics substep (1/120 s), so it can be run in slices of any size under a time budget and give the
+   * same pile every time: the trades the page already has fall one after another at the chute (0.1 s apart), then the pile runs to
+   * rest and is trimmed to the rim. Nothing may use the tank until the job is done (it yields after each unit).
+   */
+  tank.seedJob = function* (list) {
+    for (const t of list.slice(-tank.cap)) { spawn(t); for (let k = 0; k < SPACING; k++) { advance(H); yield; } }
+    for (let s = 0; s < 14 * 120 && !tank.asleep; s++) { advance(H); yield; }
+    tank.balls = tank.balls.filter((b) => !b.dying);
+    for (const b of tank.balls) b.scale = 1;
+    if (!tank.asleep) { for (const b of tank.balls) { b.vx = b.vy = b.vz = 0; } snapDown(); tank.asleep = true; }
+    for (let k = 0; k < tank.cap && tank.balls.length && pileTop() > RIM; k++) {
+      const hi = alive().reduce((m, b) => (b.y + b.r > m.y + m.r ? b : m)); tank.balls.splice(tank.balls.indexOf(hi), 1); wake();
+      for (let q = 0; q < 12 * 120 && !tank.asleep; q++) { advance(H); yield; }
+    }
+    tank.asleep = true;
   };
+  /** Run a seed job for about `ms` milliseconds (at least one unit); true when it has finished. */
+  tank.seedWork = (job, ms) => {
+    const t0 = performance.now();
+    do { if (job.next().done) return true; } while (performance.now() - t0 < ms);
+    return false;
+  };
+  /** The whole seed at once (a test, or a caller that can afford it). */
+  tank.seed = (list) => { for (const _ of tank.seedJob(list)); };
   /** Run to rest now (reduced motion, a seed, or a ball that arrived while the shop was far away): nothing is ever shown in mid-air. */
   tank.settle = (maxSeconds = 14) => {
     for (let s = 0; s < maxSeconds * 60 && !tank.asleep; s++) advance(1 / 60);

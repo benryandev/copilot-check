@@ -44,3 +44,9 @@ test('the tank panes are a transparent, depth-write-free material that the merge
   const b = readFileSync('ecosystem/models/shop-crowdtime.glb'), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
   assert.ok(j.nodes.some((n) => n.name === 'tank_glass'), 'the glb has the panes');
 });
+
+test('the seed is sliced: the tick runs it about 3 ms a frame, nothing is drawn until it is done, and trades arriving meanwhile wait', () => {
+  assert.match(crowd, /const SEED_MS = 3;/); assert.match(crowd, /tank\.seedWork\(crowd\.job, SEED_MS\)/);
+  assert.match(crowd, /mesh\.count = 0/); assert.match(crowd, /crowd\.job\) \{ crowd\.tank\.queue\.push\(t\)/);
+  assert.doesNotMatch(crowd, /tank\.seed\(/, 'no all-at-once seed on the main thread');
+});
