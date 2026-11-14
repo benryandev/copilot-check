@@ -776,6 +776,7 @@ async function swapInModel(g, file, A, colliderIndex) {
       o.castShadow = false;
       return;
     }
+    if (o.name === "tank_glass") { o.material = tankGlass; o.castShadow = o.receiveShadow = false; o.renderOrder = 2; return; }
     if (o.name.startsWith("screen_") || o.name === "code_screen") {
       o.material = o.name === "code_screen" ? codeMaterial : tickerMaterial;
       o.castShadow = false;
@@ -890,6 +891,9 @@ const codeMaterial = new THREE.MeshBasicMaterial({ map: code.tex, toneMapped: fa
 let codeValues = {};
 
 // Clocks read the same in both themes: lit face, dark hands, unaffected by the scene lights
+// CrowdTime's tank panes (shop-crowdtime.glb, node tank_glass): a faint pale-blue sheen, nothing that hides the balls. Transparent, so merge.js
+// leaves it alone, and it draws after the opaque balls and walls; depthWrite off so the panes never hide each other or what is behind.
+const tankGlass = new THREE.MeshStandardMaterial({ color: 0xd9eefc, emissive: 0x1d2b36, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
 const clockFace = new THREE.MeshBasicMaterial({ color: 0xf4f1e8 });
 const clockHand = new THREE.MeshBasicMaterial({ color: 0x111111 });
 
