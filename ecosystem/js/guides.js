@@ -39,6 +39,14 @@ export const GUIDES = [
     "series": "start-here",
     "order": 4,
     "path": "/guides/your-first-trade/"
+  },
+  {
+    "slug": "trade-stocks-gold-oil",
+    "title": "Trade stocks, gold and oil on Strike: how the markets work",
+    "stop": "markets",
+    "series": "feature",
+    "order": 1,
+    "path": "/guides/trade-stocks-gold-oil/"
   }
 ];
 export const guidesForStop = (stopKey) => GUIDES.filter((g) => g.stop === stopKey);

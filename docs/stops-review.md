@@ -1,4 +1,4 @@
-# Ecosystem world: every sheet for review (generated 2026-11-14)
+# Ecosystem world: every sheet for review (generated 2026-11-20)
 
 Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 81 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
@@ -66,6 +66,8 @@ Strike lists USD-settled perpetuals in four groups. They are crypto (BTC, ETH, S
 - The live figure on this pad is the number of markets in trading status, read from Strike's public markets endpoint.
 
 Link: [Docs: Exchange Info](https://docs.strikefinance.org/api/market/rest-api/exchange-info) · [See the markets](https://app.strikefinance.org/trade/BTC) · live: Markets trading
+
+Guide: Trade stocks, gold and oil on Strike: how the markets work (/guides/trade-stocks-gold-oil/)
 
 ### Order types and fees
 

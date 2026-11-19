@@ -3,6 +3,8 @@
 :root.dark [data-stop="getting-started"] .guide-back { background-image: url(/ecosystem/guides/img/stills/getting-started-dark-960.jpg); }
 [data-stop="liquidations"] .guide-back { background-image: url(/ecosystem/guides/img/stills/liquidations-light-960.jpg); }
 :root.dark [data-stop="liquidations"] .guide-back { background-image: url(/ecosystem/guides/img/stills/liquidations-dark-960.jpg); }
+[data-stop="markets"] .guide-back { background-image: url(/ecosystem/guides/img/stills/markets-light-960.jpg); }
+:root.dark [data-stop="markets"] .guide-back { background-image: url(/ecosystem/guides/img/stills/markets-dark-960.jpg); }
 [data-stop="perpetuals"] .guide-back { background-image: url(/ecosystem/guides/img/stills/perpetuals-light-960.jpg); }
 :root.dark [data-stop="perpetuals"] .guide-back { background-image: url(/ecosystem/guides/img/stills/perpetuals-dark-960.jpg); }
 [data-stop="strike"] .guide-back { background-image: url(/ecosystem/guides/img/stills/strike-light-960.jpg); }
@@ -12,6 +14,8 @@
   :root.dark [data-stop="getting-started"] .guide-back { background-image: url(/ecosystem/guides/img/stills/getting-started-dark-1920.jpg); }
   [data-stop="liquidations"] .guide-back { background-image: url(/ecosystem/guides/img/stills/liquidations-light-1920.jpg); }
   :root.dark [data-stop="liquidations"] .guide-back { background-image: url(/ecosystem/guides/img/stills/liquidations-dark-1920.jpg); }
+  [data-stop="markets"] .guide-back { background-image: url(/ecosystem/guides/img/stills/markets-light-1920.jpg); }
+  :root.dark [data-stop="markets"] .guide-back { background-image: url(/ecosystem/guides/img/stills/markets-dark-1920.jpg); }
   [data-stop="perpetuals"] .guide-back { background-image: url(/ecosystem/guides/img/stills/perpetuals-light-1920.jpg); }
   :root.dark [data-stop="perpetuals"] .guide-back { background-image: url(/ecosystem/guides/img/stills/perpetuals-dark-1920.jpg); }
   [data-stop="strike"] .guide-back { background-image: url(/ecosystem/guides/img/stills/strike-light-1920.jpg); }

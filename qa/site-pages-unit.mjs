@@ -4,6 +4,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildAll, readGuides, localToday } from '../tools/site-pages.mjs';
 import { WORLD_ORIGIN, CHECK_ORIGIN } from '../tools/lib/routes.mjs';
+import { sortedGuides } from '../tools/lib/guide-render.mjs';
 import { competitionOpen } from '../tools/lib/competition-open.mjs';
 
 // The rules page, its sitemap line, its state key and its llms.txt heading exist once Circuito Enzo is open (qa/comp-pages-unit.mjs); these tests hold in both states
@@ -25,10 +26,10 @@ test('committed site pages match a fresh render (run: node tools/site-pages.mjs)
 const find = (files, p) => files.find((f) => f.path === p).content;
 const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-test('the world sitemap lists exactly the nine strikedrive.xyz pages, no track link, no duplicate-URL file', () => {
+test('the world sitemap lists exactly the strikedrive.xyz pages (four and the guides), no track link, no duplicate-URL file', () => {
   const xml = find(buildAll(), 'ecosystem/sitemap.xml');
   assert.deepEqual(locs(xml), [`${WORLD_ORIGIN}/`, `${WORLD_ORIGIN}/stops/`, `${WORLD_ORIGIN}/submit/`, `${WORLD_ORIGIN}/guides/`, ...slugs.map((s) => `${WORLD_ORIGIN}/guides/${s}/`), ...(OPEN ? [`${WORLD_ORIGIN}/competition/`] : [])]);
-  assert.equal(locs(xml).length, 9 + (OPEN ? 1 : 0));
+  assert.equal(locs(xml).length, 4 + slugs.length + (OPEN ? 1 : 0));
   for (const bad of ['?track=', '/ecosystem', '/test/', '/tools/', '/qa/', '/scripts/', '/paper', '404', 'robots.txt', 'llms.txt', 'sitemap.xml', 'strike.benryan']) assert.ok(!xml.includes(bad), bad);
   assert.ok(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(xml), 'lastmod is a date');
 });
@@ -82,7 +83,7 @@ test('the world\'s llms.txt lists the world, the stops page, the Lagoon and ever
   for (const bad of ['/test/', '/tools/', '/qa/', '/scripts/', 'referralCode']) assert.ok(!txt.includes(bad), bad);
   const guideSection = txt.slice(txt.indexOf('## Guides'));
   for (const g of Object.values(readGuides().guides)) assert.ok(guideSection.includes(`[${g.title}](`), `guide title ${g.slug}`);
-  const order = slugs.map((s) => guideSection.indexOf(`/guides/${s}/`));
+  const order = sortedGuides(readGuides().guides).map((g) => guideSection.indexOf(`/guides/${g.slug}/`)); // Start here first, then the feature guides
   assert.deepEqual(order, order.slice().sort((a, b) => a - b), 'guides in series order');
   assert.ok(txt.endsWith('\n') && !txt.includes('\n\n\n'), 'tidy');
 });
