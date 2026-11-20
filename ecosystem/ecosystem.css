@@ -136,7 +136,7 @@ body:has(#race-hud:not([hidden])) .hud-title { display: none; }
 /* While a sheet is open the HUD goes: the footer and driving buttons would only crowd its edges, and the corner
    panels read as live controls behind the backdrop (below ~1140px a 34rem sheet cut them mid-word as well). The
    sheet's own eyebrow names the district. */
-body:has(dialog[open]) :is(.hud-foot, .touch, .hud-top, .race-hud, .hud-prompt, .emote-row) { visibility: hidden; } /* the pad prompt too: at 1001 px it peeked out under the sheet's edge */
+body:has(dialog[open]) :is(.hud-foot, .touch, .hud-top, .race-hud, .hud-prompt, .emote-row, .ribbon) { visibility: hidden; } /* the pad prompt too: at 1001 px it peeked out under the sheet's edge */
 /* The phone tip in the intro only matters on touch screens; on a phone the intro keeps to the tip, Map view and the links */
 @media (pointer: fine) { .touch-tip { display: none; } }
 @media (max-width: 600px) { .intro-more { display: none; } }
@@ -553,8 +553,15 @@ body:has(#touch:not([hidden])) .arrive-key { display: none; }
 .hud-foot { transition: opacity 600ms ease, transform 600ms ease; }
 body.is-driving .hud-foot { opacity: 0; transform: translate(-50%, 0.5rem); transition-duration: 400ms; }
 body.is-driving .hud-foot a { pointer-events: none; }
+/* The Awwwards nominee ribbon (20 Nov 2026, for the judging window): a tab on the right edge that goes with the
+   footer while driving, so nothing sits over the road. Awwwards' own snippet is an inline style and an inline SVG,
+   which the CSP (style-src 'self') would drop, so the mark is a file and the placement lives here. */
+.ribbon { right: 0; top: 50%; transform: translateY(-50%); line-height: 0; transition: opacity 600ms ease, transform 600ms ease; }
+.ribbon img { display: block; width: 2.75rem; height: auto; }
+body.is-driving .ribbon { opacity: 0; pointer-events: none; transform: translate(0.5rem, -50%); transition-duration: 400ms; }
+@media (max-width: 600px) { .ribbon img { width: 2.125rem; } }
 body.is-arriving :is(.hud, .touch) { opacity: 0; pointer-events: none; transition: none; } /* gone at once; they fade back in */
-@media (prefers-reduced-motion: reduce) { .arrive, .hud, .touch, .stick-knob { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .arrive, .hud, .touch, .stick-knob, .ribbon { transition: none; } }
 /* The mark turns like the coin on HQ: two faces back to back, each hiding its reverse, so whichever face comes
    round shows the mark the right way (one flat image turned in 3D showed it mirrored for half of every turn) */
 .loader-coin { position: relative; width: 7.5rem; height: 7.5rem; transform-style: preserve-3d; animation: loader-turn 2.4s linear infinite; }
