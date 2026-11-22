@@ -128,7 +128,7 @@ export const PLINTH = { days: 30, minBar: 0.03 };
 export const STACKS = { slots: 8, low: 1e3, high: 1e6, floor: 0.2, min: 0.05, ringsCap: 48, ringFirst: 0.3, ringStep: 0.12, ringMinStep: 0.04 }; // $1K is a fifth of full height, $1M is full
 export const BEACON = { days: 30, minRung: 0.08, pulseSlow: 3, pulseFast: 0.5, fullCars: 8 };
 export const SERIES = { pollMs: 3_600_000, retryMs: 30_000 }; // the two daily series, once an hour
-export const COLLATERAL_NAMES = { ADA: "ADA", LP_SUNDAE_USDCx_USDM: "USDCx/USDM LP", SCALED_AAVE_V3_ETH_aUSDC: "aUSDC", sUSDrf: "sUSDrf", enzoBTC: "enzoBTC" }; // the Collateral sheets' names; an unknown key shows as itself
+export const COLLATERAL_NAMES = { ADA: "ADA", LP_SUNDAE_USDCx_USDM: "USDCx/USDM LP", SCALED_AAVE_V3_ETH_aUSDC: "aUSDC", sUSDrf: "sUSDrf", enzoBTC: "enzoBTC", LIDO_wstETH: "wstETH", sUSD1Plus: "sUSD1+" }; // the Collateral sheets' names; an unknown key shows as itself
 
 /** The API's [ts, symbol, usd] rows summed per day, ascending; a row whose figure is not a number is skipped. */
 export function dailyTotals(rows) {

@@ -157,6 +157,11 @@ test('pickSummary keeps the two counter figures, V1 added, and the two totals, V
   assert.deepEqual(V1_ALL_TIME, { users: 554, volumeUsd: 1061682439.61, liquidatedUsd: 23752738.47 }, "Strike's All Time page on 4 Nov 2026 less V2: 7,133 − 6,579, $1,930,626,375 − $868,943,936, $30,825,637 − $7,072,899");
   assert.equal(withV1(null, 5), null); assert.equal(withV1(NaN, 5), null); assert.equal(withV1(10, 5), 15);
 });
+test('pickCollateral names the Lido wstETH and Lorenzo sUSD1+ keys (wstETH: the API key since about 27 Nov 2026, was SHARES_LIDO_ETH_stETH)', () => {
+  const c = pickCollateral({ assets: { LIDO_wstETH: { total_collateral_units: '2', price: '2000', open_lines: 1 }, sUSD1Plus: { total_collateral_units: '0', price: '1.03', open_lines: 0 } } });
+  assert.deepEqual(c.map((a) => [a.key, a.name]), [['LIDO_wstETH', 'wstETH'], ['sUSD1Plus', 'sUSD1+']]);
+  assert.equal(collateralValues(c).collateralLines, 'wstETH 1 · sUSD1+ 0');
+});
 test('pickCollateral values the units, names the assets, sorts by value, and drops every rate and price field', () => {
   const c = pickCollateral(collateral);
   assert.deepEqual(c.map((a) => a.name), ['enzoBTC', 'sUSDrf', 'ADA', 'aUSDC', 'USDCx/USDM LP']);
