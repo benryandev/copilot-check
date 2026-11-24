@@ -642,7 +642,7 @@ export const STOPS = [
     summary: "ADA is Cardano's native coin. On Strike it can be deposited and swapped into a USD balance, or kept as ADA to back a Borrow & Earn credit line.",
     points: [
       "A collateral deposit keeps your ADA as ADA. A balance deposit exchanges it for spendable USD instead.",
-      "Collateral ADA is not staked and earns nothing by itself, but you keep its price exposure.",
+      "Strike's update of 24 November 2026 says ADA backing a credit line into the SLP vault now keeps earning its staking rewards. You keep its price exposure too.",
     ],
     live: ["lines:ADA"],
     docs: "https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn",
