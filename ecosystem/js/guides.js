@@ -47,6 +47,14 @@ export const GUIDES = [
     "series": "feature",
     "order": 1,
     "path": "/guides/trade-stocks-gold-oil/"
+  },
+  {
+    "slug": "copy-trading",
+    "title": "Copy trading on Strike: how to copy a trader, step by step",
+    "stop": "copy-trading",
+    "series": "feature",
+    "order": 2,
+    "path": "/guides/copy-trading/"
   }
 ];
 export const guidesForStop = (stopKey) => GUIDES.filter((g) => g.stop === stopKey);
