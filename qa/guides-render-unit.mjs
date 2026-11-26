@@ -28,7 +28,8 @@ test('guide page: head, dates on the page, JSON-LD Article + FAQPage, buttons, n
   assert.ok(html.includes('<main id="main" class="sheet guide-sheet">') && html.includes('<article class="guide-article">') && html.includes('<h1 id="guide-title">'));
   assert.ok(!/ style="/.test(html) && !/<script(?! type="application\/ld\+json")(?! src="\/src\/theme(-toggle)?\.js")/.test(html));
   assert.ok(!html.includes('{{') && !html.includes('Fact sources'));
-  assert.ok(html.includes('<meta property="og:image" content="https://strikedrive.xyz/ecosystem/guides/img/what-is-strike/cover.png">'));
+  assert.ok(html.includes('<meta property="og:image" content="https://strikedrive.xyz/ecosystem/guides/img/what-is-strike/og.png">'));
+  assert.ok(html.includes('<meta property="og:image:width" content="1200">') && html.includes('<meta property="og:image:height" content="630">'), 'link previews are 1.91:1');
   assert.ok(html.includes('<div class="table"><table>'), 'tables are wrapped for horizontal scroll');
   assert.ok(!html.includes('guide-toc'), 'a short guide has no table of contents');
   assert.ok(html.includes('id="theme-toggle"') && html.includes('/src/theme-toggle.js'));
@@ -63,4 +64,15 @@ test('guides.js module and guidesForStop', () => {
   assert.deepEqual(guidesForStop('perpetuals', Object.values(file.guides)).map((g) => g.slug), ['what-is-a-perp']);
   assert.deepEqual(guidesForStop('nowhere', file.guides), []);
   assert.equal(guidePath('x'), '/guides/x/'); assert.equal(longDate('2026-11-10'), '10 Nov 2026'); assert.equal(longDate('2026-01-02'), '2 Jan 2026');
+});
+
+test('every guide has its link-preview image: og.png at 1200x630', async () => {
+  const { pngDims } = await import('../tools/guide-check.mjs');
+  const guides = JSON.parse(readFileSync(new URL('../tools/lib/guides.json', import.meta.url)));
+  const list = Array.isArray(guides) ? guides : Object.values(guides.guides || guides);
+  assert.ok(list.length >= 7);
+  for (const g of list) {
+    const d = pngDims(readFileSync(new URL(`../ecosystem/guides/img/${g.slug}/og.png`, import.meta.url)));
+    assert.deepEqual(d, { width: 1200, height: 630 }, g.slug);
+  }
 });

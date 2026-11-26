@@ -85,6 +85,9 @@ export function renderGuidePage(g, { guides, stops, districts }) {
   const district = districts[stop.district];
   const canonical = `${WORLD_ORIGIN}${guidePath(g.slug)}`;
   const cover = `${WORLD_ORIGIN}/ecosystem/guides/img/${g.slug}/cover.png`;
+  // Link previews use og.png (1200x630, 1.91:1): X, Discord and Telegram crop the 5:2 cover and X lays the title
+  // over the bottom of the card. Rendered from the cover's design by design/infographics/render_og.mjs (Strike repo).
+  const og = `${WORLD_ORIGIN}/ecosystem/guides/img/${g.slug}/og.png`;
   const next = g.next ? list(guides).find((x) => x.slug === g.next) : null;
   const faqHtml = g.faq.map((f) => `        <h3>${esc(f.q)}</h3>\n        <p>${esc(f.a)}</p>`).join('\n');
   const toc = g.words >= 700 ? `      <nav class="guide-toc" aria-label="On this page"><p class="br-label">On this page</p><ol>\n${g.toc.map((t) => `        <li><a href="#${esc(t.id)}">${esc(t.title)}</a></li>`).join('\n')}\n      </ol></nav>\n` : '';
@@ -127,7 +130,7 @@ ${next ? `        <a class="br-button br-button--secondary" href="${guidePath(ne
     </article>`;
   return shell({
     title: `${g.title} · Strike guides`, description: g.subtitle, canonical, ogType: 'article',
-    ogImage: { url: cover, width: 1500, height: 600 }, ogAlt: g.title,
+    ogImage: { url: og, width: 1200, height: 630 }, ogAlt: g.title,
     extraMeta: `  <meta property="article:published_time" content="${g.published}">\n  <meta property="article:modified_time" content="${g.modified}">\n  <meta property="article:author" content="https://benryan.com.au">\n`,
     ld, stop: g.stop, districtName: district.name, eyebrow: 'Strike ecosystem · guide', main,
   });
