@@ -39,7 +39,7 @@ import { tint } from "./colours.js";
 import { buildRaceway, formatTime, boardPose, boardCanvas, boardMarker, boardIds, nearestBoard } from "./raceway.js";
 import { celebrationNote, raceTrackHere, placeName } from "./race-live-math.js";
 import { celebrateOnce, takeKey, heldKey, KEY_STORE } from "./race-post.js";
-import { setBoardKey } from "./race.js";
+import { setBoardKey, pageStage } from "./race.js";
 import { createSound } from "./sound.js";
 import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, raceLiveState, redrawRaceButtons, injectRaceLive, raceReset, raceError } from "./race-live.js";
 import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
@@ -1465,6 +1465,7 @@ export async function runWorld(entry) {
   let debugCam = false; // test hook: hold the camera still for overview shots
   let cineCam = null; // test hook (clips): called after the chase camera each frame to place the camera itself
   let arrival = null; // the opening flight owns the camera until it lands
+  let drove = false; // the first throttle press sends the "drive" funnel stage (race.js pageStage), once per page load
   function frame() {
     fps?.begin();
     const raw = clock.getDelta();
@@ -1473,6 +1474,7 @@ export async function runWorld(entry) {
     if (!paused) {
       const px = car.s.x, pz = car.s.z, wasAir = car.s.air;
       const info = stepCar(car, raceLocked() || focus.on ? NO_KEYS : keys, dt);
+      if (keys.up && !drove) { drove = true; pageStage("drive"); }
       if (info.event) car.lastEvent = info.event; // QA scripts read it
       { const j = jumpAt(px, pz) || jumpAt(px - info.fx, pz - info.fz); if (stuntTakeoff(wasAir, car.s.air, j, info.fx, info.fz)) stuntStart(j); } // off a stunt ramp, heading up it: the side-on camera
       brakeLights(car, keys.down && car.s.speed > 0.3 && !car.s.air, post.on, info.boost > 0);
@@ -1622,6 +1624,7 @@ export async function runWorld(entry) {
   else show($("intro"));
   if (!arrival) openEnter(); // no flight: at once (a flight opens it as it lands)
   $("loader").classList.add("is-done");
+  pageStage("loaded"); // the funnel: the page got past its loader
   setTimeout(() => $("loader").remove(), 450);
 
   // Test hook for automated checks (no effect on play)
