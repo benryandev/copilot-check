@@ -1,4 +1,4 @@
-# Ecosystem world: every sheet for review (generated 2026-11-25)
+# Ecosystem world: every sheet for review (generated 2026-11-26)
 
 Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 81 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
@@ -263,6 +263,8 @@ Mirror a lead trader on your own Strike account. Pick a Hyperliquid wallet or a 
 - There are two sizing modes, a fixed ratio of the lead's account or a fixed margin per entry. Copying starts when you subscribe.
 
 Link: [Docs: Copy Trading](https://docs.strikefinance.org/perpetuals/copy-trading) · live: Allocated to copies, Copy open interest
+
+Guide: Copy trading on Strike: how to copy a trader, step by step (/guides/copy-trading/)
 
 ### Points
 

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-20",
+  "generated": "2026-11-26",
   "guides": {
     "trade-stocks-gold-oil": {
       "slug": "trade-stocks-gold-oil",
@@ -84,6 +84,83 @@
       ],
       "html": "<h2 id=\"what-are-stock-gold-and-oil-perps\">What are stock, gold and oil perps?</h2>\n<p>A <strong>perp</strong> is a contract that follows a price and never expires. On Strike the same kind of contract covers Bitcoin, Nvidia, gold and crude oil. You go <strong>long</strong> to profit if the price rises, or <strong>short</strong> to profit if it falls. You never hold the share, the gold bar or the barrel.</p>\n<p>Strike lists 41 markets, and 24 of them are not crypto. The app groups them under a tab called <strong>TradFi</strong>, short for traditional finance.</p>\n<table>\n<thead><tr><th>Group</th><th>Markets on Strike</th><th>Top leverage</th></tr></thead>\n<tbody>\n<tr><td>Stocks</td><td>Nvidia, Tesla, Alphabet, AMD, Intel, Micron, Coinbase, Anthropic, SpaceX and more</td><td>20x, or 10x on a few</td></tr>\n<tr><td>Indices</td><td>S&amp;P 500, Nasdaq-100</td><td>50x and 40x</td></tr>\n<tr><td>Commodities</td><td>Gold, silver, WTI crude oil</td><td>20x</td></tr>\n</tbody>\n</table>\n<p>An <strong>index</strong> is a basket of shares tracked as one number. The S&amp;P 500 follows 500 large US companies, and the Nasdaq-100 leans towards technology.</p>\n<h3 id=\"how-do-they-differ-from-crypto-perps\">How do they differ from crypto perps?</h3>\n<p>In how they work, very little. They use the same order book system, the same US dollar balance and the same fees. <strong>Funding</strong>, a small payment between longs and shorts that keeps a perp close to the real price, is settled every hour, on the hour.</p>\n<p>The difference is the thing being followed. Shares, indices and commodities trade on exchanges that close overnight and at weekends. Strike's markets are open 24/7, so the perp keeps trading while the exchange is shut.</p>\n<h2 id=\"who-it-s-for\">Who it's for</h2>\n<ul>\n<li><strong>You trade crypto and want one account.</strong> A gold long and a Bitcoin short can sit side by side on one balance.</li>\n<li><strong>You have a view on a company or an index.</strong> Going short takes the same clicks as going long.</li>\n<li><strong>You want to hedge.</strong> A <strong>hedge</strong> is a trade that offsets another. Someone holding a lot of crypto might short the Nasdaq-100, or go long gold.</li>\n<li><strong>You copy traders.</strong> Plenty of Hyperliquid traders trade stocks and metals. Strike copies those trades when it lists the market.</li>\n</ul>\n<h2 id=\"how-to-trade-a-stock-gold-or-oil-perp\">How to trade a stock, gold or oil perp</h2>\n<ol>\n<li><strong>Open the market list.</strong> On the Trade page, click the market name at the top left, then the <strong>TradFi</strong> tab.</li>\n<li><strong>Pick a market.</strong> Gold is GOLD-USD, silver is SILVER-USD and oil is OIL-USD. Stocks use their ticker, such as NVDA-USD.</li>\n<li><strong>Set the margin mode and leverage</strong> at the top of the order panel. The badge beside each market in the list shows its top leverage.</li>\n<li><strong>Enter the order.</strong> Choose Market or Limit, Long/Buy or Short/Sell, and a size. Tick <strong>TP/SL</strong> to add a stop-loss.</li>\n<li><strong>Manage it in the Positions table.</strong> It sits beside any crypto positions and closes with the same Close button.</li>\n</ol>\n<figure><img src=\"/ecosystem/guides/img/trade-stocks-gold-oil/markets.png\" alt=\"The market list on Strike with the TradFi tab open: Alphabet, Anthropic, Micron, Intel, Nvidia, oil, the S&amp;P 500, AMD and the Nasdaq-100, each with a badge showing its top leverage\" width=\"1490\" height=\"750\" loading=\"lazy\"><figcaption>The market list on Strike with the TradFi tab open: Alphabet, Anthropic, Micron, Intel, Nvidia, oil, the S&amp;P 500, AMD and the Nasdaq-100, each with a badge showing its top leverage</figcaption></figure>\n<h2 id=\"a-worked-example\">A worked example</h2>\n<p><em>This is an example, not a suggestion.</em> Say you put $50 of margin behind an Nvidia long at 4x, which is a $200 position. If Nvidia rises 5%, the position gains about $10, and if it falls 5%, it loses about $10. That loss is a fifth of your margin.</p>\n<p>The base taker fee is 0.050% of the order's value. That is about 10 cents to open this trade and 10 cents to close it. Funding is paid or received each hour while the trade stays open.</p>\n<h2 id=\"things-worth-knowing\">Things worth knowing</h2>\n<ul>\n<li><strong>You do not own the share.</strong> A perp carries no shareholder rights and pays no dividends. It only follows the price.</li>\n<li><strong>The real market closes and the perp does not.</strong> News can land while the stock exchange is shut, and the price can move sharply when it reopens.</li>\n<li><strong>Leverage caps fall as size grows.</strong> The top figure applies to positions up to $50,000 on most of these markets. Larger positions get lower caps.</li>\n<li><strong>Check the leverage before the first order.</strong> The order panel showed 20x on gold when this was checked. The leverage guide explains why a lower setting leaves more room.</li>\n<li><strong>There is a minimum order.</strong> It was $5 or $10 on these markets, depending on the market.</li>\n<li><strong>Liquidation works the same way as on crypto.</strong> A leveraged position that moves far enough against you is closed, and the margin behind it is lost.</li>\n</ul>\n<h2 id=\"how-i-use-it\">How I use it</h2>\n<blockquote>\n<p>I do not trade by hand, so these markets reach me through copy trading. Traders I copy have opened Tesla, gold and silver positions, and they landed on the same account as the Bitcoin ones. I set my own leverage on those markets before the first copy, the same as for crypto.</p>\n</blockquote>\n<h2 id=\"next\">Next</h2>\n<ul>\n<li>New to these terms? Start with <a href=\"/guides/what-is-a-perp/\">What is a perp?</a> and <a href=\"/guides/long-short-leverage/\">Long, short and leverage</a></li>\n<li>Before using leverage: <a href=\"/guides/liquidation/\">Liquidation, and how to avoid it</a></li>\n<li>Official docs: <a href=\"https://docs.strikefinance.org/perpetuals/margin-tiers\" rel=\"noopener\">Margin Tiers</a> and <a href=\"https://docs.strikefinance.org/perpetuals/funding-rates\" rel=\"noopener\">Funding Rates</a></li>\n<li>Try it: <a href=\"https://app.strikefinance.org/trade/BTC?referralCode=BenRyan\" rel=\"noopener\">open Strike</a> (my referral link, 5% off fees)</li>\n</ul>",
       "inOneMinute": "<ul>\n<li><strong>What it is:</strong> Strike lists perps on big-name stocks, the S&amp;P 500 and Nasdaq-100, gold, silver and oil, next to its crypto markets.</li>\n<li><strong>Who it's for:</strong> crypto traders who want those markets on the account they already use, and anyone who wants to trade them outside share-market hours.</li>\n<li><strong>The one thing to know:</strong> a stock perp follows the share price, but it is not the share. You own no stock, and leverage can liquidate the position.</li>\n</ul>"
+    },
+    "copy-trading": {
+      "slug": "copy-trading",
+      "title": "Copy trading on Strike: how to copy a trader, step by step",
+      "subtitle": "How copying a Hyperliquid wallet or a Strike trader works, fixed ratio against fixed margin, the stop loss and caps that limit a copy. Strike guide F2.",
+      "series": "feature",
+      "order": 2,
+      "stop": "copy-trading",
+      "next": "",
+      "cover": "img/copy-trading/cover.png",
+      "published": "2026-11-26",
+      "checked": "2026-11-26",
+      "modified": "2026-11-26",
+      "hash": "f6ebdd594c051a53",
+      "words": 863,
+      "claims": [
+        "copy-start",
+        "margin-mode-default"
+      ],
+      "faq": [
+        {
+          "q": "Can I copy any Hyperliquid wallet?",
+          "a": "Yes, any wallet that isn't a vault. Only its trades in markets Strike lists are copied."
+        },
+        {
+          "q": "Does margin per trade cap my loss?",
+          "a": "No. It sets the size of each entry, and the stop loss in Advanced settings is what ends a copy at a loss you choose."
+        },
+        {
+          "q": "What happens if the trader I copy is liquidated?",
+          "a": "Your copy of that position closes by the same fraction. The copy stays active and keeps following their later trades."
+        },
+        {
+          "q": "Can I change a copy after I start it?",
+          "a": "You can change the amount, the caps and the markets at any time, and the changes apply to future entries. To change the mode, stop the copy and start a new one."
+        }
+      ],
+      "toc": [
+        {
+          "id": "in-one-minute",
+          "title": "In one minute"
+        },
+        {
+          "id": "what-is-copy-trading-on-strike",
+          "title": "What is copy trading on Strike?"
+        },
+        {
+          "id": "who-it-s-for",
+          "title": "Who it's for"
+        },
+        {
+          "id": "how-to-copy-a-trader",
+          "title": "How to copy a trader"
+        },
+        {
+          "id": "a-worked-example",
+          "title": "A worked example"
+        },
+        {
+          "id": "things-worth-knowing",
+          "title": "Things worth knowing"
+        },
+        {
+          "id": "questions-people-ask",
+          "title": "Questions people ask"
+        },
+        {
+          "id": "how-i-use-it",
+          "title": "How I use it"
+        },
+        {
+          "id": "next",
+          "title": "Next"
+        }
+      ],
+      "html": "<h2 id=\"what-is-copy-trading-on-strike\">What is copy trading on Strike?</h2>\n<p><strong>Copy trading</strong> follows a <strong>lead</strong>, the trader you copy, on your own account. When the lead's trade fills, Strike sends a matching market order on your account, usually within seconds. Copying starts from the moment you subscribe.</p>\n<p>You can copy two kinds of lead:</p>\n<ul>\n<li><strong>Hyperliquid wallets.</strong> Every trade on Hyperliquid, a large exchange, is public. Strike copies a wallet's trades in the markets it lists and skips the rest.</li>\n<li><strong>Strike traders.</strong> Every trade they make on Strike is copied, including fills of their stop-loss and take-profit orders.</li>\n</ul>\n<p>When the lead closes part of a position, your copy closes the same share of yours. That holds even when the lead is liquidated.</p>\n<h3 id=\"fixed-ratio-or-fixed-margin\">Fixed ratio or fixed margin</h3>\n<table>\n<thead><tr><th>Mode</th><th>You set</th><th>Each copied trade</th></tr></thead>\n<tbody>\n<tr><td>Fixed Ratio</td><td>A total allocation, such as $5,000</td><td>The same share of the lead's account. A lead with $100,000 buying 0.1 BTC means you buy 0.005 BTC.</td></tr>\n<tr><td>Fixed Margin</td><td>A margin per trade, such as $50</td><td>That margin times your leverage. $50 at 10x is a $500 position, whatever size the lead trades.</td></tr>\n</tbody>\n</table>\n<p>Fixed ratio sets your whole allocation aside while the copy runs. If the lead's account is far bigger than yours, some trades come out too small to place and are skipped. A <strong>ratio multiplier</strong> of 1x to 10x scales every copied trade up.</p>\n<p>Fixed margin sets nothing aside. Each new order the lead opens or adds to is a fresh full entry. If your balance can't cover one, it is skipped, not made smaller.</p>\n<h3 id=\"the-limits-in-advanced-settings\">The limits in Advanced settings</h3>\n<ul>\n<li><strong>Stop loss</strong> closes every position in the copy at market and stops copying once the copy's loss reaches the amount you set. Fast markets and funding can push the final loss past it.</li>\n<li><strong>Max total margin</strong> caps the margin the copy holds across all markets.</li>\n<li><strong>Max margin per symbol</strong> caps it in any one market.</li>\n<li><strong>Assets to copy</strong> lets you untick markets the copy must not open.</li>\n<li><strong>Minimum entry</strong> lifts small copied entries to a set value.</li>\n</ul>\n<p>An entry that would break a cap is skipped whole, and closes are never blocked.</p>\n<figure><img src=\"/ecosystem/guides/img/copy-trading/advanced-settings.png\" alt=\"Strike's Advanced settings screen for a copy: Minimum entry, Stop loss, Max total margin and Max margin per symbol in US dollars, then Assets to copy, Copy open positions on enter, Margin mode and leverage, and a Ratio multiplier from 1x to 10x\" width=\"848\" height=\"1328\" loading=\"lazy\"><figcaption>Strike's Advanced settings screen for a copy: Minimum entry, Stop loss, Max total margin and Max margin per symbol in US dollars, then Assets to copy, Copy open positions on enter, Margin mode and leverage, and a Ratio multiplier from 1x to 10x</figcaption></figure>\n<h2 id=\"who-it-s-for\">Who it's for</h2>\n<ul>\n<li><strong>You don't have time to watch charts.</strong> A copy trades while you work or sleep.</li>\n<li><strong>You're learning.</strong> You see an experienced trader's entries and exits on your own account.</li>\n<li><strong>You trade, but want a second strategy.</strong> Run the copy in a <strong>sub-account</strong>, a separate account with its own balance, beside your own trading.</li>\n</ul>\n<h2 id=\"how-to-copy-a-trader\">How to copy a trader</h2>\n<ol>\n<li><strong>Make a sub-account</strong> and move in only what you're willing to lose. New accounts start on cross margin, so set its default to <strong>isolated</strong> before the first copy.</li>\n<li><strong>Find a trader.</strong> Open <strong>Copy Trading</strong> and browse <strong>Discover</strong>, or search for a wallet address. Each profile shows the markets traded, a trading style and a copy score.</li>\n<li><strong>Pick a mode and a size,</strong> then open <strong>Advanced settings</strong> and set a stop loss and your caps.</li>\n<li><strong>Set your leverage</strong> under <strong>Margin mode &amp; leverage</strong> on the same screen. Copies use your leverage, not the lead's, and the first trade in a market locks it in for that position.</li>\n<li><strong>Confirm, then track it</strong> on your copy dashboard: every copied order, its positions and the profit or loss.</li>\n<li><strong>Stop</strong> when you want out. Stopping closes the copied positions at market and leaves your own trades alone.</li>\n</ol>\n<h2 id=\"a-worked-example\">A worked example</h2>\n<p><em>This is an example, not a suggestion.</em> You move $500 into a sub-account, set isolated margin and 5x leverage, and copy at $25 margin per trade. Each copied trade is a $125 position. A $100 max total margin means at most four are open at once, and a $75 stop loss ends the copy if it ever loses that much.</p>\n<p>If one trade moves 4% against you, it is down about $5. The $400 not in open trades stays in the account. Fees are left out to keep the sums simple.</p>\n<h2 id=\"things-worth-knowing\">Things worth knowing</h2>\n<ul>\n<li><strong>Margin per trade is not a loss cap.</strong> On cross margin, losses can go past it.</li>\n<li><strong>Copies can be skipped.</strong> It happens when your balance is short, a cap is reached or the size breaks a market's minimum. The copy keeps running.</li>\n<li><strong>Liquidations don't stop a copy.</strong> If one of your positions is liquidated, the lead's later trades are still copied. Only you, or the stop loss you set, can stop it.</li>\n<li><strong>Strike traders take 10% of your profit</strong> when you stop a copy in profit. Losses aren't shared, and Hyperliquid wallets take nothing.</li>\n<li><strong>Earlier subscribers fill first.</strong> When many people copy one lead, their orders go in the order they subscribed.</li>\n<li><strong>Some trades are never copied.</strong> Grid bot and TWAP orders, and trades in markets Strike doesn't list, are skipped.</li>\n<li><strong>Your results will differ from the lead's.</strong> Different size, leverage and timing give different numbers.</li>\n</ul>\n<h2 id=\"how-i-use-it\">How I use it</h2>\n<blockquote>\n<p>I don't trade by hand, so copy trading is how I use Strike. I copy Hyperliquid wallets on fixed margin, with every market set to isolated at low leverage before the first copy, and a cap per market and in total. Before I copy anyone I read their full trade history, and I decide in advance what losing run would make me stop.</p>\n</blockquote>\n<h2 id=\"next\">Next</h2>\n<ul>\n<li>New to these terms? Start with <a href=\"/guides/what-is-a-perp/\">What is a perp?</a> and <a href=\"/guides/long-short-leverage/\">Long, short and leverage</a></li>\n<li>Before copying with leverage: <a href=\"/guides/liquidation/\">Liquidation, and how to avoid it</a></li>\n<li>Check a wallet before you copy it: <a href=\"https://strike.benryan.com.au/\">Copilot Check</a> (my free tool)</li>\n<li>Official docs: <a href=\"https://docs.strikefinance.org/perpetuals/copy-trading\" rel=\"noopener\">Copy Trading</a> and <a href=\"https://docs.strikefinance.org/perpetuals/sub-accounts\" rel=\"noopener\">Sub-accounts</a></li>\n<li>Try it: <a href=\"https://app.strikefinance.org/trade/BTC?referralCode=BenRyan\" rel=\"noopener\">open Strike</a> (my referral link, 5% off fees)</li>\n</ul>",
+      "inOneMinute": "<ul>\n<li><strong>What it is:</strong> you pick a trader, and Strike places a matching trade on your account each time one of theirs fills.</li>\n<li><strong>Who it's for:</strong> people who would rather follow a trader they have checked than pick every trade themselves.</li>\n<li><strong>The one thing to know:</strong> a copy trades with your size, your leverage and your limits. Set them before the first trade, not after the first loss.</li>\n</ul>"
     },
     "what-is-strike": {
       "slug": "what-is-strike",

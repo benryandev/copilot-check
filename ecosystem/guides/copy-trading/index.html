@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copy trading on Strike: how to copy a trader, step by step · Strike guides</title>
+  <meta name="description" content="How copying a Hyperliquid wallet or a Strike trader works, fixed ratio against fixed margin, the stop loss and caps that limit a copy. Strike guide F2.">
+  <link rel="canonical" href="https://strikedrive.xyz/guides/copy-trading/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Strike Ecosystem">
+  <meta property="og:title" content="Copy trading on Strike: how to copy a trader, step by step · Strike guides">
+  <meta property="og:description" content="How copying a Hyperliquid wallet or a Strike trader works, fixed ratio against fixed margin, the stop loss and caps that limit a copy. Strike guide F2.">
+  <meta property="og:url" content="https://strikedrive.xyz/guides/copy-trading/">
+  <meta property="og:image" content="https://strikedrive.xyz/ecosystem/guides/img/copy-trading/cover.png">
+  <meta property="og:image:width" content="1500">
+  <meta property="og:image:height" content="600">
+  <meta property="og:image:alt" content="Copy trading on Strike: how to copy a trader, step by step">
+  <meta property="article:published_time" content="2026-11-26">
+  <meta property="article:modified_time" content="2026-11-26">
+  <meta property="article:author" content="https://benryan.com.au">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Copy trading on Strike: how to copy a trader, step by step · Strike guides">
+  <meta name="twitter:description" content="How copying a Hyperliquid wallet or a Strike trader works, fixed ratio against fixed margin, the stop loss and caps that limit a copy. Strike guide F2.">
+  <meta name="twitter:image" content="https://strikedrive.xyz/ecosystem/guides/img/copy-trading/cover.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://strikedrive.xyz/guides/copy-trading/#article","headline":"Copy trading on Strike: how to copy a trader, step by step","description":"How copying a Hyperliquid wallet or a Strike trader works, fixed ratio against fixed margin, the stop loss and caps that limit a copy. Strike guide F2.","image":"https://strikedrive.xyz/ecosystem/guides/img/copy-trading/cover.png","datePublished":"2026-11-26","dateModified":"2026-11-26","author":{"@type":"Person","name":"Ben Ryan","url":"https://benryan.com.au"},"publisher":{"@type":"Organization","name":"Copilot Check","url":"https://strike.benryan.com.au/"},"mainEntityOfPage":"https://strikedrive.xyz/guides/copy-trading/","isPartOf":{"@type":"WebSite","name":"Strike Ecosystem","url":"https://strikedrive.xyz/"},"inLanguage":"en","isAccessibleForFree":true,"wordCount":863,"about":{"@type":"Thing","name":"Strike Finance"}},{"@type":"FAQPage","@id":"https://strikedrive.xyz/guides/copy-trading/#faq","mainEntity":[{"@type":"Question","name":"Can I copy any Hyperliquid wallet?","acceptedAnswer":{"@type":"Answer","text":"Yes, any wallet that isn't a vault. Only its trades in markets Strike lists are copied."}},{"@type":"Question","name":"Does margin per trade cap my loss?","acceptedAnswer":{"@type":"Answer","text":"No. It sets the size of each entry, and the stop loss in Advanced settings is what ends a copy at a loss you choose."}},{"@type":"Question","name":"What happens if the trader I copy is liquidated?","acceptedAnswer":{"@type":"Answer","text":"Your copy of that position closes by the same fraction. The copy stays active and keeps following their later trades."}},{"@type":"Question","name":"Can I change a copy after I start it?","acceptedAnswer":{"@type":"Answer","text":"You can change the amount, the caps and the markets at any time, and the changes apply to future entries. To change the mode, stop the copy and start a new one."}}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Strike ecosystem","item":"https://strikedrive.xyz/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://strikedrive.xyz/guides/"},{"@type":"ListItem","position":3,"name":"Copy trading on Strike: how to copy a trader, step by step","item":"https://strikedrive.xyz/guides/copy-trading/"}]}]}</script>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/img/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/AtkinsonHyperlegibleNext-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/br-fonts.css">
+  <link rel="stylesheet" href="/css/br-tokens.css">
+  <link rel="stylesheet" href="/css/br-base.css">
+  <link rel="stylesheet" href="/css/br-components.css">
+  <link rel="stylesheet" href="/css/page.css">
+  <link rel="stylesheet" href="/ecosystem/ecosystem.css">
+  <link rel="stylesheet" href="/ecosystem/guides/guides.css">
+  <link rel="stylesheet" href="/ecosystem/guides/stills.css">
+  <script src="/src/theme.js"></script>
+</head>
+<body class="guide-page" data-stop="copy-trading">
+  <a class="skip" href="#main">Skip to the guide</a>
+  <div class="guide-back" aria-hidden="true"></div>
+  <header class="hud hud-top">
+    <div class="hud-title">
+      <p class="br-label">Strike ecosystem · guide</p>
+      <p class="hud-district">Earn &amp; Vaults</p>
+    </div>
+    <div class="hud-actions">
+      <a class="chip" href="/guides/">All guides</a>
+      <a class="chip" href="/">Drive</a>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark mode" id="theme-toggle">
+          <svg class="theme-toggle-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="theme-toggle-rays">
+              <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </g>
+            <path class="theme-toggle-path" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+          </svg>
+        </button>
+    </div>
+  </header>
+  <main id="main" class="sheet guide-sheet">
+    <article class="guide-article">
+      <p class="br-label">Strike guide</p>
+      <h1 id="guide-title">Copy trading on Strike: how to copy a trader, step by step</h1>
+      <p class="guide-sub">How copying a Hyperliquid wallet or a Strike trader works, fixed ratio against fixed margin, the stop loss and caps that limit a copy. Strike guide F2.</p>
+      <p class="guide-meta">Published 26 Nov 2026 · Facts checked 26 Nov 2026 · By <a href="https://benryan.com.au">Ben Ryan</a></p>
+      <p class="muted guide-disclosure">Not affiliated with Strike. Not financial advice.</p>
+      <section class="guide-minute">
+        <h2 id="in-one-minute">In one minute</h2>
+        <ul>
+<li><strong>What it is:</strong> you pick a trader, and Strike places a matching trade on your account each time one of theirs fills.</li>
+<li><strong>Who it's for:</strong> people who would rather follow a trader they have checked than pick every trade themselves.</li>
+<li><strong>The one thing to know:</strong> a copy trades with your size, your leverage and your limits. Set them before the first trade, not after the first loss.</li>
+</ul>
+      </section>
+      <nav class="guide-toc" aria-label="On this page"><p class="br-label">On this page</p><ol>
+        <li><a href="#in-one-minute">In one minute</a></li>
+        <li><a href="#what-is-copy-trading-on-strike">What is copy trading on Strike?</a></li>
+        <li><a href="#who-it-s-for">Who it's for</a></li>
+        <li><a href="#how-to-copy-a-trader">How to copy a trader</a></li>
+        <li><a href="#a-worked-example">A worked example</a></li>
+        <li><a href="#things-worth-knowing">Things worth knowing</a></li>
+        <li><a href="#questions-people-ask">Questions people ask</a></li>
+        <li><a href="#how-i-use-it">How I use it</a></li>
+        <li><a href="#next">Next</a></li>
+      </ol></nav>
+      <div class="guide-body">
+<h2 id="what-is-copy-trading-on-strike">What is copy trading on Strike?</h2>
+<p><strong>Copy trading</strong> follows a <strong>lead</strong>, the trader you copy, on your own account. When the lead's trade fills, Strike sends a matching market order on your account, usually within seconds. Copying starts from the moment you subscribe.</p>
+<p>You can copy two kinds of lead:</p>
+<ul>
+<li><strong>Hyperliquid wallets.</strong> Every trade on Hyperliquid, a large exchange, is public. Strike copies a wallet's trades in the markets it lists and skips the rest.</li>
+<li><strong>Strike traders.</strong> Every trade they make on Strike is copied, including fills of their stop-loss and take-profit orders.</li>
+</ul>
+<p>When the lead closes part of a position, your copy closes the same share of yours. That holds even when the lead is liquidated.</p>
+<h3 id="fixed-ratio-or-fixed-margin">Fixed ratio or fixed margin</h3>
+<div class="table"><table>
+<thead><tr><th>Mode</th><th>You set</th><th>Each copied trade</th></tr></thead>
+<tbody>
+<tr><td>Fixed Ratio</td><td>A total allocation, such as $5,000</td><td>The same share of the lead's account. A lead with $100,000 buying 0.1 BTC means you buy 0.005 BTC.</td></tr>
+<tr><td>Fixed Margin</td><td>A margin per trade, such as $50</td><td>That margin times your leverage. $50 at 10x is a $500 position, whatever size the lead trades.</td></tr>
+</tbody>
+</table></div>
+<p>Fixed ratio sets your whole allocation aside while the copy runs. If the lead's account is far bigger than yours, some trades come out too small to place and are skipped. A <strong>ratio multiplier</strong> of 1x to 10x scales every copied trade up.</p>
+<p>Fixed margin sets nothing aside. Each new order the lead opens or adds to is a fresh full entry. If your balance can't cover one, it is skipped, not made smaller.</p>
+<h3 id="the-limits-in-advanced-settings">The limits in Advanced settings</h3>
+<ul>
+<li><strong>Stop loss</strong> closes every position in the copy at market and stops copying once the copy's loss reaches the amount you set. Fast markets and funding can push the final loss past it.</li>
+<li><strong>Max total margin</strong> caps the margin the copy holds across all markets.</li>
+<li><strong>Max margin per symbol</strong> caps it in any one market.</li>
+<li><strong>Assets to copy</strong> lets you untick markets the copy must not open.</li>
+<li><strong>Minimum entry</strong> lifts small copied entries to a set value.</li>
+</ul>
+<p>An entry that would break a cap is skipped whole, and closes are never blocked.</p>
+<figure><img src="/ecosystem/guides/img/copy-trading/advanced-settings.png" alt="Strike's Advanced settings screen for a copy: Minimum entry, Stop loss, Max total margin and Max margin per symbol in US dollars, then Assets to copy, Copy open positions on enter, Margin mode and leverage, and a Ratio multiplier from 1x to 10x" width="848" height="1328" loading="lazy"><figcaption>Strike's Advanced settings screen for a copy: Minimum entry, Stop loss, Max total margin and Max margin per symbol in US dollars, then Assets to copy, Copy open positions on enter, Margin mode and leverage, and a Ratio multiplier from 1x to 10x</figcaption></figure>
+<h2 id="who-it-s-for">Who it's for</h2>
+<ul>
+<li><strong>You don't have time to watch charts.</strong> A copy trades while you work or sleep.</li>
+<li><strong>You're learning.</strong> You see an experienced trader's entries and exits on your own account.</li>
+<li><strong>You trade, but want a second strategy.</strong> Run the copy in a <strong>sub-account</strong>, a separate account with its own balance, beside your own trading.</li>
+</ul>
+<h2 id="how-to-copy-a-trader">How to copy a trader</h2>
+<ol>
+<li><strong>Make a sub-account</strong> and move in only what you're willing to lose. New accounts start on cross margin, so set its default to <strong>isolated</strong> before the first copy.</li>
+<li><strong>Find a trader.</strong> Open <strong>Copy Trading</strong> and browse <strong>Discover</strong>, or search for a wallet address. Each profile shows the markets traded, a trading style and a copy score.</li>
+<li><strong>Pick a mode and a size,</strong> then open <strong>Advanced settings</strong> and set a stop loss and your caps.</li>
+<li><strong>Set your leverage</strong> under <strong>Margin mode &amp; leverage</strong> on the same screen. Copies use your leverage, not the lead's, and the first trade in a market locks it in for that position.</li>
+<li><strong>Confirm, then track it</strong> on your copy dashboard: every copied order, its positions and the profit or loss.</li>
+<li><strong>Stop</strong> when you want out. Stopping closes the copied positions at market and leaves your own trades alone.</li>
+</ol>
+<h2 id="a-worked-example">A worked example</h2>
+<p><em>This is an example, not a suggestion.</em> You move $500 into a sub-account, set isolated margin and 5x leverage, and copy at $25 margin per trade. Each copied trade is a $125 position. A $100 max total margin means at most four are open at once, and a $75 stop loss ends the copy if it ever loses that much.</p>
+<p>If one trade moves 4% against you, it is down about $5. The $400 not in open trades stays in the account. Fees are left out to keep the sums simple.</p>
+<h2 id="things-worth-knowing">Things worth knowing</h2>
+<ul>
+<li><strong>Margin per trade is not a loss cap.</strong> On cross margin, losses can go past it.</li>
+<li><strong>Copies can be skipped.</strong> It happens when your balance is short, a cap is reached or the size breaks a market's minimum. The copy keeps running.</li>
+<li><strong>Liquidations don't stop a copy.</strong> If one of your positions is liquidated, the lead's later trades are still copied. Only you, or the stop loss you set, can stop it.</li>
+<li><strong>Strike traders take 10% of your profit</strong> when you stop a copy in profit. Losses aren't shared, and Hyperliquid wallets take nothing.</li>
+<li><strong>Earlier subscribers fill first.</strong> When many people copy one lead, their orders go in the order they subscribed.</li>
+<li><strong>Some trades are never copied.</strong> Grid bot and TWAP orders, and trades in markets Strike doesn't list, are skipped.</li>
+<li><strong>Your results will differ from the lead's.</strong> Different size, leverage and timing give different numbers.</li>
+</ul>
+
+      </div>
+      <section class="guide-faq">
+        <h2 id="questions-people-ask">Questions people ask</h2>
+        <h3>Can I copy any Hyperliquid wallet?</h3>
+        <p>Yes, any wallet that isn't a vault. Only its trades in markets Strike lists are copied.</p>
+        <h3>Does margin per trade cap my loss?</h3>
+        <p>No. It sets the size of each entry, and the stop loss in Advanced settings is what ends a copy at a loss you choose.</p>
+        <h3>What happens if the trader I copy is liquidated?</h3>
+        <p>Your copy of that position closes by the same fraction. The copy stays active and keeps following their later trades.</p>
+        <h3>Can I change a copy after I start it?</h3>
+        <p>You can change the amount, the caps and the markets at any time, and the changes apply to future entries. To change the mode, stop the copy and start a new one.</p>
+      </section>
+      <div class="guide-body">
+<h2 id="how-i-use-it">How I use it</h2>
+<blockquote>
+<p>I don't trade by hand, so copy trading is how I use Strike. I copy Hyperliquid wallets on fixed margin, with every market set to isolated at low leverage before the first copy, and a cap per market and in total. Before I copy anyone I read their full trade history, and I decide in advance what losing run would make me stop.</p>
+</blockquote>
+<h2 id="next">Next</h2>
+<ul>
+<li>New to these terms? Start with <a href="/guides/what-is-a-perp/">What is a perp?</a> and <a href="/guides/long-short-leverage/">Long, short and leverage</a></li>
+<li>Before copying with leverage: <a href="/guides/liquidation/">Liquidation, and how to avoid it</a></li>
+<li>Check a wallet before you copy it: <a href="https://strike.benryan.com.au/">Copilot Check</a> (my free tool)</li>
+<li>Official docs: <a href="https://docs.strikefinance.org/perpetuals/copy-trading" rel="noopener">Copy Trading</a> and <a href="https://docs.strikefinance.org/perpetuals/sub-accounts" rel="noopener">Sub-accounts</a></li>
+<li>Try it: <a href="https://app.strikefinance.org/trade/BTC?referralCode=BenRyan" rel="noopener">open Strike</a> (my referral link, 5% off fees)</li>
+</ul>
+      </div>
+      <p class="muted guide-disclosure">Not financial advice.</p>
+      <div class="sheet-actions">
+        <a class="br-button guide-drive" href="/?stop=copy-trading"><span class="br-button-label">Drive there</span></a>
+        <a class="br-button br-button--secondary" href="/guides/"><span class="br-button-label">All guides</span></a>
+      </div>
+    </article>
+  </main>
+  <footer class="hud hud-foot">
+    <span class="foot-live">Live data: Strike public API ·</span>
+    <span class="foot-credit">Made with <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a></span>
+    <span><span class="foot-long">Independent, not affiliated with Strike</span><span class="foot-short">Not affiliated with Strike</span></span>
+    <span class="foot-by">· Built by <a href="https://benryan.com.au" target="_blank" rel="noopener">Ben Ryan</a> · <a href="https://github.com/benryandev/copilot-check" target="_blank" rel="noopener">Source</a></span>
+  </footer>
+  <script src="/src/theme-toggle.js"></script>
+</body>
+</html>
