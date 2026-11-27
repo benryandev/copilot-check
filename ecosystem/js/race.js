@@ -575,6 +575,10 @@ export function setBoardKey(of, add) {
   }
 }
 
+// The two page stages that are not about a track (27 Nov 2026): "loaded" when the loader is done, "drive" at the first
+// throttle. Counted against the active track like "open", so one track's row reads as a funnel from the page load on.
+export function pageStage(kind) { if (kind === "loaded" || kind === "drive") countStage(kind); }
+
 export function initRace(h) {
   hooks = h;
   countStage("open");
