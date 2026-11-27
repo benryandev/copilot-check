@@ -16,6 +16,7 @@ import { buildWater, buildRiverBed, buildBridges, waterRing } from "./water.js";
 import { buildOverpass } from "./overpass.js";
 import { stuntPose, stuntLook, stuntStep, stuntTakeoff, stuntEase } from "./stunt-math.js";
 import { initStick } from "./stick.js";
+import { initGamepad } from "./gamepad.js";
 import { FOCUS, focusPose, focusBlend, nearBoard, atMarker } from "./focus-math.js";
 import { boardImage, shareBoard, shareCaption } from "./board-share.js";
 import { brandFor } from "./sponsor-math.js"; // the saved image's band in the track sponsor's colours, as the board's header
@@ -319,9 +320,15 @@ export async function runWorld(entry) {
     btn.addEventListener("contextmenu", (e) => e.preventDefault());
   });
   const stick = initStick($("stick"), keys); // the steering stick on the left of the touch bar (stick.js)
+  // A game controller (gamepad.js): the left stick steers in proportion like the touch stick, triggers drive, A opens a pad
+  const pad = initGamepad(keys, {
+    onA: () => { if (!anyOpen() && activePad) openStop(activePad.stop); },
+    onDrive: () => { if (focus.on && !anyOpen()) focusEnd(); }, // zoomed on the board: driving brings the camera back, as a key does
+  });
   function releaseKeys() {
     Object.keys(keys).forEach((k) => (keys[k] = false));
     stick.release();
+    pad.reset();
     document.querySelectorAll(".pad-btn").forEach((b) => b.classList.remove("is-down"));
   }
 
@@ -1471,6 +1478,7 @@ export async function runWorld(entry) {
     const raw = clock.getDelta();
     const dt = Math.min(raw, 1 / 30);
     const t = clock.elapsedTime;
+    pad.poll(anyOpen()); // a game controller, if one is connected; with a sheet open it lets go of the car as the keyboard does
     if (!paused) {
       const px = car.s.x, pz = car.s.z, wasAir = car.s.air;
       const info = stepCar(car, raceLocked() || focus.on ? NO_KEYS : keys, dt);
