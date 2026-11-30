@@ -1,6 +1,6 @@
-# Ecosystem world: every sheet for review (generated 2026-11-26)
+# Ecosystem world: every sheet for review (generated 2026-12-01)
 
-Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 81 stops. Empty Builders' Row plots and arcade cabinets are left out.
+Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 82 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
 ## Strike HQ
 
@@ -504,6 +504,17 @@ A visual explorer for trades on Strike. Each trade drops into a block as a ball 
 - Third-party project, listed after a basic check. It is not an endorsement, so look into it before you connect a wallet or an API key.
 
 Link: [Visit CrowdTime](https://crowdtime.io/) · [On X](https://x.com/crowdtrendz)
+
+### Snooze High
+
+A trading school and research lab. Work through the Academy, test strategy ideas on Strike's own price history in the Research Lab, practise with paper trading and read The First Bell, a daily market paper priced from Strike's marks.
+
+- Backtests run on Strike markets with mark price signals, fees and funding, and show the exact test dates before they start. Approved members can then let its bot trade a reviewed strategy on their own Strike account, with a budget and limits they set.
+- Sign in with a Cardano, Solana or EVM wallet by signing one message. No transaction or trading key is asked for at sign in. It is in beta, and some rooms are open only to holders of its Eternals NFTs.
+- Built by a long-time member of Strike's Discord. Submitted 1 Dec 2026 and checked against the live app.
+- Third-party project, listed after a basic check. It is not an endorsement, so look into it before you connect a wallet or an API key.
+
+Link: [Visit Snooze High](https://www.snoozehigh.com/) · [On X](https://x.com/SnoozeHighRH)
 
 ### The Feed Obelisk
 

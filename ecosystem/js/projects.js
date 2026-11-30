@@ -51,4 +51,18 @@ export const PROJECTS = [
     shape: "shopcrowdtime",
     logo: true,
   },
+  {
+    key: "snoozehigh",
+    name: "Snooze High",
+    summary: "A trading school and research lab. Work through the Academy, test strategy ideas on Strike's own price history in the Research Lab, practise with paper trading and read The First Bell, a daily market paper priced from Strike's marks.",
+    points: [
+      "Backtests run on Strike markets with mark price signals, fees and funding, and show the exact test dates before they start. Approved members can then let its bot trade a reviewed strategy on their own Strike account, with a budget and limits they set.",
+      "Sign in with a Cardano, Solana or EVM wallet by signing one message. No transaction or trading key is asked for at sign in. It is in beta, and some rooms are open only to holders of its Eternals NFTs.",
+      "Built by a long-time member of Strike's Discord. Submitted 1 Dec 2026 and checked against the live app.",
+    ],
+    site: "https://www.snoozehigh.com/",
+    x: "SnoozeHighRH",
+    shape: "shopsnoozehigh",
+    logo: true,
+  },
 ];
