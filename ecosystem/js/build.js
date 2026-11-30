@@ -399,7 +399,7 @@ const SHAPES = {
   },
   // Builders' Row shops with a model of their own (14 Nov 2026): the same blockout as every shop until the glb loads
   shopcheck: (g, A, stop) => SHAPES.shop(g, A, stop), shopwatch: (g, A, stop) => SHAPES.shop(g, A, stop), shopcopilot: (g, A, stop) => SHAPES.shop(g, A, stop),
-  shoptamtam: (g, A, stop) => SHAPES.shop(g, A, stop), shophizz: (g, A, stop) => SHAPES.shop(g, A, stop), shopcrowdtime: (g, A, stop) => SHAPES.shop(g, A, stop),
+  shoptamtam: (g, A, stop) => SHAPES.shop(g, A, stop), shophizz: (g, A, stop) => SHAPES.shop(g, A, stop), shopcrowdtime: (g, A, stop) => SHAPES.shop(g, A, stop), shopsnoozehigh: (g, A, stop) => SHAPES.shop(g, A, stop),
   // An empty plot waiting for a project: pegged-out ground, a sign and a cone
   plot(g, A, stop) {
     const ground = box(7, 0.08, 6, M.wood, 0, 0, 0);
@@ -710,7 +710,7 @@ const MODELS = {
   slpengine: "slp-engine.glb", stake: "stake.glb", // the monuments (Part B1)
   plinth: "chart-plinth.glb", stacks: "collateral-stacks.glb", beacon: "beacon.glb", // the monuments (Part B2)
   obelisk: "feed-obelisk.glb", pylons: "three-pylons.glb", orrery: "orrery.glb", // the monuments (Part B3)
-  shopcheck: "shop-check.glb", shopwatch: "shop-watch.glb", shopcopilot: "shop-copilot.glb", shoptamtam: "shop-tamtam.glb", shophizz: "shop-hizz.glb", shopcrowdtime: "shop-crowdtime.glb", // Builders' Row shops with their own building
+  shopcheck: "shop-check.glb", shopwatch: "shop-watch.glb", shopcopilot: "shop-copilot.glb", shoptamtam: "shop-tamtam.glb", shophizz: "shop-hizz.glb", shopcrowdtime: "shop-crowdtime.glb", shopsnoozehigh: "shop-snoozehigh.glb", // Builders' Row shops with their own building
   crate: "crate.glb", funding: "funding.glb", // Daily Crates and Funding rates (14 Nov 2026)
 };
 // Models whose front was built facing another way: turn them so it faces the pad (+z)

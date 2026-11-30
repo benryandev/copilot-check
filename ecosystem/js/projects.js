@@ -62,6 +62,7 @@ export const PROJECTS = [
     ],
     site: "https://www.snoozehigh.com/",
     x: "SnoozeHighRH",
+    shape: "shopsnoozehigh",
     logo: true,
   },
 ];
