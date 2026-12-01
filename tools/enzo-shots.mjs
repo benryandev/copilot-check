@@ -10,7 +10,7 @@
 // from any worktree (a later grandstand, say).
 //
 // The cars. Ours is the world's own car on its own physics, steered round the lap optimiser's floor line
-// (qa/fixtures/lapsim/line-enzo-39359.json) by the lap simulator's pure-pursuit controller (tools/lapsim/sim.mjs runLap) with
+// (qa/fixtures/lapsim/line-enzo-38963.json) by the lap simulator's pure-pursuit controller (tools/lapsim/sim.mjs runLap) with
 // the line's throttle, so it takes the bridge's levels as a player's car does (car.js latches the deck from the embankment and
 // the ground from beneath). The second car, "Juno", is a stood-in visitor (peersInject) moved along the same line a fixed lap
 // distance ahead of ours, with its deck level sent as a pose on the deck sends it (l: 1, peers.js movePeer), so the world's own
@@ -19,7 +19,7 @@ import { createKit } from './cine.mjs';
 import { readFileSync, copyFileSync, mkdirSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const LINE = JSON.parse(readFileSync(new URL('../qa/fixtures/lapsim/line-enzo-39359.json', import.meta.url), 'utf8'));
+const LINE = JSON.parse(readFileSync(new URL('../qa/fixtures/lapsim/line-enzo-38963.json', import.meta.url), 'utf8'));
 const args = process.argv.slice(2);
 const sizeArg = args.find((a) => a.startsWith('--size=')), sized = !!sizeArg;
 const SIZE = sized ? sizeArg.slice(7).split('x').map(Number) : [1920, 1080];
