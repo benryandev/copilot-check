@@ -2,7 +2,7 @@
 
 > A drivable 3D map of the Strike Finance ecosystem, and plain-English guides to Strike, a perpetuals exchange on Cardano that mirrors Hyperliquid wallets.
 
-Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The map reads Strike's public API in the browser and stores nothing about a visitor. Made by the same author as Copilot Check (https://strike.benryan.com.au/), a tool that checks a Hyperliquid wallet before it is copied on Strike. Source: https://github.com/benryandev/copilot-check.
+Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The map reads Strike's public API in the browser and stores nothing about a visitor, apart from competition entries (a board name, an X handle and a wallet address, deleted on 31 January 2027). Made by the same author as Copilot Check (https://strike.benryan.com.au/), a tool that checks a Hyperliquid wallet before it is copied on Strike. Source: https://github.com/benryandev/copilot-check.
 
 ## The ecosystem world
 
@@ -12,6 +12,10 @@ Built by Ben Ryan. Not affiliated with Strike Finance. Not financial advice. The
 ## Tracks
 
 - [The Lagoon](https://strikedrive.xyz/?track=lagoon): A timed lap on tarmac and dirt with a jump over the water, in the world's northeast, reached by a road from Collateral & Stablecoins.
+
+## Competition
+
+- [Fastest-lap competition rules](https://strikedrive.xyz/competition/): the rules, the close, the prize and what an entry keeps for the fastest-lap competition, with a link that opens the track.
 
 ## Guides
 

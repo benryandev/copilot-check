@@ -58,7 +58,7 @@
       "status": 301
     },
     {
-      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)/(?:index\\.html)?$",
+      "src": "^/ecosystem/(stops|submit|guides|competition)((?:/[^/.]+)*)/(?:index\\.html)?$",
       "has": [
         {
           "type": "host",
@@ -72,7 +72,7 @@
       "status": 301
     },
     {
-      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)$",
+      "src": "^/ecosystem/(stops|submit|guides|competition)((?:/[^/.]+)*)$",
       "has": [
         {
           "type": "host",
@@ -112,7 +112,7 @@
       "status": 301
     },
     {
-      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)/(?:index\\.html)?$",
+      "src": "^/ecosystem/(stops|submit|guides|competition)((?:/[^/.]+)*)/(?:index\\.html)?$",
       "has": [
         {
           "type": "host",
@@ -125,7 +125,7 @@
       "status": 301
     },
     {
-      "src": "^/ecosystem/(stops|submit|guides)((?:/[^/.]+)*)$",
+      "src": "^/ecosystem/(stops|submit|guides|competition)((?:/[^/.]+)*)$",
       "has": [
         {
           "type": "host",
@@ -138,7 +138,7 @@
       "status": 301
     },
     {
-      "src": "^/(stops|submit|guides)((?:/[^/.]+)*)/index\\.html$",
+      "src": "^/(stops|submit|guides|competition)((?:/[^/.]+)*)/index\\.html$",
       "has": [
         {
           "type": "host",
@@ -161,7 +161,7 @@
       "dest": "/ecosystem/index.html"
     },
     {
-      "src": "^/(stops|submit|guides)((?:/[^/.]+)*)/?$",
+      "src": "^/(stops|submit|guides|competition)((?:/[^/.]+)*)/?$",
       "has": [
         {
           "type": "host",

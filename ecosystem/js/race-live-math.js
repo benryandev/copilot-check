@@ -43,7 +43,7 @@ export function raceErrNote(m) {
 
 // ── Live races on any track (7 Nov 2026) ──
 /** The tracks the room races on (copilot-watch src/world.js WORLD_RACE_TRACKS): a race opens on the host's active track. */
-export const LIVE_TRACKS = Object.freeze(["realfi-v1", "lagoon-v2"]);
+export const LIVE_TRACKS = Object.freeze(["realfi-v1", "lagoon-v2", "enzo-v1"]);
 /** The track of a race.open or ok.race: its own, or RealFi from a room that sends none (a room from before tracks). */
 export const liveTrackOf = (m) => (typeof m?.track === "string" && m.track ? m.track : "realfi-v1");
 /** The race track the car is on for the Race button: `here` (racewayOf the car) when it is also the active track and the room

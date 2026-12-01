@@ -1,6 +1,6 @@
-# Ecosystem world: every sheet for review (generated 2026-12-01)
+# Ecosystem world: every sheet for review (generated 2026-12-02)
 
-Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 82 stops. Empty Builders' Row plots and arcade cabinets are left out.
+Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 83 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
 ## Strike HQ
 
@@ -824,6 +824,20 @@ A time-trial track in the RealFi colours, out past Partners & Integrations. Cros
 - The fastest lap on the board drives beside you as a ghost, with the leader's name over it. Laps posted before ghosts existed are rebuilt from their checkpoint times, so that ghost follows the centreline at the right pace.
 
 Link: [Visit RealFi](https://realfi.co)
+
+## Circuito Enzo
+
+A figure 8 time-trial track with a bridge, west of the river.
+
+### Circuito Enzo
+
+A time-trial track west of the river, dressed in the colours of enzoBTC, a bitcoin-backed token from Lorenzo Protocol that Strike accepts as Borrow & Earn collateral. It is a figure 8 of 1,181 m where the track crosses itself on a bridge.
+
+- The lap has ten checkpoints. Take them in order and cross the start line again to finish. You drive over the bridge once and under it once.
+- It runs on tarmac and dirt, with a walled hairpin and a boost ramp. A road from Token & Governance leads to it.
+- enzoBTC has its own pad in Collateral & Stablecoins. This track is independent and not affiliated with Strike or Lorenzo.
+
+Link: [Drive Circuito Enzo](/?track=enzo)
 
 ## Fill Yard
 

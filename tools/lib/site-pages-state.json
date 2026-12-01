@@ -4,12 +4,12 @@
     "lastmod": "2026-11-07"
   },
   "strikedrive.xyz/": {
-    "hash": "fb05fda4322d1a38",
-    "lastmod": "2026-12-01"
+    "hash": "a27b8ab8d1396016",
+    "lastmod": "2026-12-02"
   },
   "strikedrive.xyz/stops/": {
-    "hash": "1032f999ec16ac43",
-    "lastmod": "2026-12-01"
+    "hash": "8166cc61ed1c220c",
+    "lastmod": "2026-12-02"
   },
   "strikedrive.xyz/submit/": {
     "hash": "b67d7e9f2036d4e5",
@@ -46,5 +46,9 @@
   "strikedrive.xyz/guides/your-first-trade/": {
     "hash": "dbf5d76338d039a1",
     "lastmod": "2026-11-26"
+  },
+  "strikedrive.xyz/competition/": {
+    "hash": "e00f2b3fde0b9fd9",
+    "lastmod": "2026-12-02"
   }
 }

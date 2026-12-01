@@ -74,8 +74,8 @@ test('the record note names the venue, and the hub keeps "the Raceway"', () => {
 import { LIVE_TRACKS, liveTrackOf, raceTrackHere, placeName, inviteText, gridNote, gridPlacement } from '../ecosystem/js/race-live-math.js';
 import * as T from '../ecosystem/js/terrain.js';
 
-test('the live race tracks are RealFi and the Lagoon, as the room has them; a race with no track is RealFi (an older room)', () => {
-  assert.deepEqual([...LIVE_TRACKS], ['realfi-v1', 'lagoon-v2']); assert.ok(Object.isFrozen(LIVE_TRACKS));
+test('the live race tracks are RealFi, the Lagoon and Circuito Enzo, as the room has them; a race with no track is RealFi (an older room)', () => {
+  assert.deepEqual([...LIVE_TRACKS], ['realfi-v1', 'lagoon-v2', 'enzo-v1']); assert.ok(Object.isFrozen(LIVE_TRACKS));
   assert.equal(liveTrackOf({ track: 'lagoon-v2' }), 'lagoon-v2');
   assert.equal(liveTrackOf({ track: 'realfi-v1' }), 'realfi-v1');
   for (const m of [{}, { track: '' }, { track: 7 }, { track: null }, null]) assert.equal(liveTrackOf(m), 'realfi-v1', JSON.stringify(m));
