@@ -273,7 +273,10 @@ test("the lap sheet's eyebrow names the lap's track while the entry button is on
   const c = compSrc(), b = fnBody(c, 'function button(id = COMP.track)');
   assert.match(fnBody(c, 'function restoreEyebrow()'), /document\.querySelectorAll\("\[data-eyebrow-was\]"\)\.forEach\(\(e\) => \{ if \(e\.textContent === COPY\.eyebrow\) e\.textContent = e\.dataset\.eyebrowWas; delete e\.dataset\.eyebrowWas; \}\);/);
   assert.match(b, /eb\.dataset\.eyebrowWas = eb\.textContent; eb\.textContent = COPY\.eyebrow;/);
-  assert.ok(b.indexOf('restoreEyebrow();') >= 0 && b.indexOf('restoreEyebrow();') < b.indexOf('if (!entryShown(s)) return null;'), 'put back on every lap sheet, whatever its track or state');
+  assert.ok(b.indexOf('clearLapExtras();') >= 0 && b.indexOf('clearLapExtras();') < b.indexOf('if (!entryShown(s)) return null;'), 'put back on every lap sheet, whatever its track or state');
+  const x = fnBody(c, 'function clearLapExtras()'); // 2 Dec 2026: the Map card's redraw after a post leaves the open lap sheet's note and eyebrow alone
+  assert.match(x, /if \(document\.getElementById\("race"\)\?\.open\) return;/);
+  assert.ok(x.indexOf('return;') < x.indexOf('.entry-lap-note') && x.indexOf('.entry-lap-note') < x.indexOf('restoreEyebrow();'));
 });
 test('a click on the backdrop cannot close the entry sheet while it saves; the runner\'s backdrop rule is unchanged for every sheet (site re-review N1)', () => {
   assert.match(compSrc(), /d\.addEventListener\("click", \(e\) => \{ if \(busy && e\.target === d\) e\.stopImmediatePropagation\(\); \}, \{ capture: true \}\);/);

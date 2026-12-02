@@ -209,7 +209,7 @@ test('the sheet names its organiser, says a public address is enough, and says w
 import { doneLines, lapNote, nextStep, afterNotEntered, NAME_MAX, refusalCodes } from '../ecosystem/js/comp-math.js';
 test('the winner line and the lap notes read as given', () => {
   assert.equal(COPY.winner, 'The fastest lap on the board at the close wins, after a check of the top five.');
-  assert.equal(lapNote('form'), 'Posting a lap does not enter you. Enter once on this device and every lap it posts counts.');
+  assert.equal(lapNote('form'), 'The fastest lap at 00:00 UTC on 16 December 2026 wins 500 STRIKE. Posting a lap does not enter you. Enter once on this device and every lap it posts counts.');
   assert.equal(lapNote('entered'), 'This device is entered, so this lap counts once it is posted.');
   assert.equal(lapNote('corrections'), lapNote('entered'));
   for (const s of ['hidden', 'closed', 'nostore']) assert.equal(lapNote(s), null, s);
@@ -255,4 +255,15 @@ test('the stale not-entered rule: cleared only on two false answers two minutes 
 });
 test('the rate line says plainly that nothing was saved', () => {
   assert.equal(COPY.rate, 'Too many entries or ADA handle checks came from this network today, so this one was not saved. Try again tomorrow.');
+});
+
+import { NUDGE, nudgeOk } from '../ecosystem/js/comp-math.js';
+test('the nudge after a lap (2 Dec 2026): only for a device that can enter and has not, until Not now, never over something else', () => {
+  assert.equal(NUDGE.text, 'Nice lap. Enter the competition to race for 500 STRIKE');
+  assert.deepEqual([NUDGE.go, NUDGE.no], ['Enter', 'Not now']);
+  assert.equal(nudgeOk({ state: 'form', dismissed: false, busy: false }), true);
+  for (const s of ['hidden', 'entered', 'corrections', 'closed', 'nostore']) assert.equal(nudgeOk({ state: s, dismissed: false, busy: false }), false, s);
+  assert.equal(nudgeOk({ state: 'form', dismissed: true, busy: false }), false, 'Not now ends it for the page load');
+  assert.equal(nudgeOk({ state: 'form', dismissed: false, busy: true }), false, 'a sheet, a lap or another card holds the screen');
+  assert.ok(NUDGE.afterMs > 0 && NUDGE.forMs >= 10_000);
 });

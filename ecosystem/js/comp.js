@@ -4,7 +4,7 @@
 // is made here on first use and appended to the body, so ecosystem/index.html and every generated page stay as they were.
 // Every way in (the stop sheet's, the lap sheet's and the Map card's buttons, ?enter=1) asks state() first, which is sheetState.
 // No DOM is touched at the top level, so node imports this for qa/comp-wiring-unit.mjs.
-import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, doneLines, lapNote, enteredLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit, afterNotEntered } from "./comp-math.js";
+import { COMP, LABELS, RULES, KEPT_NOTE, COPY, checkEntry, closeText, confirmLine, confirmFor, doneLines, lapNote, enteredLine, elide, entryShown, entryBody, nextStep, sheetState, previewOn, previewInit, afterNotEntered, NUDGE, nudgeOk } from "./comp-math.js";
 import { API, deviceToken } from "./race-post.js";
 import { visitorFlags } from "./track-math.js";
 
@@ -28,8 +28,9 @@ const device = () => { try { return deviceToken(localStorage); } catch { return 
 /** `show` is the runner's show(dialog); `register(dialog)` adds the new sheet to the runner's list (pause, backdrop, data-close);
  *  `track()` is Circuito Enzo's track definition; `getName()` the board name last used here, `setName(name)` keeps the entry's
  *  name as the one laps post under; `key` the organiser's key the page holds (race-post.js heldKey) or null; `setBoardKey` is
- *  race.js's, given the key when there is one. Returns { open, state, button }. */
-export function initComp({ show, register, track, key = null, getName = () => "", setName = () => {}, setBoardKey = null }) {
+ *  race.js's, given the key when there is one; `busy()` is true while something else holds the screen (a sheet, a lap under
+ *  way, another card), for the nudge. Returns { open, state, button }. */
+export function initComp({ show, register, track, key = null, getName = () => "", setName = () => {}, setBoardKey = null, busy: screenBusy = () => false }) {
   const t = () => (typeof track === "function" ? track() : track);
   if (key && setBoardKey) setBoardKey((tr) => (previewOn(tr, key, visitorFlags()) ? key : null), previewInit);
   const reqInit = (init) => (previewOn(t(), key, visitorFlags()) ? previewInit(init, key) : init);
@@ -341,16 +342,23 @@ export function initComp({ show, register, track, key = null, getName = () => ""
   function restoreEyebrow() {
     document.querySelectorAll("[data-eyebrow-was]").forEach((e) => { if (e.textContent === COPY.eyebrow) e.textContent = e.dataset.eyebrowWas; delete e.dataset.eyebrowWas; });
   }
+  // A note from an earlier lap sheet goes with its button, and the eyebrow it set comes back; not while the lap sheet is open,
+  // when the call is the Map card's redraw (a posted lap redraws the board) and the open sheet's note must stay (2 Dec 2026)
+  function clearLapExtras() {
+    if (document.getElementById("race")?.open) return;
+    document.querySelectorAll(".entry-lap-note").forEach((n) => n.remove());
+    restoreEyebrow();
+  }
   /** A button that opens the sheet for track `id` (the competition's only), or null when the view shows none (hidden, closed). */
   function button(id = COMP.track) {
-    document.querySelectorAll(".entry-lap-note").forEach((n) => n.remove()); // a note from an earlier lap sheet goes with its button
-    restoreEyebrow(); // and the lap sheet's eyebrow it set
+    clearLapExtras();
     const s = state();
     if (!entryShown(s)) return null;
     if (id !== COMP.track) return null;
     const b = btn(buttonLabel(s));
     b.addEventListener("click", () => open(b.closest("dialog")));
     buttons.add(b);
+    if (s === "form") b.dataset.promote = "1"; // race.js makes it the lap sheet's main button once the lap is posted
     // On the lap sheet (race.js puts the button in place as soon as this returns), one line beside it: posting a lap does not
     // enter, or this device is entered. Made here, so nothing the plain visitor loads says it
     const note = lapNote(s);
@@ -358,11 +366,46 @@ export function initComp({ show, register, track, key = null, getName = () => ""
       const sheet = b.isConnected ? b.closest("#race") : null;
       if (!sheet) return;
       if (note) b.after(el("p", { className: "muted entry-lap-note", textContent: note }));
+      if (s === "form") sheet.addEventListener("close", nudgeSoon, { once: true }); // a lap done here and no entry: the reminder card
       // The eyebrow names the lap's track (a Map "Post my best" lap sheet otherwise names the track the car is on)
       const eb = sheet.querySelector("[data-track-name]");
       if (eb && !eb.dataset.eyebrowWas) { eb.dataset.eyebrowWas = eb.textContent; eb.textContent = COPY.eyebrow; }
     });
     return b;
+  }
+
+  // ── The nudge: after a lap sheet here closes with no entry on this device, a card like the live race invite (Ben, 2 Dec
+  // 2026). Enter opens the sheet; Not now ends it for this page load; otherwise it goes after NUDGE.forMs or when a sheet,
+  // a lap or another card takes the screen, and comes back after the next lap.
+  let nudgeCard = null, nudgeNo = false, nudgeTimer = 0, nudgeWatch = 0;
+  const otherCard = () => [...document.querySelectorAll(".hud-prompt")].some((c) => c !== nudgeCard && !c.hidden);
+  const busyNow = () => screenBusy() || !!document.querySelector("dialog[open]") || otherCard();
+  function hideNudge() {
+    clearTimeout(nudgeTimer);
+    clearInterval(nudgeWatch);
+    if (nudgeCard) nudgeCard.hidden = true;
+  }
+  function buildNudge() {
+    const go = el("button", { type: "button", className: "chip chip--fill", textContent: NUDGE.go });
+    const no = el("button", { type: "button", className: "chip", textContent: NUDGE.no });
+    go.addEventListener("click", () => { hideNudge(); open(); });
+    no.addEventListener("click", () => { nudgeNo = true; hideNudge(); });
+    nudgeCard = el("div", { className: "hud hud-prompt race-invite", id: "comp-nudge", hidden: true },
+      el("div", { className: "prompt-card race-invite-card" },
+        el("span", { className: "prompt-text" }, el("span", { className: "prompt-eyebrow", textContent: COPY.eyebrow }), el("span", { className: "prompt-name", textContent: NUDGE.text })),
+        el("span", { className: "race-invite-actions" }, go, no)));
+    nudgeCard.setAttribute("role", "status");
+    document.body.append(nudgeCard);
+  }
+  function nudgeSoon() {
+    hideNudge();
+    nudgeTimer = setTimeout(() => {
+      if (!nudgeOk({ state: state(), dismissed: nudgeNo, busy: busyNow() })) return;
+      if (!nudgeCard) buildNudge();
+      nudgeCard.hidden = false;
+      const until = Date.now() + NUDGE.forMs;
+      nudgeWatch = setInterval(() => { if (busyNow() || Date.now() > until || state() !== "form") hideNudge(); }, 400);
+    }, NUDGE.afterMs);
   }
 
   return { open, state, button };

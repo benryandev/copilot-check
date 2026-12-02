@@ -321,7 +321,14 @@ async function postLap(entry, retried = false) {
     }, entry.track));
     const body = await res.json().catch(() => ({}));
     if (res.ok && body.ok) {
-      if (finished && finished.track === entry.track && entry.ms === finished.ms) { finished.posted = true; $("race-form").hidden = true; }
+      if (finished && finished.track === entry.track && entry.ms === finished.ms) {
+        finished.posted = true;
+        $("race-form").hidden = true;
+        // The lap is on the board: an extra button that asks to be the next step (the extra sheet's, data-promote) takes the
+        // main button's look, so the sheet is not five grey buttons
+        const next = $("race").querySelector(".entry-open[data-promote]");
+        if (next) next.classList.remove("br-button--secondary");
+      }
       const was = bestOf(entry.track), nb = markPosted(was, entry.ms);
       if (nb !== was) setBest(entry.track, nb);
       showOffer();

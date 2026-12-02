@@ -808,6 +808,7 @@ export async function runWorld(entry) {
     if (!m) return null;
     comp = m.initComp({
       show: (d) => show(d), register: registerSheet, track: extraTrack, key: held, setBoardKey,
+      busy: () => anyOpen() || lapRunning(), // the nudge waits for the screen to be free (comp.js)
       getName: () => { try { return JSON.parse(localStorage.getItem("eco-race-name")) || ""; } catch { return ""; } },
       setName: (name) => { try { localStorage.setItem("eco-race-name", JSON.stringify(name)); } catch {} $("race-name").value = name; }, // the entry's name is the one its laps post under (race.js NAME_KEY)
     });

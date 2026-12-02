@@ -268,10 +268,23 @@ export function afterNotEntered({ now, savedAt = null, noAt = null }) {
 
 /** The lap sheet's line beside the entry button, for sheetState `s`: whether posting this lap enters (it does not), or null. */
 export function lapNote(s) {
-  if (s === "form") return "Posting a lap does not enter you. Enter once on this device and every lap it posts counts.";
+  if (s === "form") return `The fastest lap at ${utc.clock} UTC on ${utc.date} wins ${COMP.prize}. Posting a lap does not enter you. Enter once on this device and every lap it posts counts.`;
   if (s === "entered" || s === "corrections") return "This device is entered, so this lap counts once it is posted.";
   return null;
 }
+
+/** The card that reminds a driver who has just finished a lap here and has not entered (comp.js nudge, Ben 2 Dec 2026):
+ *  same look as the live race invite. Its line, its two chips, and how long it stays. */
+export const NUDGE = Object.freeze({
+  text: `Nice lap. Enter the competition to race for ${COMP.prize}`,
+  go: "Enter",
+  no: "Not now",
+  afterMs: 1500, // after the lap sheet closes, so it never covers the sheet's own buttons
+  forMs: 20_000,
+});
+/** Whether the nudge may show: the device can enter but has not (sheetState 'form'), Not now was not tapped in this page
+ *  load, and nothing else holds the screen (a sheet, a lap under way, another card). */
+export const nudgeOk = ({ state, dismissed, busy }) => state === "form" && !dismissed && !busy;
 
 /** Whether the ways in (the stop sheet's, the lap sheet's and the Map card's buttons) show for view `s` (sheetState). */
 export const entryShown = (s) => s === "form" || s === "entered" || s === "corrections" || s === "nostore";
