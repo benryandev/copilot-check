@@ -103,6 +103,7 @@ const YIELD_LABEL = "Token's own yield, APR";
 /** A live key's label, including the per-asset families before the first fetch has named them. */
 export const labelFor = (k) => LABELS[k] ?? (k.startsWith("lines:") ? "Open credit lines" : k.startsWith("yield:") ? YIELD_LABEL : k);
 LABELS.slpApr = "SLP vault APR";
+LABELS.degenVolume = "1001x volume, 24 h";
 export const pct = (n) => `${n.toFixed(2)}%`;
 
 /** The APR figures Strike's API states, formatted as the app shows them (two decimals): SLP's vault APR (`apr` on the

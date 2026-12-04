@@ -451,6 +451,24 @@ export const STOPS = [
     docs: `${DOCS}/api/market/websocket`,
     docsLabel: "Market websocket",
   },
+  {
+    key: "degen",
+    district: "yard",
+    name: "1001x",
+    shape: "degenwall",
+    summary: "Strike's 1001x mode. Pick BTC, ETH or SOL at up to 1001x, or ADA at 500x, put in $1 to $50, and go long or short.",
+    points: [
+      "Profit is capped at five times the collateral, and the position closes when it gets there.",
+      "At 1001x a move of about 0.1% against you liquidates the position, and the most you can lose is the collateral.",
+      "There are no opening fees and no funding. Strike takes 5% of any profit.",
+      "The four boards show every 1001x trade on Strike as it happens, with no names attached.",
+    ],
+    live: ["degenVolume"],
+    docs: `${DOCS}/perpetuals/1001x`,
+    docsLabel: "1001x",
+    site: "https://app.strikefinance.org/trade/BTC?referralCode=BenRyan",
+    siteLabel: "Try 1001x on Strike",
+  },
   // ── Generated districts (merge.py) ──
   // The monuments (Part B1, 3 Nov 2026) stand at their plaza's centre with an explicit pos and face; the stops page lists them first.
   {

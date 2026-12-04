@@ -19,7 +19,7 @@ const PLAN = {
   community: ['monument-community', 'arcade-flappy-coin', 'referrals', 'clans', 'leaderboard', 'x', 'discord', 'docs', 'medium'],
   token: ['monument-token', 'strike-token', 'staking', 'revenue-share', 'dao-treasury'],
   chains: ['monument-chains', 'cardano', 'ethereum', 'solana', 'validators', 'lockers'],
-  raceway: ['raceway'], enzo: ['circuito-enzo'], yard: ['fillyard'], // enzo: hidden with its track (track-math.js shownStops), always in STOPS
+  raceway: ['raceway'], enzo: ['circuito-enzo'], yard: ['fillyard', 'degen'], // enzo: hidden with its track (track-math.js shownStops), always in STOPS
 };
 const REMOVED = ['cardanocube', 'adastack', 'cardano-org-apps', 'dexhunter', 'linktree', 'migration', 'aiken'];
 // Case-insensitive for the content rules; the STRIKE price rule is case-sensitive, since "Strike prices it per unit" and a

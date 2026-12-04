@@ -70,3 +70,18 @@ test('flow.js subscribes the three degen channels in onopen (so a reconnect resu
   assert.match(src, /export const onDegen = /); assert.match(src, /export function injectDegen\(/);
   assert.match(src, /degenVolume/);
 });
+test('the 1001x stop: in the Fill Yard at the arc, Strike figures only, docs and a try-it link', async () => {
+  const { STOPS } = await import('../ecosystem/js/content.js');
+  const s = STOPS.find((x) => x.key === 'degen');
+  assert.ok(s); assert.equal(s.district, 'yard'); assert.equal(s.name, '1001x'); assert.equal(s.shape, 'degenwall');
+  assert.deepEqual(s.pos, [-50.25, -115.75]); assert.deepEqual(s.face, [-40, -98]);
+  assert.deepEqual(s.live, ['degenVolume']);
+  assert.match(s.docs, /\/perpetuals\/1001x$/);
+  assert.match(s.site, /^https:\/\/app\.strikefinance\.org\/.*referralCode=BenRyan$/); assert.equal(s.siteLabel, 'Try 1001x on Strike');
+  const text = [s.summary, ...s.points].join(' ');
+  for (const f of ['1001x', '500x', '$1 to $50', 'five times', '0.1%', '5%']) assert.ok(text.includes(f), f);
+});
+test('sound.js has the two degen cues', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/sound.js', import.meta.url), 'utf8');
+  assert.match(src, /degenWin\(/); assert.match(src, /degenLiq\(/);
+});

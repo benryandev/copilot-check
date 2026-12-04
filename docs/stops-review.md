@@ -1,6 +1,6 @@
 # Ecosystem world: every sheet for review (generated 2026-12-04)
 
-Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 83 stops. Empty Builders' Row plots and arcade cabinets are left out.
+Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 84 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
 ## Strike HQ
 
@@ -854,3 +854,14 @@ Every trade filled on Strike's order books, as it happens. Each crate is one ord
 - Quiet spells are shown as quiet, and nothing is invented. When you arrive the yard holds the most recent fills, and the pile keeps the last forty. Drive into it.
 
 Link: [Docs: Market websocket](https://docs.strikefinance.org/api/market/websocket) · live: Fills, last minute, Traded, last 10 min, Busiest market, 10 min
+
+### 1001x
+
+Strike's 1001x mode. Pick BTC, ETH or SOL at up to 1001x, or ADA at 500x, put in $1 to $50, and go long or short.
+
+- Profit is capped at five times the collateral, and the position closes when it gets there.
+- At 1001x a move of about 0.1% against you liquidates the position, and the most you can lose is the collateral.
+- There are no opening fees and no funding. Strike takes 5% of any profit.
+- The four boards show every 1001x trade on Strike as it happens, with no names attached.
+
+Link: [Docs: 1001x](https://docs.strikefinance.org/perpetuals/1001x) · [Try 1001x on Strike](https://app.strikefinance.org/trade/BTC?referralCode=BenRyan) · live: 1001x volume, 24 h

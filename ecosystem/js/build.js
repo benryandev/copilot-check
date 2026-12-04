@@ -154,6 +154,8 @@ export function recolourMaterials(pal, dark, glow = false) {
 // ── Building shapes ────────────────────────────────────────────────────
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SHAPES = {
+  // The 1001x pad: no building of its own, the four boards around it are degen.js's
+  degenwall() { return 6.5; },
   hq(g, A) {
     g.add(cyl(5, 9, M.build, 0, 0, 0, 32));
     for (const y of [2.5, 5, 7.5]) g.add(cyl(5.08, 0.35, A, 0, y, 0, 32));

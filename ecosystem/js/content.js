@@ -3,6 +3,7 @@
 // ecosystem map. Sheet text lives in stops.js.
 
 import { STOPS } from "./stops.js";
+import { STOP_POSE } from "./degen-math.js";
 import { resolveTrack, placeTrack } from "./track-math.js";
 import realfi from "../tracks/realfi.js";
 import lagoon from "../tracks/lagoon.js";
@@ -140,6 +141,9 @@ if (raceControl) Object.assign(raceControl, { pos: raceLocal(5, -14), face: race
 // shed's side) runs across the yard and the pile lands inside the ring
 const fillYard = STOPS.find((s) => s.key === "fillyard");
 if (fillYard) Object.assign(fillYard, { pos: [-30, -84], face: [-30, -100] });
+// The 1001x pad stands at the middle of the four boards' arc on the yard's far rim (degen.js builds the boards)
+const degenStop = STOPS.find((s) => s.key === "degen");
+if (degenStop) Object.assign(degenStop, { pos: [...STOP_POSE.pos], face: [...STOP_POSE.face] });
 
 // Time trials: metres along the track's centreline from the start line to each checkpoint gate,
 // and the lap length. The leaderboard worker (copilot-watch) checks posted splits against these

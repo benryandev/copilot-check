@@ -247,6 +247,10 @@ export function createSound({ enabled = true, context = null, offline = false } 
       og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.1 * CUES * trim.cues, t + 0.1); og.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
       o.stop(t + 0.55);
     },
+    /** A 1001x win on a board in the Fill Yard: two bright notes; strength 0..1 */
+    degenWin(strength = 1) { if (!live()) return; const s = Math.min(1, Math.max(0, strength)); cueNote(1046.5, { dur: 0.22, gain: 0.09 * s, type: "triangle" }); cueNote(1568, { at: 0.1, dur: 0.3, gain: 0.09 * s, type: "triangle" }); },
+    /** A 1001x liquidation: a low thud with a dull knock */
+    degenLiq(strength = 1) { if (!live()) return; const s = Math.min(1, Math.max(0, strength)); cueThump({ from: 70, to: 30, dur: 0.35, gain: 0.5 * s }); cueBurst({ dur: 0.12, freq: 220, q: 0.6, gain: 0.15 * s }); },
     clunk() { if (!live()) return; cueThump({ from: 140, to: 70, dur: 0.09, gain: 0.22, type: "square" }); cueBurst({ dur: 0.05, freq: 1800, q: 1, gain: 0.08 }); },
     /** A new #1: a short fanfare, then pops and crackle as the rockets go up and burst */
     fanfare() {
