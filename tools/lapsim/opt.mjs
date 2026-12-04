@@ -5,6 +5,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { makeSim, trackForCli } from "./sim.mjs";
+import { ghostTrace } from "../../ecosystem/js/track-math.js";
 
 const HIT_MS = 1000; // each wall hit scores a second, more than any graze saves, so the climb walks a hitting seed clean
 
@@ -61,6 +62,16 @@ export function climb(sim, { ctrl, thr, DS, look }, { rng = 1, iters = 2000, amp
   return state();
 }
 
+/** A seed file's line: { ctrl, thr } at `DS` m. A line file ({ ctrl, thr? }) is kept as it is; a ghost ({ ghost: { trace } })
+ * gives its lateral offset every `DS` m, held inside `clamp` m, at full throttle (a trace carries no throttle). */
+export function seedLine(sim, j, DS, clamp = 18) {
+  const NC = Math.ceil(sim.LEN / DS);
+  if (j?.ctrl) return { ctrl: j.ctrl, thr: j.thr ?? new Array(j.ctrl.length).fill(1) };
+  if (!j?.ghost) throw new Error("neither a ctrl line nor a ghost");
+  const gp = sim.ghostPath(ghostTrace(sim.track, j.ghost.trace)); // a board's trace is in the track's frame
+  return { ctrl: Array.from({ length: NC }, (_, i) => Math.max(-clamp, Math.min(clamp, gp(i * DS)))), thr: new Array(NC).fill(1) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values: a } = parseArgs({ options: { track: { type: "string", default: "realfi" }, seed: { type: "string" }, rng: { type: "string", default: "1" }, iters: { type: "string", default: "2000" }, out: { type: "string" }, amp: { type: "string", default: "1" }, clamp: { type: "string", default: "18" }, physics: { type: "string" } } });
   if (!a.seed || !a.out) { console.error("usage: opt.mjs --track realfi --seed <ghost.json|centreline|ctrl.json> --rng N --iters N --out out.json [--amp X] [--physics file.json]"); process.exit(2); }
@@ -70,10 +81,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let ctrl, thr = new Array(NC).fill(1); // full throttle unless the seed line carries its own
   if (a.seed === "centreline") ctrl = new Array(NC).fill(0);
   else {
-    const j = JSON.parse(readFileSync(a.seed, "utf8"));
-    if (j.ctrl) { ctrl = j.ctrl; if (j.thr) thr = j.thr; }
-    else if (j.ghost) { const gp = sim.ghostPath(j.ghost.trace); ctrl = Array.from({ length: NC }, (_, i) => gp(i * DS)); }
-    else throw new Error(`${a.seed}: neither a ctrl line nor a ghost`);
+    try { ({ ctrl, thr } = seedLine(sim, JSON.parse(readFileSync(a.seed, "utf8")), DS, Number(a.clamp))); }
+    catch (e) { throw new Error(`${a.seed}: ${e.message}`); }
   }
   if (thr.length !== ctrl.length) throw new Error(`${a.seed}: ${thr.length} throttle values for ${ctrl.length} control points`);
   const save = (st, it) => writeFileSync(a.out, JSON.stringify({ ms: st.ms, ctrl: st.ctrl, thr: st.thr, DS, look: LOOK, clamp: Number(a.clamp), seedName: a.seed, rng: a.rng, it, physics: sim.physics }));

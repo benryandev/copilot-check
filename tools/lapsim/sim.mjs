@@ -196,9 +196,13 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     return (s) => thr[((Math.round(s / DS) % n) + n) % n];
   }
 
-  /** A recorded lap's lateral profile vs s, as a lookup. trace: [[t, x, z], ...]. */
+  /** A recorded lap's lateral profile vs s, as a lookup. trace: [[t, x, z], ...] in world coordinates (a board's trace is in
+   * the track's own frame: track-math ghostTrace converts it). Each sample is projected near the one before, as runLap
+   * projects the car: on a lap that crosses itself (Circuito Enzo's bridge) the nearest stretch of the whole lap can be the
+   * other lobe's. */
   function ghostPath(trace) {
-    const pts = trace.map(([, x, z]) => { const p = project(x, z); return [p.s, p.lat]; }).sort((a, b) => a[0] - b[0]);
+    let hint = -1;
+    const pts = trace.map(([, x, z]) => { const p = project(x, z, hint); hint = p.i; return [p.s, p.lat]; }).sort((a, b) => a[0] - b[0]);
     return (s) => {
       s = ((s % LEN) + LEN) % LEN;
       let i = 0; while (i < pts.length - 1 && pts[i + 1][0] < s) i++;

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { makeSim, trackForCli } from "./sim.mjs";
 import { lapTargets } from "./targets.mjs";
 import { postedLap, peakWindow, maxSpeedFor } from "./post-body.mjs";
+import { ghostTrace } from "../../ecosystem/js/track-math.js";
 
 const { values: a } = parseArgs({ options: { track: { type: "string", default: "realfi" }, line: { type: "string" }, ghost: { type: "string" }, svg: { type: "string" }, write: { type: "boolean", default: false }, targets: { type: "boolean", default: false }, physics: { type: "string" }, dt: { type: "string", default: "60" } } });
 if (!a.line) { console.error("usage: analyse.mjs --track realfi --line out.json [--ghost ghost.json] [--svg out.svg] [--write] [--physics file.json]"); process.exit(2); }
@@ -45,7 +46,7 @@ console.log("  gate lat", r.crossings.filter((c) => c.fwd && c.t >= t0 - 1e-9).m
 const P = r.path; let len = 0, prev = null;
 for (const row of P) { if (prev) len += Math.hypot(row[7] - prev[0], row[8] - prev[1]); prev = [row[7], row[8]]; }
 console.log(`  path ≈ ${len.toFixed(0)} m, grass ${(P.filter((p) => !p[4]).length * DT).toFixed(2)} s, air ${(P.filter((p) => p[5]).length * DT).toFixed(2)} s, boosting ${(P.filter((p) => p[6] > 0).length * DT).toFixed(2)} s, min speed ${Math.min(...P.map((p) => p[3])).toFixed(1)}, mean ${(P.reduce((s, p) => s + p[3], 0) / P.length).toFixed(2)}`);
-const gp = ghost ? cleared.ghostPath(ghost.trace) : null;
+const gp = ghost ? cleared.ghostPath(ghostTrace(cleared.track, ghost.trace)) : null; // a board's trace is in the track's frame
 if (gp) { let line = "  lat every 20 m (line / ghost): "; for (let s = 0; s < LEN; s += 20) line += `${s}:${path(s).toFixed(0)}/${gp(s).toFixed(0)} `; console.log(line); }
 const show = (q) => (q.valid ? fmt(q.ms) : "X " + q.reason);
 { // per sector: time, centreline speed, min and max speed of the line

@@ -177,10 +177,17 @@ const YAW_ACC = 2 * STEER_RATE * Math.max(P.dirt.turn, P.tarmac.turn); // rad/sÂ
 export const WIDE_LINE = 20.8;
 
 const NAME = (id) => id.split("-")[0];
-/** The track's floor (tools/lapsim/results/<name>.json floorMs), or null when none is recorded. */
+/** The bar a lap is judged against (under_floor): the track's best known lap (tools/lapsim/results/<name>.json bestMs, the
+ * organiser's private record; Circuito Enzo's since 4 Dec 2026) or, with none, its floor (floorMs, the one that ships);
+ * null when neither is recorded. */
 export function floorMsOf(id) {
+  const r = resultsOf(id);
+  return r?.bestMs ?? r?.floorMs ?? null;
+}
+/** tools/lapsim/results/<name>.json, or null. */
+function resultsOf(id) {
   const f = resolve(here, "results", `${NAME(id)}.json`);
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).floorMs ?? null : null;
+  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -698,7 +705,8 @@ export async function main(argv) {
   if (trackArg && trackArg !== track) console.log(`--track ${trackArg} ignored: the file says ${track}`);
   let ctx;
   try { ctx = await reviewer(track); } catch { return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v2 or enzo-v1`); }
-  console.log(`${track}: floor ${fmt(ctx.floorMs)}${track === "enzo-v1" ? "; no human lap on this track yet, its bounds are the car's and the rounding's, tried on its floor lap and the other tracks' human laps" : ""}`);
+  const rec = resultsOf(track);
+  console.log(`${track}: floor ${fmt(rec?.floorMs ?? ctx.floorMs)}${rec?.bestMs ? `, judged against the best known lap ${fmt(rec.bestMs)} (private)` : ""}${track === "enzo-v1" ? "; no human lap on this track yet, its bounds are the car's and the rounding's, tried on its floor lap and the other tracks' human laps" : ""}`);
   if (rows.some((r) => !Array.isArray(r.splits))) console.log("splits: missing for some laps in the file; those laps are reviewed without the split check (flag no_splits)");
   let board = [];
   if (boardArg) {

@@ -99,6 +99,12 @@ node tools/lapsim/cut.mjs --track lagoon
 `--seed` is a ghost file (`{ ghost: { trace } }`), the word `centreline`, or a line file (`{ ctrl, DS, look }`). The optimiser
 writes the best line to `--out` every 250 iterations. 500 iterations take about 11 s, and 4000 take several minutes.
 
+A ghost can be a lap straight from a board (`/race/ghost`, or a row of the competition board): its trace is in the track's own
+frame, and `opt.mjs seedLine` converts it (`ghostTrace`) and holds it inside `--clamp`. `sim.ghostPath` projects each sample
+near the one before, so Circuito Enzo's crossing cannot put a sample on the other lobe (before 4 Dec 2026 both broke a seed from
+Enzo's board: `qa/lapsim-ghost-unit.mjs`). A seed from a driven lap replays well short of that lap at full throttle (about 1.3 s
+on Enzo's floor line, chased as a target): it is a start for the climb, not a replay. On Enzo, 500 iterations take about 50 s.
+
 `--dt` is the lap's step as frames per second (60 by default, the floor's convention). On a track with an inlet, analyse also
 sweeps the jump at shares of tarmac top at 1/60 and 1/30 (wet or dry, metres past the lip) and `--write` records it under `inlet`.
 A track with walls and an inlet also gets the exit sweep, `exitJump` from 0, 5, 8, 10, 12, 15, 20 and 23 m/s at both steps,
