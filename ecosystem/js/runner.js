@@ -1515,8 +1515,8 @@ export async function runWorld(entry) {
     stepCrates(dt);
     fps?.mark("crates");
     flowTick(dt);
-    degenTick(dt, { carX: car.s.x, carZ: car.s.z, camera, tierName });
     crowdTick(dt, camera);
+    degenTick(dt, { carX: car.s.x, carZ: car.s.z, camera, tierName });
     monumentsTick(dt);
     peersTick(dt, camera.position);
     emoteTick();
