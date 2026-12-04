@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Borrow to Earn on Strike: put idle ADA and stables to work · Strike guides</title>
+  <meta name="description" content="How Strike's credit line works, what you keep, what you risk, and how to open, watch and close a line, with ADA examples in round numbers. Strike guide F3.">
+  <link rel="canonical" href="https://strikedrive.xyz/guides/borrow-to-earn/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Strike Ecosystem">
+  <meta property="og:title" content="Borrow to Earn on Strike: put idle ADA and stables to work · Strike guides">
+  <meta property="og:description" content="How Strike's credit line works, what you keep, what you risk, and how to open, watch and close a line, with ADA examples in round numbers. Strike guide F3.">
+  <meta property="og:url" content="https://strikedrive.xyz/guides/borrow-to-earn/">
+  <meta property="og:image" content="https://strikedrive.xyz/ecosystem/guides/img/borrow-to-earn/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Borrow to Earn on Strike: put idle ADA and stables to work">
+  <meta property="article:published_time" content="2026-12-04">
+  <meta property="article:modified_time" content="2026-12-04">
+  <meta property="article:author" content="https://benryan.com.au">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Borrow to Earn on Strike: put idle ADA and stables to work · Strike guides">
+  <meta name="twitter:description" content="How Strike's credit line works, what you keep, what you risk, and how to open, watch and close a line, with ADA examples in round numbers. Strike guide F3.">
+  <meta name="twitter:image" content="https://strikedrive.xyz/ecosystem/guides/img/borrow-to-earn/og.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://strikedrive.xyz/guides/borrow-to-earn/#article","headline":"Borrow to Earn on Strike: put idle ADA and stables to work","description":"How Strike's credit line works, what you keep, what you risk, and how to open, watch and close a line, with ADA examples in round numbers. Strike guide F3.","image":"https://strikedrive.xyz/ecosystem/guides/img/borrow-to-earn/cover.png","datePublished":"2026-12-04","dateModified":"2026-12-04","author":{"@type":"Person","name":"Ben Ryan","url":"https://benryan.com.au"},"publisher":{"@type":"Organization","name":"Copilot Check","url":"https://strike.benryan.com.au/"},"mainEntityOfPage":"https://strikedrive.xyz/guides/borrow-to-earn/","isPartOf":{"@type":"WebSite","name":"Strike Ecosystem","url":"https://strikedrive.xyz/"},"inLanguage":"en","isAccessibleForFree":true,"wordCount":995,"about":{"@type":"Thing","name":"Strike Finance"}},{"@type":"FAQPage","@id":"https://strikedrive.xyz/guides/borrow-to-earn/#faq","mainEntity":[{"@type":"Question","name":"Can I trade with the money I borrow?","acceptedAnswer":{"@type":"Answer","text":"No. It only buys SLP shares. You can't withdraw it, move it or use it as trading margin."}},{"@type":"Question","name":"Do I keep my collateral's yield?","acceptedAnswer":{"@type":"Answer","text":"Yes, for tokens that build yield into their price, such as sUSDrf, aUSDC and wstETH. The yield shows up as a rising collateral price on Strike rather than a separate payment."}},{"@type":"Question","name":"Is there really no interest?","acceptedAnswer":{"@type":"Answer","text":"Yes. There's no interest over time and no fee to open a loan. You still pay network fees to move collateral in and out, and the vault's results decide whether the loan made or lost money."}},{"@type":"Question","name":"How do I close a line?","acceptedAnswer":{"@type":"Answer","text":"Repay the debt, either with dollars in your Strike balance or by withdrawing your vault shares, whose proceeds repay the loan first. When the debt reaches zero the line closes, and you can withdraw your collateral to your wallet."}}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Strike ecosystem","item":"https://strikedrive.xyz/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://strikedrive.xyz/guides/"},{"@type":"ListItem","position":3,"name":"Borrow to Earn on Strike: put idle ADA and stables to work","item":"https://strikedrive.xyz/guides/borrow-to-earn/"}]}]}</script>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/img/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/AtkinsonHyperlegibleNext-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/br-fonts.css">
+  <link rel="stylesheet" href="/css/br-tokens.css">
+  <link rel="stylesheet" href="/css/br-base.css">
+  <link rel="stylesheet" href="/css/br-components.css">
+  <link rel="stylesheet" href="/css/page.css">
+  <link rel="stylesheet" href="/ecosystem/ecosystem.css">
+  <link rel="stylesheet" href="/ecosystem/guides/guides.css">
+  <link rel="stylesheet" href="/ecosystem/guides/stills.css">
+  <script src="/src/theme.js"></script>
+</head>
+<body class="guide-page" data-stop="borrow-earn">
+  <a class="skip" href="#main">Skip to the guide</a>
+  <div class="guide-back" aria-hidden="true"></div>
+  <header class="hud hud-top">
+    <div class="hud-title">
+      <p class="br-label">Strike ecosystem · guide</p>
+      <p class="hud-district">Earn &amp; Vaults</p>
+    </div>
+    <div class="hud-actions">
+      <a class="chip" href="/guides/">All guides</a>
+      <a class="chip" href="/">Drive</a>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark mode" id="theme-toggle">
+          <svg class="theme-toggle-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="theme-toggle-rays">
+              <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </g>
+            <path class="theme-toggle-path" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+          </svg>
+        </button>
+    </div>
+  </header>
+  <main id="main" class="sheet guide-sheet">
+    <article class="guide-article">
+      <p class="br-label">Strike guide</p>
+      <h1 id="guide-title">Borrow to Earn on Strike: put idle ADA and stables to work</h1>
+      <p class="guide-sub">How Strike's credit line works, what you keep, what you risk, and how to open, watch and close a line, with ADA examples in round numbers. Strike guide F3.</p>
+      <p class="guide-meta">Published 4 Dec 2026 · Facts checked 4 Dec 2026 · By <a href="https://benryan.com.au">Ben Ryan</a></p>
+      <p class="muted guide-disclosure">Not affiliated with Strike. Not financial advice.</p>
+      <section class="guide-minute">
+        <h2 id="in-one-minute">In one minute</h2>
+        <ul>
+<li><strong>What it is:</strong> you lock an asset you already hold as collateral, borrow US dollars against it at no interest, and the dollars go straight into Strike's market-making vault.</li>
+<li><strong>Who it's for:</strong> people holding ADA, BTC, ETH or a yield-bearing stablecoin who plan to keep holding it anyway.</li>
+<li><strong>The one thing to know:</strong> your debt stays in dollars. If the vault or your collateral loses value, the gap is yours to cover.</li>
+</ul>
+      </section>
+      <nav class="guide-toc" aria-label="On this page"><p class="br-label">On this page</p><ol>
+        <li><a href="#in-one-minute">In one minute</a></li>
+        <li><a href="#what-is-borrow-to-earn">What is Borrow to Earn?</a></li>
+        <li><a href="#who-it-s-for">Who it's for</a></li>
+        <li><a href="#how-to-open-a-line">How to open a line</a></li>
+        <li><a href="#a-worked-example">A worked example</a></li>
+        <li><a href="#things-worth-knowing">Things worth knowing</a></li>
+        <li><a href="#questions-people-ask">Questions people ask</a></li>
+        <li><a href="#next">Next</a></li>
+      </ol></nav>
+      <div class="guide-body">
+<h2 id="what-is-borrow-to-earn">What is Borrow to Earn?</h2>
+<p><strong>Borrow to Earn</strong> is a <strong>credit line</strong>, a loan against an asset you keep. Strike holds the asset for you as <strong>collateral</strong> while the line is open, and you can borrow up to its dollar value.</p>
+<p>The dollars you borrow can go one place only. They buy shares in <strong>SLP (Strike Liquidity Provider)</strong>, the vault that market-makes on Strike. SLP quotes buy and sell prices on Strike's markets, and its share price rises or falls with the results. Its vault fee is 0%.</p>
+<p>So the same money does two jobs at once:</p>
+<ol>
+<li><strong>Your collateral</strong> keeps its own price moves, and its built-in yield if it has one.</li>
+<li><strong>The borrowed dollars</strong> earn or lose whatever SLP makes.</li>
+</ol>
+<p>The loan charges no interest and no opening fee, and has no repayment date. Your debt changes only when you borrow more or repay.</p>
+<h3 id="what-you-can-borrow-against">What you can borrow against</h3>
+<div class="table"><table>
+<thead><tr><th>Collateral</th><th>Chain</th><th>What it keeps earning on Strike</th></tr></thead>
+<tbody>
+<tr><td>ADA</td><td>Cardano</td><td>ADA's price moves only. It isn't staked while it backs a line.</td></tr>
+<tr><td>sUSDrf (RealFi)</td><td>Cardano</td><td>Its yield, built into the token's price</td></tr>
+<tr><td>Sundae USDCx/USDM LP</td><td>Cardano</td><td>Trading fees paid into the pool</td></tr>
+<tr><td>enzoBTC (Lorenzo)</td><td>Ethereum</td><td>Bitcoin's price moves</td></tr>
+<tr><td>wstETH (Lido)</td><td>Ethereum</td><td>Ether's price moves plus staking rewards</td></tr>
+<tr><td>Aave aEthUSDC</td><td>Ethereum</td><td>Aave's supply interest</td></tr>
+<tr><td>sUSD1+</td><td>Ethereum</td><td>Its yield, built into the token's price</td></tr>
+</tbody>
+</table></div>
+<p>The list changes over time, and the Borrow to Earn page in the app always shows the current one.</p>
+<p>Each row also shows an <strong>APR</strong>, the yearly rate Strike works out from recent results. It is SLP's rate plus the collateral's own yield, so the ADA and enzoBTC rows, which earn nothing themselves, show SLP's rate alone. When this guide was last checked, that was 37.54%, and the aEthUSDC row showed 41.10% with Aave's interest added. It's a recent rate, not a promise.</p>
+<h2 id="who-it-s-for">Who it's for</h2>
+<ul>
+<li><strong>You hold ADA for the long run.</strong> The ADA stays yours and keeps its upside, while a loan against it earns in the vault.</li>
+<li><strong>Your stablecoins already earn yield.</strong> sUSDrf or aUSDC keeps earning, and a loan against it earns a second return.</li>
+</ul>
+<h2 id="how-to-open-a-line">How to open a line</h2>
+<ol>
+<li><strong>Open Borrow to Earn.</strong> It's under <strong>Earn</strong> in the app, or go to app.strikefinance.org/borrow-to-earn. The <strong>Collateral markets</strong> list shows each asset with its <strong>Max LTV</strong>, the most you can borrow per dollar of collateral (100% for every asset at the time of writing).</li>
+<li><strong>Supply your collateral.</strong> Press <strong>Supply</strong> on its row and approve it in your wallet. Supplying and withdrawing need a wallet on that asset's chain. Borrowing and repaying work from any wallet.</li>
+<li><strong>Borrow.</strong> Pick an amount up to the collateral's value. It goes straight into SLP as vault shares, and you never receive it as cash. Vaults take $100 or more by default.</li>
+<li><strong>Watch it under Your positions.</strong> Each loan shows its collateral, amount borrowed, vault value, profit or loss, <strong>health factor</strong> and <strong>liquidation price</strong>. You get one loan per collateral asset.</li>
+</ol>
+<h2 id="a-worked-example">A worked example</h2>
+<p><em>This is an example with made-up round numbers, not a suggestion.</em> Say you hold 2,000 ADA and ADA is at $0.20, so your collateral is worth $400. How much you borrow decides how much room you have.</p>
+<div class="table"><table>
+<thead><tr><th>You borrow</th><th>Recovery starts if ADA falls to</th><th>A fall of</th></tr></thead>
+<tbody>
+<tr><td>$400 (the most allowed)</td><td>$0.14</td><td>30%</td></tr>
+<tr><td>$200 (half)</td><td>$0.07</td><td>65%</td></tr>
+</tbody>
+</table></div>
+<p>Both rows assume the vault holds its value. <strong>Recovery</strong> is Strike stepping in to pay down a loan that has slipped too far (more below).</p>
+<p>Now say you borrowed $200, and later SLP's share price is 10% higher. You withdraw your shares for $220. The first $200 repays the loan, the remaining $20 is paid to you, and your 2,000 ADA is free again.</p>
+<p>If the share price is 10% lower instead, your shares return $180. That repays $180, and you still owe $20, which you pay from your Strike balance before the ADA comes back. Fees and network costs are left out to keep the sums simple.</p>
+<h2 id="things-worth-knowing">Things worth knowing</h2>
+<ul>
+<li><strong>The vault can trigger recovery on its own.</strong> Health looks at both your collateral and your vault shares. Borrow the maximum, and a 20% fall in the vault's value reaches recovery even if your collateral doesn't move.</li>
+<li><strong>Recovery uses your shares, your collateral or both.</strong> Strike can sell vault shares to pay down the loan, or sell some collateral to another account at the <strong>liquidation discount</strong> shown in the list (5% for ADA). Either way the debt falls and you keep what's left.</li>
+<li><strong>Debt isn't forgiven.</strong> If recovery can't cover a loan, the rest is <strong>bad debt</strong>. It stays on your account and blocks new loans until you repay it.</li>
+<li><strong>ADA collateral isn't staked.</strong> It keeps ADA's price moves but earns no staking rewards while it backs a line.</li>
+<li><strong>Getting out takes time.</strong> A vault withdrawal waits out a lock-up period (one day by default) and pays the share price when it executes, not the price when you asked.</li>
+<li><strong>Each asset has a borrowing cap.</strong> When an asset's cap is full, new loans against it wait until room frees up.</li>
+<li><strong>Strike covers SLP losses, with conditions.</strong> In Strike's words, it will &quot;cover any losses incurred by capital deposited into the LP Vault&quot;. That runs from 4 July 2026 to 4 July 2027, up to $2 million in the vault, for capital held at least three months. Its Borrow to Earn docs add that this covers losses on vault shares only, not a fall in your collateral's price.</li>
+<li><strong>The settings can change.</strong> Strike's docs describe the current numbers as launch settings.</li>
+</ul>
+
+      </div>
+      <section class="guide-faq">
+        <h2 id="questions-people-ask">Questions people ask</h2>
+        <h3>Can I trade with the money I borrow?</h3>
+        <p>No. It only buys SLP shares. You can't withdraw it, move it or use it as trading margin.</p>
+        <h3>Do I keep my collateral's yield?</h3>
+        <p>Yes, for tokens that build yield into their price, such as sUSDrf, aUSDC and wstETH. The yield shows up as a rising collateral price on Strike rather than a separate payment.</p>
+        <h3>Is there really no interest?</h3>
+        <p>Yes. There's no interest over time and no fee to open a loan. You still pay network fees to move collateral in and out, and the vault's results decide whether the loan made or lost money.</p>
+        <h3>How do I close a line?</h3>
+        <p>Repay the debt, either with dollars in your Strike balance or by withdrawing your vault shares, whose proceeds repay the loan first. When the debt reaches zero the line closes, and you can withdraw your collateral to your wallet.</p>
+      </section>
+      <div class="guide-body">
+<h2 id="next">Next</h2>
+<ul>
+<li>New to these terms? Start with <a href="/guides/what-is-strike/">What is Strike?</a> and <a href="/guides/liquidation/">Liquidation, and how to avoid it</a></li>
+<li>Holding aUSDC? My longer guide: <a href="https://x.com/BenRyanMe/status/2119582833446732006" rel="noopener">Put your Aave aUSDC to work on Strike</a></li>
+<li>Official docs: <a href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Borrow to Earn</a>, <a href="https://docs.strikefinance.org/perpetuals/vaults/slp-vault" rel="noopener">SLP Vault</a> and <a href="https://docs.strikefinance.org/perpetuals/vaults/strike-lp-vault-liquidity-program" rel="noopener">the loss cover terms</a></li>
+<li>Try it: <a href="https://app.strikefinance.org/trade/BTC?referralCode=BenRyan" rel="noopener">open Strike</a> (my referral link, 6% off fees)</li>
+</ul>
+      </div>
+      <p class="muted guide-disclosure">Not financial advice.</p>
+      <div class="sheet-actions">
+        <a class="br-button guide-drive" href="/?stop=borrow-earn"><span class="br-button-label">Drive there</span></a>
+        <a class="br-button br-button--secondary" href="/guides/"><span class="br-button-label">All guides</span></a>
+      </div>
+    </article>
+  </main>
+  <footer class="hud hud-foot">
+    <span class="foot-live">Live data: Strike public API ·</span>
+    <span class="foot-credit">Made with <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a></span>
+    <span><span class="foot-long">Independent, not affiliated with Strike</span><span class="foot-short">Not affiliated with Strike</span></span>
+    <span class="foot-by">· Built by <a href="https://benryan.com.au" target="_blank" rel="noopener">Ben Ryan</a> · <a href="https://github.com/benryandev/copilot-check" target="_blank" rel="noopener">Source</a></span>
+  </footer>
+  <script src="/src/theme-toggle.js"></script>
+</body>
+</html>

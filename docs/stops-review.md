@@ -1,4 +1,4 @@
-# Ecosystem world: every sheet for review (generated 2026-12-02)
+# Ecosystem world: every sheet for review (generated 2026-12-04)
 
 Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 83 stops. Empty Builders' Row plots and arcade cabinets are left out.
 
@@ -236,6 +236,8 @@ Keep a supported asset as collateral and borrow USD that goes straight into the 
 - Auto-borrow is optional. Once it is on, it borrows more every hour as your collateral rises, up to a loan-to-value target you set. It never repays or sells.
 
 Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+
+Guide: Borrow to Earn on Strike: put idle ADA and stables to work (/guides/borrow-to-earn/)
 
 ### User Vaults
 

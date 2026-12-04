@@ -55,6 +55,14 @@ export const GUIDES = [
     "series": "feature",
     "order": 2,
     "path": "/guides/copy-trading/"
+  },
+  {
+    "slug": "borrow-to-earn",
+    "title": "Borrow to Earn on Strike: put idle ADA and stables to work",
+    "stop": "borrow-earn",
+    "series": "feature",
+    "order": 3,
+    "path": "/guides/borrow-to-earn/"
   }
 ];
 export const guidesForStop = (stopKey) => GUIDES.filter((g) => g.stop === stopKey);
