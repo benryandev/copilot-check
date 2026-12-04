@@ -232,11 +232,11 @@ test('no signpost names it while hidden: not on its road, not as an arm on Token
   assert.match(src, /if \(r\.kind !== "track-road" \|\| namesHidden\(r\.to\)\) return;/, 'no signpost on its road');
 });
 
-test('the registry: enzo-v1 with its checkpoints and length, minMs 0.97 of its floor and the limits from results/enzo.json', async () => {
+test('the registry: enzo-v1 with its checkpoints and length, minMs 0.97 of its floor, maxSpeed from results/enzo.json, segMaxSpeed pinned for the corner cut', async () => {
   const reg = await generate(), e = reg['enzo-v1'], res = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8'));
   assert.deepEqual(Object.keys(e).sort(), ['checkpoints', 'length', 'maxSpeed', 'minMs', 'name', 'segMaxSpeed']);
   assert.equal(e.name, 'Circuito Enzo'); assert.deepEqual(e.checkpoints, t.checkpoints); assert.equal(e.length, Math.floor(t.len));
-  assert.equal(e.minMs, Math.round(0.97 * res.floorMs)); assert.equal(e.maxSpeed, res.limits.maxSpeed); assert.equal(e.segMaxSpeed, res.limits.segMaxSpeed);
+  assert.equal(e.minMs, Math.round(0.97 * res.floorMs)); assert.equal(e.maxSpeed, res.limits.maxSpeed); assert.equal(e.segMaxSpeed, 68); // tools/tracks-json.mjs PINS since 4 Dec 2026 (the optimiser's was res.limits.segMaxSpeed, 43.9): qa/enzo-cut-unit.mjs
   assert.deepEqual(JSON.parse(readFileSync('ecosystem/tracks/tracks.json', 'utf8'))['enzo-v1'], e, 'tracks.json regenerated');
 });
 

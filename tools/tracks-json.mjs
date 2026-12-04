@@ -16,6 +16,10 @@ const PINS = {
     length: 642, minMs: 22138, maxSpeed: 29, segMaxSpeed: 36,
     note: "pinned to the worker constants of 1 Nov 2026 until the optimiser-derived limits are adopted",
   },
+  // The south west corner's grass cut: CP8 to CP9 is 105 m round the centreline but 56.3 m straight between the gate lines,
+  // 67.7 m/s along the centreline at maxSpeed. The optimiser's 43.9 refused a real lap that cut it deeply (4 Dec 2026, Ben's
+  // go to raise it; qa/enzo-cut-unit.mjs). The trace's speed ceiling (maxSpeed) and minMs still hold every lap.
+  "enzo-v1": { segMaxSpeed: 68 },
 };
 
 export async function generate() {
