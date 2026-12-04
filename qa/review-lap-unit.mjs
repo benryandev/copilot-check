@@ -398,7 +398,7 @@ export function greedyFake(ctx, body, ok) {
   return body;
 }
 const realLaps = [['realfi floor', 'realfi', null, 0.2], ['lagoon floor', 'lagoon', null, 0.2], ['enzo floor', 'enzo', null, 0.2],
-  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json', 2.2], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json', 1.9],
+  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json', 2.2], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json', 1.95], // 1.86% until 5 Dec 2026: its hop off the crest at s 374 (review's ground launches) now holds its speed, 14 ms
   ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json', 1.3]];
 // Measured against flying laps too (the normal case): lap 2 on the floor line, timed after a loop at speed (on
 // Circuito Enzo, carrying the ramp's boost over the line); the first frame rate and start phase whose lap 2 is clean (within

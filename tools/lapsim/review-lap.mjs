@@ -139,7 +139,7 @@ import { fileURLToPath } from "node:url";
 import { makeSim, trackForCli } from "./sim.mjs";
 import { traceToWorld } from "../../ecosystem/js/track-math.js";
 import { trackBoxes } from "../../ecosystem/js/walls-math.js";
-import { onTarmac, onDirt, onWater, racewayWeight, besideTarmac, placeLevel, bankLevel, deckAt } from "../../ecosystem/js/terrain.js";
+import { onTarmac, onDirt, onWater, racewayWeight, besideTarmac, placeLevel, bankLevel, deckAt, groundHeight } from "../../ecosystem/js/terrain.js";
 import { topShare, turnRate, steerSurface, easeRate, EASE_NET, BRAKE_WATER, WATER_DRAG, DEFAULT_PHYSICS, GRAZE, GRAVITY } from "../../ecosystem/js/car-math.js";
 import { BOOST_CAP, BOOST_MIN_AIR, boostedTop, boostFor } from "../../ecosystem/js/boost-math.js";
 import { loadStepCar } from "./car-node.mjs";
@@ -228,7 +228,11 @@ export async function reviewLap(track, body, opt) {
 // The longest a car can be in the air off `ramp` (s): leaving the lip at the boost cap with the face's climb (jump-math.js
 // takeoffVy), coming down twice the ramp's height (the lip stands one height over the bank; the second is slack for ground
 // lower than the bank, the Lagoon's water)
-const flightMax = (ramp) => { const vy = takeoffVy(BOOST_CAP.tarmac, ramp); return (vy + Math.sqrt(vy * vy + 2 * GRAVITY * 2 * ramp.height)) / GRAVITY; };
+const flightMax = (ramp) => {
+  // a crest of the ground (review's launches): its flight at the lap's own speed onto the ground ahead
+  if (ramp.terrain) return ramp.air;
+  const vy = takeoffVy(BOOST_CAP.tarmac, ramp); return (vy + Math.sqrt(vy * vy + 2 * GRAVITY * 2 * ramp.height)) / GRAVITY;
+};
 
 // Distance from (x, z) to an oriented box (as car.js pushOut measures it)
 function boxDist(k, x, z) {
@@ -251,7 +255,7 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
     if (fastEntry) res.fastEntry = fastEntry; // { entry, approach: m/s }
     if (entryInfo) res.entryCap = fastEntry ? null : entryInfo.approach; // m/s: the entry granted is capped at this (unflagged)
     if (measure) {
-      res.worst = worstOf(items); res.envelope = U; res.rampsUsed = used.map((u) => ({ s: u.r.s, t: S[u.to].t })); res.samples = S; res.entry = entryInfo;
+      res.worst = worstOf(items); res.envelope = U; res.rampsUsed = used.map((u) => ({ s: u.r.s, t: S[u.to].t, ...(u.r.terrain ? { terrain: true } : {}) })); res.samples = S; res.entry = entryInfo;
       // the envelope and the entry fingerprinted as the checks are: the sum of U over the samples and of the distance it allows
       // over the steps (stepped every 5 ms, so the boost windows' timing shows), and the approach, the proof and the grant
       if (U && envD) res.worst.envelope = { excess: 0, n: U.length, sumBound: U.reduce((a, v) => a + v, 0), sumValue: envD.reduce((a, v) => a + v, 0) };
@@ -270,6 +274,23 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
   const G = geometry(ctx, raw);
   S = G.S.map((g, i) => ({ ...g, t: raw[i][0], zone: false, lip: undefined, boostAt: Infinity }));
   used = G.used;
+  { // the ground's launches (groundCrests): a crest the car can have flown off at this lap's speed there (the step's mean plus
+    // its rounding and half a step's pull: the most it can have been doing), rising at over 2 m/s on the way up (car.js)
+    const T0 = (q) => Math.max(0.001, (S[q + 1].t - S[q].t) / 1000), launches = [];
+    for (const [q, c] of [...G.crests].sort((a, b) => a[0] - b[0])) {
+      const v = (G.dist[q] + POS2) / T0(q) + (G.step[q].pull * T0(q)) / 2;
+      if (v * v * -c.kappa <= GRAVITY || v * c.up <= 2) continue;
+      if (used.some((u) => q >= u.from - 1 && q <= u.to + 1) || launches.some((u) => q <= u.to + 1)) continue;
+      // the longest flight: off the crest at v, the speed held, down onto the ground ahead (or past its end)
+      // rising as it climbed into the bend (the slope over the 1.5 m before it): the arc leaves the ground's line upward
+      const vy = v * Math.max(0, c.rise), g = (dd) => { let i = 1; while (i < c.ahead.length - 1 && c.ahead[i][0] < dd) i++; const [d1, h1] = c.ahead[i - 1], [d2, h2] = c.ahead[i]; return h1 + ((h2 - h1) * Math.min(d2 - d1, Math.max(0, dd - d1))) / Math.max(1e-6, d2 - d1); };
+      let air = c.ahead.at(-1)[0] / v;
+      // landed once the arc is 2 cm into the ground: where the ground still climbs at the car's own slope the two run together
+      for (let t = 0.01; t * v < c.ahead.at(-1)[0]; t += 0.01) if (vy * t - (GRAVITY * t * t) / 2 < g(v * t) - 0.02) { air = t; break; }
+      launches.push({ r: { s: S[q].s, terrain: true, air }, from: q, to: Math.min(q + 1, n - 1) });
+    }
+    if (launches.length) used = [...used, ...launches].sort((a, b) => a.from - b.from);
+  }
   const at = (i, extra) => ({ t: S[i].t, s: Math.round(S[i].s), ...extra });
   const SPAN_T = BOOST_CAP.tarmac * 0.001; // m: the two ends' times, each rounded to the ms, at the most speed
   const PLfirst = (j, k) => { let d = 0; for (let q = j; q < k; q++) d += dist[q]; return d; };
@@ -281,7 +302,8 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
 
   // ---- the ramps the lap went over (G.used): the boost windows, from this lap's own times ----
   for (const u of used) {
-    let end = S[u.to].t + (flightMax(u.r) + BOOST_SECONDS) * 1000;
+    // a crest's flight pays only what car.js pays for its air time (boostFor: none under BOOST_MIN_AIR); a ramp, the most
+    let end = S[u.to].t + (flightMax(u.r) + (u.r.terrain ? boostFor(u.r.air, true, false) : BOOST_SECONDS)) * 1000;
     // In the air the speed holds exactly (car.js: no throttle, no ease, in the air), and the car can have gained at most a
     // step's pull on the ramp before the lip. So the first step after the lip provably faster than that (its mean less the
     // rounding) shows the car on the ground by that step's end: the air time is at most that end less the sample before the
@@ -297,8 +319,9 @@ export function review(ctx, body, { measure = false, wideLine: wideLimit = WIDE_
     // The earliest a boost can start: a landing after BOOST_MIN_AIR in the air (car.js pays no boost for less), the lip passed
     // no sooner than the sample before. Not the flight from the lip's full height: a car that clips a ramp's edge meets it
     // partway up and lands sooner (ninja1's 23.034 lands 0.54 s after the third ramp's lip, a full flight would take 0.64 s).
-    const boostAt = S[u.to - 1].t + BOOST_MIN_AIR * 1000;
-    const mark = (q, shift) => { S[q].zone = true; if (q > u.to || q < u.from) { S[q].lip = u.to; S[q].boostAt = boostAt - shift; } };
+    const boostAt = u.r.terrain && u.r.air < BOOST_MIN_AIR ? Infinity : S[u.to - 1].t + BOOST_MIN_AIR * 1000;
+    // windows can overlap (a ramp's and a crest's, 5 Dec 2026): a sample keeps the earliest boost any of them allows
+    const mark = (q, shift) => { S[q].zone = true; if (q > u.to || q < u.from) { S[q].lip ??= u.to; S[q].boostAt = Math.min(S[q].boostAt, boostAt - shift); } };
     for (let q = u.from; q < n && S[q].t <= end; q++) mark(q, 0);
     for (let q = 0; q < u.from && S[q].t <= end - ms; q++) mark(q, ms); // carried over the line
   }
@@ -556,6 +579,41 @@ export const ORDER = ["ends", "sampling", "checkpoints", "splits", "gates", "sol
 // What the positions alone decide, kept for the last path seen on each track (a re-timed copy of it reuses the lookups):
 // each sample's lap distance, offset, level, surface, top, pull and steering surface; each step's length and turn; the ramps
 // the lap went over; the solid points (inside a car's radius of a box) and each sample's clearance; nearness to ramps and props.
+/** The ground's crests under the path (5 Dec 2026): car.js takes a car off wherever the ground falls away faster than it can
+ * fall (and it is rising at over 2 m/s), ramp or not. Along each step's chord every 0.5 m, off every ramp's footprint (the
+ * ramps have their own windows), the ground's bend over 1.5 m either side: per step, the most downward bend (kappa, 1/m), the
+ * steepest rise in the 3 m before it (up), the slope over the 1.5 m before it (rise), and the ground for 60 m on, relative to
+ * the crest (ahead: [metres on, height]). Positions only; whether the
+ * car flew there depends on its speed, which review() reads from the lap's own times. */
+function groundCrests(S, dist, nearRamp) {
+  const P = [];
+  for (let q = 0; q < S.length - 1; q++) {
+    const a = S[q], b = S[q + 1], m = Math.max(1, Math.ceil(dist[q] / 0.5)), d0 = P.length ? P.at(-1).d : 0;
+    for (let k = P.length ? 1 : 0; k <= m; k++) {
+      const f = k / m, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, level = f < 0.5 ? a.level : b.level;
+      P.push({ q: Math.min(q, S.length - 2), d: d0 + dist[q] * f, h: groundHeight(x, z, level), ramp: nearRamp(x, z), edge: a.level !== b.level });
+    }
+  }
+  const out = new Map(), W = 3; // 3 points of 0.5 m: 1.5 m either side
+  for (let p = W; p < P.length - W; p++) {
+    // not over a ramp, nor where the chord changes level at a bridge deck (the height there is the other layer's, not a bend)
+    let skip = false;
+    for (let j = p - W; j <= p + W && !skip; j++) skip = P[j].ramp || P[j].edge;
+    if (skip) continue;
+    const before = (P[p].h - P[p - W].h) / (P[p].d - P[p - W].d), after = (P[p + W].h - P[p].h) / (P[p + W].d - P[p].d);
+    const kappa = (after - before) / ((P[p + W].d - P[p - W].d) / 2);
+    if (!(kappa < 0) || Math.abs(before) > 1 || Math.abs(after) > 1) continue; // a step no car drives up is not a crest
+    let up = 0;
+    for (let j = p - 1; j >= 0 && P[p].d - P[j].d <= 3; j--) up = Math.max(up, (P[j + 1].h - P[j].h) / Math.max(1e-6, P[j + 1].d - P[j].d));
+    // the ground ahead along the path, relative to the crest, for the flight (review's launches)
+    const ahead = [];
+    for (let j = p; j < P.length && P[j].d - P[p].d <= 60; j++) ahead.push([P[j].d - P[p].d, P[j].h - P[p].h]);
+    const c = out.get(P[p].q);
+    if (!c || kappa < c.kappa) out.set(P[p].q, { kappa, up, rise: before, ahead });
+  }
+  return out;
+}
+
 function geometry(ctx, raw) {
   const key = raw.map((p) => `${p[1]},${p[2]},${p[3]}`).join(";");
   if (ctx.geom?.key === key) return ctx.geom;
@@ -623,9 +681,11 @@ function geometry(ctx, raw) {
       }
     }
   }
-  const byRamp = S.map((p) => ramps.some((r) => { const x = p.x - r.ox, z = p.z - r.oz, u = x * r.fx + z * r.fz, v = x * r.rx + z * r.rz; return u > -3 && u < r.length + 3 && Math.abs(v) < r.width / 2 + 3; }));
+  const nearRamp = (x, z) => ramps.some((r) => { const dx = x - r.ox, dz = z - r.oz, u = dx * r.fx + dz * r.fz, v = dx * r.rx + dz * r.rz; return u > -3 && u < r.length + 3 && Math.abs(v) < r.width / 2 + 3; });
+  const byRamp = S.map((p) => nearRamp(p.x, p.z));
   const byProp = S.map((p) => sim.props.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < ctx.CAR_R + q.r + 3));
-  ctx.geom = { key, S, dist, turn, step, used, near, hits, byRamp, byProp };
+  const crests = groundCrests(S, dist, nearRamp);
+  ctx.geom = { key, S, dist, turn, step, used, near, hits, byRamp, byProp, crests };
   return ctx.geom;
 }
 const round = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : v);
