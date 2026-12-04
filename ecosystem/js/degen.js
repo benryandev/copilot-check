@@ -11,7 +11,7 @@ import { groundHeight } from "./terrain.js";
 import { M, box, cyl, mesh, canvasTexture, colliders, orientedBox } from "./build.js";
 import { markKeep, markLive } from "./freeze.js";
 import { onDegen, onYardStatus } from "./flow.js";
-import { DEGEN_SYMBOLS, DEGEN_LEV_FALLBACK, COLOURS, classify, pillText, createPacer, trimTicks, sampleAt, easeRange, boardPoses, redrawEvery } from "./degen-math.js";
+import { DEGEN_SYMBOLS, DEGEN_LEV_FALLBACK, COLOURS, classify, pillText, createPacer, trimTicks, withHolds, sampleAt, easeRange, boardPoses, redrawEvery } from "./degen-math.js";
 
 const API = "https://api.strikefinance.org";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -161,7 +161,7 @@ function draw(ctx, w, h, b, now) {
   const range = b.range ?? easeRange(null, ticks, now, 0);
   if (ticks.length && head != null) {
     const X = (t) => x1 - ((tr - t) / WINDOW_MS) * (x1 - x0), Y = (p) => y1 - ((p - range.lo) / (range.hi - range.lo || 1)) * (y1 - y0);
-    const pts = [...ticks.map((k) => [X(k.t), Y(k.p)]), [x1, Y(head)]];
+    const pts = [...withHolds(ticks).map((k) => [X(Math.max(k.t, tr - WINDOW_MS)), Y(k.p)]), [x1, Y(head)]]; // the anchor from before the window starts at its left edge
     const path = () => {
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 0; i < pts.length - 1; i++) { // Catmull-Rom through the points, as cubic Béziers

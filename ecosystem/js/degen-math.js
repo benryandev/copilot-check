@@ -79,12 +79,29 @@ export function createPacer({ cap = 4 } = {}) {
   };
 }
 
-const GAP_MS = 5000; // a hole this long (a hidden tab, a dropped socket) restarts the line rather than bridging it
-/** The ticks to draw: within the window, and only after the last long gap. */
+const GAP_MS = 30_000; // a hole longer than the window (a hidden tab, a dropped socket) restarts the line rather than bridging it
+/** The ticks to draw: within the window, plus the last price before it as an anchor so a quiet market holds its line
+ * (Strike sends ADA's index only when it changes, up to 8.5 s apart, 4 Dec 2026), and only after the last gap longer
+ * than the window. */
 export function trimTicks(ticks, now, windowMs = 30_000) {
-  const kept = ticks.filter((k) => k.t >= now - windowMs);
+  const start = now - windowMs;
+  let first = ticks.findIndex((k) => k.t >= start);
+  if (first < 0) first = ticks.length;
+  const anchor = first > 0 ? ticks[first - 1] : null, next = ticks[first];
+  const kept = (anchor && (!next || next.t - anchor.t <= GAP_MS) ? [anchor] : []).concat(ticks.slice(first));
   for (let i = kept.length - 1; i > 0; i--) if (kept[i].t - kept[i - 1].t > GAP_MS) return kept.slice(i);
   return kept;
+}
+
+/** The line holds each price flat until just before the next one, as Strike's chart steps, rather than curving across a
+ * quiet spell. */
+export function withHolds(ticks, holdMs = 300) {
+  const out = [];
+  for (let i = 0; i < ticks.length; i++) {
+    if (i > 0 && ticks[i].t - ticks[i - 1].t > holdMs * 2) out.push({ t: ticks[i].t - holdMs, p: ticks[i - 1].p });
+    out.push(ticks[i]);
+  }
+  return out;
 }
 
 /** The price at time t, straight between the two ticks around it; the first or last price outside them; null with none. */

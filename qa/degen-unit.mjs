@@ -38,7 +38,7 @@ test('pacer: one at a time, cap 4, opens dropped before wins and liquidations, s
   assert.ok(seen.includes(liq), 'the liquidation survives the burst');
   const q = createPacer(); q.push(liq, 0); assert.equal(q.current(60000), null, 'a moment queued over 10 s ago is dropped, not replayed');
 });
-test('curve: trim to the window, restart after a gap over 5 s, sample between ticks, eased range with a minimum span', () => {
+test('curve: trim to the window, restart after a gap longer than the window, sample between ticks, eased range with a minimum span', () => {
   const ticks = [{ t: 0, p: 100 }, { t: 100, p: 102 }, { t: 40000, p: 101 }];
   assert.deepEqual(trimTicks(ticks, 40000).map((k) => k.t), [40000], 'old ticks and the gap before the newest are dropped');
   assert.equal(sampleAt([{ t: 0, p: 100 }, { t: 100, p: 102 }], 50), 101);
@@ -97,4 +97,15 @@ test('confetti looks up the ground once per piece at launch, never per piece per
   const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/degen.js', import.meta.url), 'utf8');
   const step = src.slice(src.indexOf('function stepEffects('), src.indexOf('\n}\n', src.indexOf('function stepEffects(')));
   assert.doesNotMatch(step, /groundHeight\(/);
+});
+test("a quiet market keeps its line: ADA's price arrives only when it changes, up to 8.5 s apart (4 Dec 2026), so only a gap longer than the window restarts it", async () => {
+  const { trimTicks } = await import('../ecosystem/js/degen-math.js');
+  const ada = [0, 8500, 12000, 20500, 29000].map((t, i) => ({ t: 1000 + t, p: 0.1416 + i * 0.0001 }));
+  assert.equal(trimTicks(ada, 30500).length, 5, 'gaps of 8.5 s keep the line');
+  assert.deepEqual(trimTicks([{ t: 0, p: 1 }, { t: 31000, p: 2 }], 31000).map((k) => k.t), [31000], 'a gap longer than the window still restarts it');
+});
+test('withHolds: the price holds flat until just before the next change, as Strike draws steps', async () => {
+  const { withHolds } = await import('../ecosystem/js/degen-math.js');
+  assert.deepEqual(withHolds([{ t: 0, p: 1 }, { t: 8000, p: 2 }]), [{ t: 0, p: 1 }, { t: 7700, p: 1 }, { t: 8000, p: 2 }]);
+  assert.deepEqual(withHolds([{ t: 0, p: 1 }, { t: 100, p: 2 }]), [{ t: 0, p: 1 }, { t: 100, p: 2 }], 'dense ticks untouched');
 });
