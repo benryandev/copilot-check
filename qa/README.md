@@ -491,3 +491,12 @@ and they need the local server and a browser, so they are not in `pnpm test`: `q
 opener, the key on the lap post), `qa/comp-lap-note-smoke.mjs` (the lap sheet's note) and `qa/shoot-comp.mjs` (every state at
 360 by 640 up to 1920, each sheet's controls clear of its action row once scrolled to, tap targets, contrast; `lap-plain` is
 the Raceway's lap sheet with no competition showing). The opening checklist runs them.
+
+## The 1001x boards (Fill Yard, 4 Dec 2026)
+
+`node qa/degen-smoke.mjs` (with `PORT=8766 node qa/serve.mjs`): offline, Strike's degen REST from fixtures, scripted messages
+through `window.__eco.degenInject` (flow.js injectDegen). Checks the four boards and labels (ADA 500x), Strike's wording on
+pills and headlines, one headline at a time under a 50-trade burst, the boards still built when Strike's REST fails, and the
+effects (confetti, the cobble flash, the frame ripple; no confetti under reduced motion). `window.__eco.degen()` reads what
+each board shows. Unit tests: `qa/degen-unit.mjs`. A change to the boards alone is checked by this smoke and one screenshot
+at `?stop=degen`, not the whole-world shoot (Ben, 4 Dec 2026).
