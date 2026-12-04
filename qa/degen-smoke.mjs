@@ -56,8 +56,15 @@ try {
   assert.deepEqual([eth.headline?.big, eth.headline?.small], ['+$7.50', 'Closed']);
   assert.deepEqual([btc.headline?.big, btc.headline?.small], ['−$46.14', 'Liquidated']);
   assert.deepEqual(btc.pills, ['Long $50,050 · 1001x', 'Liquidated $47,047 Short · 1001x · −$46.14']);
+  // Task 5: the win throws confetti into the yard, the liquidation flashes the cobbles red, the open ripples the frame
+  assert.ok(d.effects.confetti > 0, `confetti ${d.effects.confetti}`);
+  assert.ok(d.effects.flash > 0.3, `flash ${d.effects.flash}`);
+  assert.ok(d.effects.ripple >= 1, `ripple ${d.effects.ripple}`);
+  await sleep(1200);
+  assert.equal((await a.dbg()).effects.flash, 0, 'the cobble flash is gone by 1.5 s');
+  await sleep(2500);
+  assert.equal((await a.dbg()).effects.confetti, 0, 'the confetti is gone by 4 s');
   // A competition-sized burst on one market never changes BTC's headline faster than once a second
-  await sleep(2600);
   await a.inject(Array.from({ length: 50 }, () => ACT({ s: 'BTC-USD', k: 'open', side: 'long', margin: '5' })));
   const starts = new Set();
   for (let i = 0; i < 60; i++) { const h = (await a.dbg()).boards.find((b) => b.sym === 'BTC').headline; if (h) starts.add(h.start); await sleep(100); }
@@ -66,13 +73,16 @@ try {
   await a.ctx.close();
 
   // Strike's REST down at load: four boards still built and not live; index messages still bring them to life
-  const b = await visit({ restFails: true });
+  const b = await visit({ restFails: true, reduce: true });
   d = await b.dbg();
   assert.equal(d.boards.length, 4);
   assert.ok(d.boards.every((x) => x.status !== 'live'), 'not live with no stream');
   await b.inject(['BTC-USD', 'ETH-USD', 'SOL-USD', 'ADA-USD'].map((s) => ({ e: 'degenIndex', E: Date.now(), s, p: String(START[s]), n: 5 })));
   await sleep(200);
   assert.ok((await b.dbg()).boards.every((x) => x.price), 'each board has a price from the stream');
+  await b.inject([ACT({ s: 'ETH-USD', k: 'close', side: 'long', margin: '50', pnl: '7.5', reason: 'user' })]);
+  await sleep(300);
+  assert.equal((await b.dbg()).effects.confetti, 0, 'no confetti under reduced motion');
   await b.ctx.close();
 
   assert.equal(errors, 0, 'no page errors');

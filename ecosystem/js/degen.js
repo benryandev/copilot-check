@@ -9,7 +9,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { groundHeight } from "./terrain.js";
 import { M, box, cyl, mesh, canvasTexture, colliders, orientedBox } from "./build.js";
-import { markKeep } from "./freeze.js";
+import { markKeep, markLive } from "./freeze.js";
 import { onDegen, onYardStatus } from "./flow.js";
 import { DEGEN_SYMBOLS, DEGEN_LEV_FALLBACK, COLOURS, classify, pillText, createPacer, trimTicks, sampleAt, easeRange, boardPoses, redrawEvery } from "./degen-math.js";
 
@@ -33,8 +33,9 @@ export const boardFrames = () => Object.fromEntries(boards.map((b) => [b.sym, b.
 
 const priceText = (p) => p.toLocaleString("en-US", { minimumFractionDigits: p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 6, maximumFractionDigits: p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 6 });
 
-export function buildDegen(scene, { tierName = "high" } = {}) {
+export function buildDegen(scene, { tierName = "high", sound = null } = {}) {
   if (boards.length) return;
+  fx.sound = sound; fx.tier = tierName;
   const [cw, ch] = CANVAS[tierName] ?? CANVAS.high;
   for (const pose of boardPoses()) {
     const b = { sym: pose.sym, label: `${pose.sym} ${DEGEN_LEV_FALLBACK[pose.sym]}x`, ticks: [], range: null, price: null, pacer: createPacer(), playing: null, pills: [], ripples: [], flash: null, status: "connecting", lastDraw: 0 };
@@ -58,6 +59,7 @@ export function buildDegen(scene, { tierName = "high" } = {}) {
     boards.push(b);
     b.redraw();
   }
+  buildEffects(scene);
   onDegen(take);
   onYardStatus((s) => { for (const b of boards) b.status = s; });
   backfill();
@@ -83,6 +85,7 @@ function take(d) {
   b.pills.unshift({ text: pillText(e), kind: e.kind });
   b.pills.length = Math.min(b.pills.length, 3);
   if (e.kind === "open" || e.kind === "quiet") b.ripples.push({ t0: now, tone: e.side === "Short" ? "red" : "green" });
+  if (e.kind === "open") b.frameRipple = { t0: now, colour: e.side === "Short" ? COLOURS.red : COLOURS.line }; // along the board's edge, as the trade lands
   b.pacer.push(e, now);
 }
 
@@ -110,6 +113,8 @@ async function backfill() {
 export function degenTick(dt, { carX = 0, carZ = 0, camera = null, tierName = "high" } = {}) {
   if (!boards.length) return;
   frame++;
+  fx.carX = carX; fx.carZ = carZ;
+  stepEffects(dt, Date.now());
   const now = Date.now(), dist = Math.hypot(carX - YARD[0], carZ - YARD[1]), every = redrawEvery(tierName, dist);
   for (const b of boards) {
     const cur = b.pacer.current(now);
@@ -225,5 +230,110 @@ export function degenDebug() {
     effects: effectCounts(),
   };
 }
-let effectCounts = () => ({ confetti: 0, flash: 0, ripple: 0 });
-export const setEffectCounts = (fn) => { effectCounts = fn; };
+
+// ── The effects that leave the boards (approach C): confetti into the yard on a win, a red flash across the cobbles on a
+// liquidation, a ripple along the frame on an open, and a chime or a thud while the car is in the yard ──
+const fx = { sound: null, tier: "high", carX: 0, carZ: 0, lastCue: 0, confetti: null, n: 0 };
+const POOL = { high: 300, medium: 220, phone: 120, low: 0 };
+const BURST = { win: { high: 50, medium: 40, phone: 24, low: 0 }, max: { high: 140, medium: 100, phone: 60, low: 0 } };
+const CONFETTI_LIFE = 2.6, CUE_GAP_MS = 600, HEAR_M = 26;
+const dummy = new THREE.Object3D();
+
+function buildEffects(scene) {
+  const n = reduceMotion ? 0 : POOL[fx.tier] ?? POOL.high;
+  if (n) {
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.24, 0.13), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), n);
+    m.frustumCulled = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const palette = [COLOURS.line, COLOURS.white, COLOURS.orange].map((c) => new THREE.Color(c));
+    for (let i = 0; i < n; i++) { m.setColorAt(i, palette[i % 3]); dummy.scale.setScalar(0); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }
+    scene.add(markLive(m));
+    fx.confetti = { mesh: m, n, next: 0, p: new Float32Array(n * 3), v: new Float32Array(n * 3), spin: new Float32Array(n * 3), life: new Float32Array(n) };
+  }
+  const glow = canvasTexture(128, 64, (ctx, w, h) => { // soft-edged, so the flash reads as light on the cobbles, not a painted box
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,0.6)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.clearRect(0, 0, w, h); ctx.save(); ctx.scale(1, h / w); ctx.translate(0, (w - h) / 2); ctx.fillStyle = g; ctx.fillRect(0, 0, w, w); ctx.restore();
+  });
+  glow.redraw();
+  for (const b of boards) { // the cobble flash: flat on the ground in front of the board, toward the yard's middle
+    const fwdX = Math.sin(b.group.rotation.y), fwdZ = Math.cos(b.group.rotation.y);
+    const x = b.group.position.x + fwdX * 3.5, z = b.group.position.z + fwdZ * 3.5;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: COLOURS.red, map: glow.tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    plane.rotation.set(-Math.PI / 2, 0, b.group.rotation.y, "YXZ");
+    plane.position.set(x, groundHeight(x, z) + 0.14, z); // over the cobbles (cobbles.js lays them a little proud of the ground)
+    plane.visible = false;
+    scene.add(markKeep(plane));
+    b.cobble = { plane, t0: -Infinity };
+  }
+  onMoment(moment);
+}
+
+function moment(b, e) {
+  const now = Date.now();
+  if (e.kind === "win" || e.kind === "max") burst(b, BURST[e.kind][fx.tier] ?? 0);
+  if (e.kind === "liq") b.cobble.t0 = now;
+  if (!fx.sound || now - fx.lastCue < CUE_GAP_MS || Math.hypot(fx.carX - YARD[0], fx.carZ - YARD[1]) > HEAR_M) return;
+  if (e.kind === "win") { fx.sound.degenWin?.(1); fx.lastCue = now; }
+  else if (e.kind === "max") { fx.sound.degenWin?.(1); setTimeout(() => fx.sound.degenWin?.(1), 150); fx.lastCue = now; }
+  else if (e.kind === "liq") { fx.sound.degenLiq?.(1); fx.lastCue = now; }
+}
+
+function burst(b, count) {
+  const c = fx.confetti;
+  if (!c || !count) return;
+  const yaw = b.group.rotation.y, fx_ = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw); // forward, and along the screen
+  for (let k = 0; k < count; k++) {
+    const i = c.next; c.next = (c.next + 1) % c.n;
+    const along = (Math.random() - 0.5) * W, up = BOTTOM + Math.random() * H;
+    c.p[i * 3] = b.group.position.x + sx * along + fx_ * 0.3; c.p[i * 3 + 1] = b.group.position.y + up; c.p[i * 3 + 2] = b.group.position.z + sz * along + fz * 0.3;
+    const out = 4 + Math.random() * 3, side = (Math.random() - 0.5) * 4;
+    c.v[i * 3] = fx_ * out + sx * side; c.v[i * 3 + 1] = 3 + Math.random() * 3; c.v[i * 3 + 2] = fz * out + sz * side;
+    for (let a = 0; a < 3; a++) c.spin[i * 3 + a] = (Math.random() - 0.5) * 14;
+    c.life[i] = CONFETTI_LIFE;
+  }
+}
+
+function stepEffects(dt, now) {
+  const c = fx.confetti;
+  fx.n = 0;
+  if (c) {
+    let changed = false;
+    for (let i = 0; i < c.n; i++) {
+      if (c.life[i] <= 0) continue;
+      c.life[i] -= dt;
+      const j = i * 3;
+      if (c.life[i] <= 0) { dummy.scale.setScalar(0); dummy.position.set(0, -100, 0); dummy.updateMatrix(); c.mesh.setMatrixAt(i, dummy.matrix); changed = true; continue; }
+      fx.n++;
+      const ground = groundHeight(c.p[j], c.p[j + 2]) + 0.03;
+      if (c.p[j + 1] > ground) {
+        c.v[j + 1] -= 9.8 * dt;
+        c.v[j] *= 1 - 0.6 * dt; c.v[j + 2] *= 1 - 0.6 * dt; // a little air drag, so it flutters rather than flies
+        c.p[j] += c.v[j] * dt; c.p[j + 1] = Math.max(ground, c.p[j + 1] + c.v[j + 1] * dt); c.p[j + 2] += c.v[j + 2] * dt;
+      }
+      const resting = c.p[j + 1] <= ground, age = CONFETTI_LIFE - c.life[i];
+      dummy.position.set(c.p[j], c.p[j + 1], c.p[j + 2]);
+      if (resting) dummy.rotation.set(-Math.PI / 2, 0, c.spin[j] * 0.1); else dummy.rotation.set(c.spin[j] * age, c.spin[j + 1] * age, c.spin[j + 2] * age);
+      dummy.scale.setScalar(Math.min(1, c.life[i] / 0.6));
+      dummy.updateMatrix();
+      c.mesh.setMatrixAt(i, dummy.matrix);
+      changed = true;
+    }
+    if (changed) c.mesh.instanceMatrix.needsUpdate = true;
+  }
+  for (const b of boards) {
+    const age = now - b.cobble.t0, peak = reduceMotion ? 0.4 : 0.8; // the glow texture fades to its edges, so the peak is set higher than a flat fill would need
+    const a = age < 0 ? 0 : age < 120 ? (age / 120) * peak : age < 900 ? peak * (1 - (age - 120) / 780) : 0;
+    b.cobble.plane.material.opacity = a;
+    b.cobble.plane.visible = a > 0;
+    const r = b.frameRipple, ra = r ? now - r.t0 : Infinity;
+    if (r && ra < 400) { b.frameMat.emissive.set(r.colour); b.frameMat.emissiveIntensity = ra < 100 ? ra / 100 : 1 - (ra - 100) / 300; }
+    else if (r) { b.frameMat.emissiveIntensity = 0; b.frameRipple = null; }
+  }
+}
+
+const effectCounts = () => ({
+  confetti: fx.n,
+  flash: Math.max(0, ...boards.map((b) => (b.cobble?.plane.visible ? b.cobble.plane.material.opacity : 0))),
+  ripple: boards.filter((b) => b.frameRipple && Date.now() - b.frameRipple.t0 < 400).length,
+});
