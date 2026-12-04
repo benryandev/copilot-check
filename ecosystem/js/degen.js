@@ -248,7 +248,7 @@ function buildEffects(scene) {
     const palette = [COLOURS.line, COLOURS.white, COLOURS.orange].map((c) => new THREE.Color(c));
     for (let i = 0; i < n; i++) { m.setColorAt(i, palette[i % 3]); dummy.scale.setScalar(0); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }
     scene.add(markLive(m));
-    fx.confetti = { mesh: m, n, next: 0, p: new Float32Array(n * 3), v: new Float32Array(n * 3), spin: new Float32Array(n * 3), life: new Float32Array(n) };
+    fx.confetti = { mesh: m, n, next: 0, p: new Float32Array(n * 3), v: new Float32Array(n * 3), spin: new Float32Array(n * 3), life: new Float32Array(n), ground: new Float32Array(n) };
   }
   const glow = canvasTexture(128, 64, (ctx, w, h) => { // soft-edged, so the flash reads as light on the cobbles, not a painted box
     const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -291,6 +291,7 @@ function burst(b, count) {
     c.v[i * 3] = fx_ * out + sx * side; c.v[i * 3 + 1] = 3 + Math.random() * 3; c.v[i * 3 + 2] = fz * out + sz * side;
     for (let a = 0; a < 3; a++) c.spin[i * 3 + a] = (Math.random() - 0.5) * 14;
     c.life[i] = CONFETTI_LIFE;
+    c.ground[i] = groundHeight(b.group.position.x + fx_ * 5, b.group.position.z + fz * 5) + 0.17; // once, at launch: the yard is flat where it lands (over the cobbles, as the flash)
   }
 }
 
@@ -305,7 +306,7 @@ function stepEffects(dt, now) {
       const j = i * 3;
       if (c.life[i] <= 0) { dummy.scale.setScalar(0); dummy.position.set(0, -100, 0); dummy.updateMatrix(); c.mesh.setMatrixAt(i, dummy.matrix); changed = true; continue; }
       fx.n++;
-      const ground = groundHeight(c.p[j], c.p[j + 2]) + 0.03;
+      const ground = c.ground[i];
       if (c.p[j + 1] > ground) {
         c.v[j + 1] -= 9.8 * dt;
         c.v[j] *= 1 - 0.6 * dt; c.v[j + 2] *= 1 - 0.6 * dt; // a little air drag, so it flutters rather than flies

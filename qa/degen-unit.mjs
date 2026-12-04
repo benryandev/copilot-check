@@ -93,3 +93,8 @@ test('the degenwall shape builds something: an empty group has an infinite bound
   const body = line.trim().endsWith('},') ? line : src.slice(i, src.indexOf('\n  },', i)); // one-line or block method, nothing after it
   assert.match(body, /g\.add\(/);
 });
+test('confetti looks up the ground once per piece at launch, never per piece per frame (up to 300 a frame on a phone)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/degen.js', import.meta.url), 'utf8');
+  const step = src.slice(src.indexOf('function stepEffects('), src.indexOf('\n}\n', src.indexOf('function stepEffects(')));
+  assert.doesNotMatch(step, /groundHeight\(/);
+});
