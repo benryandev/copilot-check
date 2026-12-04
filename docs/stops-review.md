@@ -864,4 +864,4 @@ Strike's 1001x mode. Pick BTC, ETH or SOL at up to 1001x, or ADA at 500x, put in
 - There are no opening fees and no funding. Strike takes 5% of any profit.
 - The four boards show every 1001x trade on Strike as it happens, with no names attached.
 
-Link: [Docs: 1001x](https://docs.strikefinance.org/perpetuals/1001x) · [Try 1001x on Strike](https://app.strikefinance.org/trade/BTC?referralCode=BenRyan) · live: 1001x volume, 24 h
+Link: [Docs: 1001x](https://docs.strikefinance.org/perpetuals/1001x) · [Try 1001x on Strike](https://app.strikefinance.org/degen?referralCode=BenRyan) · live: 1001x volume, 24 h

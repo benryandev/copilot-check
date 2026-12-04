@@ -466,7 +466,7 @@ export const STOPS = [
     live: ["degenVolume"],
     docs: `${DOCS}/perpetuals/1001x`,
     docsLabel: "1001x",
-    site: "https://app.strikefinance.org/trade/BTC?referralCode=BenRyan",
+    site: "https://app.strikefinance.org/degen?referralCode=BenRyan", // Ben, 4 Dec 2026: /degen until Shan confirms the code carries there
     siteLabel: "Try 1001x on Strike",
   },
   // ── Generated districts (merge.py) ──
