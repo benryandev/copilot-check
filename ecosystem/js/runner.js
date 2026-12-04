@@ -5,7 +5,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { parseDeepLink, stopUrl } from "./deeplink-math.js";
 import { guidesForStop } from "./guides.js";
 import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from "./guide-sheet.js";
-import { fetchLive, fetchKlines, fetchFunding, LABELS } from "./data.js";
+import { fetchLive, fetchKlines, fetchFunding, labelFor } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
 import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
 import { shownTrackName, roadEndName, visitorFlags, trackLabel, gateOpen, isHidden, hiddenDistrict } from "./track-math.js";
@@ -843,7 +843,7 @@ export async function runWorld(entry) {
       ...ks.map((k) => {
         const div = document.createElement("div");
         div.append(
-          Object.assign(document.createElement("dt"), { textContent: LABELS[k] }),
+          Object.assign(document.createElement("dt"), { textContent: labelFor(k) }),
           Object.assign(document.createElement("dd"), { textContent: monumentValues()[k] ?? yardValues()[k] ?? (live ? live.values[k] ?? "Not available" : "Loading") }),
         );
         return div;

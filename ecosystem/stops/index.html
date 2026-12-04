@@ -306,8 +306,9 @@
         <ul>
           <li>It places bids and asks across supported markets and also receives eligible liquidation backstop positions.</li>
           <li>SLP is the only vault that Borrow and Earn credit can be drawn into, and its vault fee is 0%.</li>
+          <li>The vault APR shown here is Strike's own figure from the vault's recent results. It moves with them and is not a promise, and Strike's app adds STRIKE rewards on top.</li>
         </ul>
-        <p class="stop-live">Live on the pad: SLP vault size, SLP depositors</p>
+        <p class="stop-live">Live on the pad: SLP vault size, SLP vault APR, SLP depositors</p>
         <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=slp">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/slp-vault" rel="noopener">Docs: SLP Vault</a></p>
       </article>
       <article class="stop district-earn" id="stop-insurance-fund">
@@ -328,9 +329,9 @@
           <li>Accepted collateral includes ADA, sUSDrf, Aave aUSDC and a SundaeSwap LP token. The app shows the current list.</li>
           <li>Auto-borrow is optional. Once it is on, it borrows more every hour as your collateral rises, up to a loan-to-value target you set. It never repays or sells.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
+        <p class="stop-live">Live on the pad: Open credit lines, SLP vault APR</p>
         <p class="stop-guide">Read the guide: <a href="/guides/borrow-to-earn/">Borrow to Earn on Strike: put idle ADA and stables to work</a></p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=borrow-earn">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a></p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=borrow-earn">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a></p>
       </article>
       <article class="stop district-earn" id="stop-user-vaults">
         <h3>User Vaults</h3>
@@ -396,7 +397,7 @@
           <li>Figures are read from Strike's public API every 30 seconds, the units held and the open lines per asset, with the units valued as Strike values them.</li>
         </ul>
         <p class="stop-live">Live on the pad: Collateral assets, Collateral held by asset, Open credit lines by asset, Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=monument-collateral">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/api/credit" rel="noopener">Docs: Credit API</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Borrow and Earn</a></p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=monument-collateral">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/api/credit" rel="noopener">Docs: Credit API</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Borrow and Earn</a></p>
       </article>
       <article class="stop district-collateral" id="stop-usdm">
         <h3>USDM</h3>
@@ -426,7 +427,7 @@
           <li>Strike's update of 24 November 2026 says ADA backing a credit line into the SLP vault now keeps earning its staking rewards. You keep its price exposure too.</li>
         </ul>
         <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=ada">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a></p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=ada">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a></p>
       </article>
       <article class="stop district-collateral" id="stop-usdcx-usdm-lp">
         <h3>USDCx/USDM LP</h3>
@@ -435,8 +436,8 @@
           <li>Trading fees paid into the pool add to the reserves behind each token, so it grows in value on its own.</li>
           <li>It has its own credit line, with its own collateral and debt, separate from lines backed by other assets.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=usdcx-usdm-lp">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a></p>
+        <p class="stop-live">Live on the pad: Open credit lines, yield LP SUNDAE USDCx USDM</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=usdcx-usdm-lp">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a></p>
       </article>
       <article class="stop district-collateral" id="stop-ausdc">
         <h3>aUSDC</h3>
@@ -445,8 +446,8 @@
           <li>Supply interest from the lending market builds up in the token, so each token is worth more over time.</li>
           <li>Strike prices it per scaled unit, which already includes Aave's liquidity index.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=ausdc">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a></p>
+        <p class="stop-live">Live on the pad: Open credit lines, yield SCALED AAVE V3 ETH aUSDC</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=ausdc">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a></p>
       </article>
       <article class="stop district-collateral" id="stop-susdrf">
         <h3>USDrf / sUSDrf</h3>
@@ -455,8 +456,8 @@
           <li>On Strike, sUSDrf is held in custody on Cardano while it backs a credit line, and its growth shows as a rising token price.</li>
           <li>Strike's API labels it 'RealFi staked USDrf'. Getting sUSDrf is done through RealFi's own app and terms.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=susdrf">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a></p>
+        <p class="stop-live">Live on the pad: Open credit lines, yield sUSDrf</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=susdrf">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a></p>
       </article>
       <article class="stop district-collateral" id="stop-enzobtc">
         <h3>enzoBTC</h3>
@@ -467,7 +468,7 @@
           <li>On 2 November 2026 Strike announced $200,000 of BTC supplied to Strike as enzoBTC, with full details to follow. The live figure on this pad counts the open enzoBTC lines.</li>
         </ul>
         <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=enzobtc">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a></p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=enzobtc">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a></p>
       </article>
     </section>
     <section class="district district-partners" id="district-partners" aria-labelledby="h-partners">
@@ -490,8 +491,8 @@
           <li>sUSDrf is staked USDrf. Its value shows up as a rising USDrf-per-sUSDrf rate rather than a growing token count.</li>
           <li>On Strike, sUSDrf can back a credit line that buys shares in the SLP vault, while the sUSDrf stays in your custody.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=realfi">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a> <a class="stop-doc" href="https://realfi.co" rel="noopener">Visit RealFi</a></p>
+        <p class="stop-live">Live on the pad: Open credit lines, yield sUSDrf</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=realfi">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a> <a class="stop-doc" href="https://realfi.co" rel="noopener">Visit RealFi</a></p>
       </article>
       <article class="stop district-partners" id="stop-sundaeswap">
         <h3>SundaeSwap</h3>
@@ -500,8 +501,8 @@
           <li>Holders of the USDCx/USDM LP token own a share of that pool, and trading fees paid into the pool add to the reserves behind each token.</li>
           <li>Strike's credit API lists it as LP_SUNDAE_USDCx_USDM, described as the SundaeSwap V4 USDCx/USDM LP token.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=sundaeswap">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a> <a class="stop-doc" href="https://sundae.fi" rel="noopener">Visit SundaeSwap</a></p>
+        <p class="stop-live">Live on the pad: Open credit lines, yield LP SUNDAE USDCx USDM</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=sundaeswap">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a> <a class="stop-doc" href="https://sundae.fi" rel="noopener">Visit SundaeSwap</a></p>
       </article>
       <article class="stop district-partners" id="stop-aave-v3">
         <h3>Aave V3</h3>
@@ -510,8 +511,8 @@
           <li>aUSDC is the receipt token Aave gives you when you supply USDC.</li>
           <li>On Strike it can back a Borrow and Earn credit line while it stays supplied on Aave.</li>
         </ul>
-        <p class="stop-live">Live on the pad: Open credit lines</p>
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=aave-v3">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a> <a class="stop-doc" href="https://aave.com" rel="noopener">Visit Aave V3</a></p>
+        <p class="stop-live">Live on the pad: Open credit lines, yield SCALED AAVE V3 ETH aUSDC</p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=aave-v3">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a> <a class="stop-doc" href="https://aave.com" rel="noopener">Visit Aave V3</a></p>
       </article>
       <article class="stop district-partners" id="stop-unifold">
         <h3>Unifold</h3>
@@ -554,7 +555,7 @@
           <li>It's an independent protocol, and Strike doesn't run it.</li>
         </ul>
         
-        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=lorenzo">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn" rel="noopener">Docs: Borrow and Earn</a> <a class="stop-doc" href="https://lorenzo-protocol.xyz" rel="noopener">Visit Lorenzo</a></p>
+        <p class="stop-actions"><a class="br-button br-button--secondary" href="/?stop=lorenzo">Drive there</a> <a class="stop-doc" href="https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn" rel="noopener">Docs: Borrow to Earn</a> <a class="stop-doc" href="https://lorenzo-protocol.xyz" rel="noopener">Visit Lorenzo</a></p>
       </article>
     </section>
     <section class="district district-developers" id="district-developers" aria-labelledby="h-developers">

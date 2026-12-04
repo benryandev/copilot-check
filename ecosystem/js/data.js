@@ -1,5 +1,7 @@
 // Live figures from Strike's public API (no key; CORS open; allowed by the site CSP's connect-src).
-// Never an APR or yield: those stay off the page by design.
+// APRs are shown as Strike publishes them (Ben, 4 Dec 2026): SLP's vault APR from /v2/vaults and each collateral token's
+// own yield from /v2/credit/collateral-assets, the two parts of the app's Borrow to Earn APR that Strike's API states. The
+// app's third part, the STRIKE points boost, is the app's own estimate from the STRIKE price and is left out (aprValues).
 
 import { pickStaking, pickSlp, stakeValues, engineValues, pickCollateral, pickActivity, pickSummary, collateralValues, beaconValues, flowValues, V1_ALL_TIME, withV1 } from "./monument-math.js";
 
@@ -95,6 +97,30 @@ export const LABELS = {
 };
 // Per-collateral credit lines get their labels from the asset name
 export const lineKey = (asset) => `lines:${asset}`;
+// A collateral token's own yield (aUSDC's Aave interest, sUSDrf's RealFi yield, the LP's pool fees)
+export const yieldKey = (asset) => `yield:${asset}`;
+const YIELD_LABEL = "Token's own yield, APR";
+/** A live key's label, including the per-asset families before the first fetch has named them. */
+export const labelFor = (k) => LABELS[k] ?? (k.startsWith("lines:") ? "Open credit lines" : k.startsWith("yield:") ? YIELD_LABEL : k);
+LABELS.slpApr = "SLP vault APR";
+export const pct = (n) => `${n.toFixed(2)}%`;
+
+/** The APR figures Strike's API states, formatted as the app shows them (two decimals): SLP's vault APR (`apr` on the
+ * protocol vault, already a percentage) and every collateral token's `yield_apr` (a fraction) that is measured and above
+ * zero. ADA and enzoBTC carry `yield_apr_method` "none" or 0, so they get no yield figure. Pure; fetchLive applies it. */
+export function aprValues(vaults, credit) {
+  const values = {}, labels = {};
+  const slp = Array.isArray(vaults?.vaults) ? vaults.vaults.find((v) => v.type === "protocol") : null;
+  const slpApr = slp?.apr == null || slp.apr === "" ? NaN : Number(slp.apr);
+  if (Number.isFinite(slpApr)) values.slpApr = pct(slpApr);
+  for (const [asset, a] of Object.entries(credit?.assets ?? {})) {
+    const y = Number(a?.yield_apr);
+    if (!a?.yield_apr_method || a.yield_apr_method === "none" || !Number.isFinite(y) || y <= 0) continue;
+    values[yieldKey(asset)] = pct(y * 100);
+    labels[yieldKey(asset)] = YIELD_LABEL;
+  }
+  return { values, labels };
+}
 
 // The SLP vault's id, resolved from /v2/vaults by type on every fetch; the monuments' fills poll needs it
 let slpId = null;
@@ -156,6 +182,9 @@ export async function fetchLive() {
     }
     values.creditLines = String(total);
   }
+  const aprs = aprValues(vaults, credit);
+  Object.assign(values, aprs.values);
+  Object.assign(LABELS, aprs.labels);
   if (referral) {
     values.referralCodes = String(referral.total_codes);
     values.referredVolume = usd(Number(referral.totals.total_volume_usd));

@@ -24,7 +24,8 @@ const PLAN = {
 const REMOVED = ['cardanocube', 'adastack', 'cardano-org-apps', 'dexhunter', 'linktree', 'migration', 'aiken'];
 // Case-insensitive for the content rules; the STRIKE price rule is case-sensitive, since "Strike prices it per unit" and a
 // collateral token's own price are fine
-const BANNED = [/recommend|\bAPR\b|loss cover|you should|best setting/i, /STRIKE (token )?price/];
+// APR and the SLP loss cover are allowed when quoting Strike's own words and figures (Ben, 4 Dec 2026)
+const BANNED = [/recommend|you should|best setting/i, /STRIKE (token )?price/];
 // Ben's copy rule (3 Nov 2026): plain sentences, no colons, semicolons or dashes inside them, no per-fact check dates.
 // A clock time (00:05 UTC) keeps its colon and a hyphen inside a word (sub-account) is not a dash. A date that is a fact
 // (V1 launched in May 2025) stays; a date that says when a fact was looked at (as seen on 3 November 2026) goes.
@@ -48,7 +49,7 @@ test('every stop fits the sheet schema', () => {
     assert.ok(Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 4, `${s.key}: 2 to 4 points`);
     assert.match(s.docs, /^(https?:\/\/|\/)/, `${s.key}: docs`);
     assert.ok(s.docsLabel, `${s.key}: docsLabel`);
-    for (const k of s.live || []) assert.ok(LABELS[k] || k.startsWith('lines:'), `${s.key}: live key ${k}`);
+    for (const k of s.live || []) assert.ok(LABELS[k] || k.startsWith('lines:') || k.startsWith('yield:'), `${s.key}: live key ${k}`);
   }
 });
 test('stop names fit the pad label (22 characters; makeLabel draws 88 px type on a 1024 px canvas)', () => {

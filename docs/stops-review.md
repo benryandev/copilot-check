@@ -215,8 +215,9 @@ The Strike Liquidity Provider (SLP) is Strike's own market-making vault. Deposit
 
 - It places bids and asks across supported markets and also receives eligible liquidation backstop positions.
 - SLP is the only vault that Borrow and Earn credit can be drawn into, and its vault fee is 0%.
+- The vault APR shown here is Strike's own figure from the vault's recent results. It moves with them and is not a promise, and Strike's app adds STRIKE rewards on top.
 
-Link: [Docs: SLP Vault](https://docs.strikefinance.org/perpetuals/vaults/slp-vault) · live: SLP vault size, SLP depositors
+Link: [Docs: SLP Vault](https://docs.strikefinance.org/perpetuals/vaults/slp-vault) · live: SLP vault size, SLP vault APR, SLP depositors
 
 ### Insurance Fund
 
@@ -235,7 +236,7 @@ Keep a supported asset as collateral and borrow USD that goes straight into the 
 - Accepted collateral includes ADA, sUSDrf, Aave aUSDC and a SundaeSwap LP token. The app shows the current list.
 - Auto-borrow is optional. Once it is on, it borrows more every hour as your collateral rises, up to a loan-to-value target you set. It never repays or sells.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines, SLP vault APR
 
 Guide: Borrow to Earn on Strike: put idle ADA and stables to work (/guides/borrow-to-earn/)
 
@@ -298,7 +299,7 @@ One coin stack for each asset Strike's Borrow and Earn accepts as collateral, as
 - An asset the API lists is a stack even when little is held against it yet. USDM and USDC are what you borrow, not what you post, so they have no stack.
 - Figures are read from Strike's public API every 30 seconds, the units held and the open lines per asset, with the units valued as Strike values them.
 
-Link: [Docs: Credit API](https://docs.strikefinance.org/api/credit) · [Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Collateral assets, Collateral held by asset, Open credit lines by asset, Open credit lines
+Link: [Docs: Credit API](https://docs.strikefinance.org/api/credit) · [Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Collateral assets, Collateral held by asset, Open credit lines by asset, Open credit lines
 
 ### USDM
 
@@ -325,7 +326,7 @@ ADA is Cardano's native coin. On Strike it can be deposited and swapped into a U
 - A collateral deposit keeps your ADA as ADA. A balance deposit exchanges it for spendable USD instead.
 - Strike's update of 24 November 2026 says ADA backing a credit line into the SLP vault now keeps earning its staking rewards. You keep its price exposure too.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines
 
 ### USDCx/USDM LP
 
@@ -334,7 +335,7 @@ A SundaeSwap liquidity-pool token for the USDCx/USDM pair. Strike accepts it as 
 - Trading fees paid into the pool add to the reserves behind each token, so it grows in value on its own.
 - It has its own credit line, with its own collateral and debt, separate from lines backed by other assets.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines, yield LP SUNDAE USDCx USDM
 
 ### aUSDC
 
@@ -343,7 +344,7 @@ Aave V3 aUSDC on Ethereum is a receipt token for USDC supplied to Aave's lending
 - Supply interest from the lending market builds up in the token, so each token is worth more over time.
 - Strike prices it per scaled unit, which already includes Aave's liquidity index.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines, yield SCALED AAVE V3 ETH aUSDC
 
 ### USDrf / sUSDrf
 
@@ -352,7 +353,7 @@ USDrf is a stablecoin from RealFi, and sUSDrf is its staked form. Strike accepts
 - On Strike, sUSDrf is held in custody on Cardano while it backs a credit line, and its growth shows as a rising token price.
 - Strike's API labels it 'RealFi staked USDrf'. Getting sUSDrf is done through RealFi's own app and terms.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines, yield sUSDrf
 
 ### enzoBTC
 
@@ -362,7 +363,7 @@ enzoBTC is a bitcoin-backed token from Lorenzo Protocol. Strike accepts it as Bo
 - It sits on its own credit line, so it neither backs nor is backed by lines opened with other collateral.
 - On 2 November 2026 Strike announced $200,000 of BTC supplied to Strike as enzoBTC, with full details to follow. The live figure on this pad counts the open enzoBTC lines.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines
 
 ## Partners & Integrations
 
@@ -384,7 +385,7 @@ RealFi issues USDrf, a Cardano stablecoin backed by real-world credit. Its stake
 - sUSDrf is staked USDrf. Its value shows up as a rising USDrf-per-sUSDrf rate rather than a growing token count.
 - On Strike, sUSDrf can back a credit line that buys shares in the SLP vault, while the sUSDrf stays in your custody.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · [Visit RealFi](https://realfi.co) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · [Visit RealFi](https://realfi.co) · live: Open credit lines, yield sUSDrf
 
 ### SundaeSwap
 
@@ -393,7 +394,7 @@ SundaeSwap is a Cardano decentralised exchange where people swap tokens and prov
 - Holders of the USDCx/USDM LP token own a share of that pool, and trading fees paid into the pool add to the reserves behind each token.
 - Strike's credit API lists it as LP_SUNDAE_USDCx_USDM, described as the SundaeSwap V4 USDCx/USDM LP token.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · [Visit SundaeSwap](https://sundae.fi) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · [Visit SundaeSwap](https://sundae.fi) · live: Open credit lines, yield LP SUNDAE USDCx USDM
 
 ### Aave V3
 
@@ -402,7 +403,7 @@ Aave is a lending protocol where people supply assets to earn interest and borro
 - aUSDC is the receipt token Aave gives you when you supply USDC.
 - On Strike it can back a Borrow and Earn credit line while it stays supplied on Aave.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · [Visit Aave V3](https://aave.com) · live: Open credit lines
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · [Visit Aave V3](https://aave.com) · live: Open credit lines, yield SCALED AAVE V3 ETH aUSDC
 
 ### Unifold
 
@@ -441,7 +442,7 @@ Lorenzo Protocol issues enzoBTC, a bitcoin-backed token Strike takes as Borrow a
 - enzoBTC is deposited from an Ethereum wallet and sits on its own credit line. The borrowed USD buys SLP vault shares only. Its own pad is in Collateral.
 - It's an independent protocol, and Strike doesn't run it.
 
-Link: [Docs: Borrow and Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-and-earn) · [Visit Lorenzo](https://lorenzo-protocol.xyz)
+Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · [Visit Lorenzo](https://lorenzo-protocol.xyz)
 
 ## Developers
 
