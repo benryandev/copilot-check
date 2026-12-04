@@ -62,3 +62,11 @@ test('redraw rate by tier and distance; the 24 h volume line', () => {
   assert.equal(redrawEvery('high', 100), -0.5); assert.equal(redrawEvery('phone', 200), Infinity);
   assert.equal(volumeText({ BTC: 55683801.43, ETH: 1e6 }), '$56.7M'); assert.equal(volumeText({}), null);
 });
+test('flow.js subscribes the three degen channels in onopen (so a reconnect resubscribes) and routes them to onDegen', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/flow.js', import.meta.url), 'utf8');
+  const onopen = /ws\.onopen = \(\) => \{([\s\S]*?)\n  \};/.exec(src)[1];
+  for (const c of ['degenindex', 'degenactivity', 'degenticker']) assert.match(onopen, new RegExp(c));
+  assert.match(onopen, /DEGEN_SYMBOLS/);
+  assert.match(src, /export const onDegen = /); assert.match(src, /export function injectDegen\(/);
+  assert.match(src, /degenVolume/);
+});

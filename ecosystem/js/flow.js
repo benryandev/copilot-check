@@ -11,6 +11,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { groundHeight } from "./terrain.js";
 import { M, box, cyl, mesh, canvasTexture, crates, colliders, orientedBox, redraws, pads, districtGroups, marketLogo, LOGO_DISC } from "./build.js";
 import { markLive } from "./freeze.js";
+import { DEGEN_SYMBOLS, volumeText } from "./degen-math.js";
 
 const API = "https://api.strikefinance.org";
 const WS = "wss://api.strikefinance.org/ws/price";
@@ -301,6 +302,7 @@ export function yardValues(now = Date.now()) {
     fillsPerMin: String(perMin),
     usd10m: usd(total),
     busiest: busiest ? `${busiest[0]} (${busiest[1]} fill${busiest[1] === 1 ? "" : "s"})` : "No fills in 10 min",
+    ...(volumeText(degenVolumes) ? { degenVolume: volumeText(degenVolumes) } : {}),
   };
 }
 export const onYardStats = (f) => statsListeners.push(f);
@@ -312,6 +314,18 @@ export const onBackfill = (fn) => { backfillListeners.push(fn); if (backfilled) 
 export const onTrade = (fn) => tradeListeners.push(fn);
 /** The stream's status ("live", "reconnecting", "offline"), the current one at once. */
 export const onYardStatus = (fn) => { statusListeners.push(fn); fn(state.status); };
+// ── 1001x (degen.js) ──
+const DEGEN_EVENTS = new Set(["degenIndex", "degenActivity", "degenTicker"]);
+const degenListeners = [];
+const degenVolumes = {}; // the latest 24-hour volume per base symbol, from degenTicker
+function takeDegen(d) {
+  if (d.e === "degenTicker" && typeof d.s === "string") { const q = Number(d.q); if (Number.isFinite(q)) degenVolumes[d.s.split("-")[0]] = q; }
+  for (const fn of degenListeners) { try { fn(d); } catch (err) { console.warn("[eco] degen", err); } } // one bad board never stops the yard
+}
+/** Every degenIndex, degenActivity and degenTicker message from the stream, raw. */
+export const onDegen = (fn) => degenListeners.push(fn);
+/** Test hook: made-up degen messages through the same path as the stream (smokes only). */
+export function injectDegen(list) { for (const d of list) if (DEGEN_EVENTS.has(d?.e)) takeDegen(d); }
 // Test hook (main.js puts it on window.__eco): feed made-up fills through the same path as the stream
 let fakeId = 0;
 export function injectFills(list) {
@@ -394,6 +408,8 @@ function connect() {
     backoff = 1000;
     setStatus("live");
     for (const s of symbols) ws.send(JSON.stringify({ method: "subscribe", channel: "trade", symbol: s, id: ++subId }));
+    // The 1001x boards (degen.js) ride the same socket: index ticks, every trade, the 24-hour volume
+    for (const channel of ["degenindex", "degenactivity", "degenticker"]) for (const s of DEGEN_SYMBOLS) ws.send(JSON.stringify({ method: "subscribe", channel, symbol: s, id: ++subId }));
   };
   ws.onmessage = (e) => {
     // Frames can carry several events separated by newlines
@@ -402,6 +418,7 @@ function connect() {
       let d;
       try { d = JSON.parse(line); } catch { continue; }
       if (d?.e === "trade") takeTrade(d);
+      else if (DEGEN_EVENTS.has(d?.e)) takeDegen(d);
     }
   };
   ws.onclose = () => retry();
