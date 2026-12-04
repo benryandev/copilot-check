@@ -511,7 +511,6 @@ export const STOPS = [
     points: [
       "Draws accrue no borrowing interest, but the USD cannot be withdrawn as cash. It only buys SLP shares.",
       "Accepted collateral includes ADA, sUSDrf, Aave aUSDC and a SundaeSwap LP token. The app shows the current list.",
-      "Auto-borrow is optional. Once it is on, it borrows more every hour as your collateral rises, up to a loan-to-value target you set. It never repays or sells.",
     ],
     live: ["creditLines", "slpApr"],
     docs: "https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn",

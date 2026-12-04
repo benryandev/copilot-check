@@ -234,7 +234,6 @@ Keep a supported asset as collateral and borrow USD that goes straight into the 
 
 - Draws accrue no borrowing interest, but the USD cannot be withdrawn as cash. It only buys SLP shares.
 - Accepted collateral includes ADA, sUSDrf, Aave aUSDC and a SundaeSwap LP token. The app shows the current list.
-- Auto-borrow is optional. Once it is on, it borrows more every hour as your collateral rises, up to a loan-to-value target you set. It never repays or sells.
 
 Link: [Docs: Borrow to Earn](https://docs.strikefinance.org/perpetuals/vaults/borrow-to-earn) · live: Open credit lines, SLP vault APR
 
