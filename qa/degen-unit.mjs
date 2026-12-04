@@ -85,3 +85,11 @@ test('sound.js has the two degen cues', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/sound.js', import.meta.url), 'utf8');
   assert.match(src, /degenWin\(/); assert.match(src, /degenLiq\(/);
 });
+test('the degenwall shape builds something: an empty group has an infinite bounding box, which put the pad at infinity and hung ?stop=degen', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/build.js', import.meta.url), 'utf8');
+  const i = src.indexOf('  degenwall(');
+  assert.ok(i > 0, 'SHAPES.degenwall exists');
+  const line = src.slice(i, src.indexOf('\n', i));
+  const body = line.trim().endsWith('},') ? line : src.slice(i, src.indexOf('\n  },', i)); // one-line or block method, nothing after it
+  assert.match(body, /g\.add\(/);
+});

@@ -46,7 +46,8 @@ import { initRaceLive, raceEvent, raceLiveTick, onLap, raceLocked, raceOnGrid, r
 import { initRace, raceTick, raceHud, raceCancel, raceRefresh, fetchTop, raceBoard, onBoard, toStart, lapRunning, ghostPreview, refreshGhost, deviceBest, ghostShown, setGhostPref, openBest, onTrackChange } from "./race.js";
 import { trackMapGroup, trackCountLine, placeCount, nextTab, mapTracks } from "./map-math.js";
 import { initCrowd, crowdTick, crowdState } from "./crowd.js";
-import { buildYard, flowTick, yardValues, onYardStats, injectFills } from "./flow.js";
+import { buildYard, flowTick, yardValues, onYardStats, injectFills, injectDegen } from "./flow.js";
+import { buildDegen, degenTick, degenDebug } from "./degen.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
 import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects, setOthersPref, othersChoiceNow } from "./peers.js";
 import { initEmotes, openEmotes, closeEmotes, toggleEmotes, emoteKeydown, showBubble, emoteTick, activeEmotes } from "./emote.js";
@@ -193,6 +194,7 @@ export async function runWorld(entry) {
   // Sound: synthesised, on after the first click, mute chip in the HUD. Silent under automation unless ?sound=1 asks.
   const soundParam = new URLSearchParams(location.search).get("sound");
   const sound = createSound({ enabled: soundParam === "1" || (soundParam !== "0" && !navigator.webdriver) });
+  if (entry.builders.yard) buildDegen(scene, { tierName, sound }); // the 1001x boards on the Fill Yard's far rim (degen.js)
   const onCobbles = (x, z) => Object.values(districts()).some((d) => d.plaza !== false && d.centre && Math.hypot(x - d.centre[0], z - d.centre[1]) < d.radius);
   if (fireworks) scene.add(fireworks);
   function applyTier() {
@@ -1513,6 +1515,7 @@ export async function runWorld(entry) {
     stepCrates(dt);
     fps?.mark("crates");
     flowTick(dt);
+    degenTick(dt, { carX: car.s.x, carZ: car.s.z, camera, tierName });
     crowdTick(dt, camera);
     monumentsTick(dt);
     peersTick(dt, camera.position);
@@ -1642,7 +1645,7 @@ export async function runWorld(entry) {
     stunt: () => { const j = jumps.find((o) => o.stunt && o.fx < 0) || jumps.find((o) => o.stunt); /* the hub's east ramp, or a venue's lone one */ const lip = { x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length }; Object.assign(car.s, { x: lip.x + j.fx * 6, z: lip.z, level: placeLevel(lip.x + j.fx * 6, lip.z), heading: Math.atan2(-j.fx, -j.fz), speed: 24, air: true, vy: 2, airTime: 0.3 }); car.s.y = groundHeight(lip.x, lip.z) + j.height + 1.2; placeCamera(0, true); stuntStart(j); stunt.k = 1; stuntTick(0); } /* the snap first: it resets the stunt */, stuntState: () => ({ k: stunt.k, on: stunt.on }), // QA: mid-flight over the river with the side-on camera up
     splash: (age = 0.35) => { sprayBurst(car.s.x, Math.max(car.s.y, WATER_LEVEL), car.s.z, 40); spray?.userData.step(age); } /* pre-aged, so a still catches the burst spread rather than under the car */, sprayCount: () => sprayCount, // river QA: an entry burst on demand, and how many puffs have flown
     overview: (x, y, z, lx = 0, lz = 0) => { debugCam = true; camera.far = 2000; camera.updateProjectionMatrix(); scene.fog = null; camera.position.set(x, y, z); camera.lookAt(lx, 0, lz); Object.values(districtGroups).forEach((g) => (g.visible = true)); },
-    info: () => renderer.info.render, arrival: () => arrival, post, raceGates, toStart, inRaceway, activeTrack: () => trackDef()?.id ?? null, renderer, scene, camera, yardInject: injectFills, ghostPreview, peersInject: injectPeers, peersMove: movePeer, peersState, peersClose: closePeers, peersConnects,
+    info: () => renderer.info.render, arrival: () => arrival, post, raceGates, toStart, inRaceway, activeTrack: () => trackDef()?.id ?? null, renderer, scene, camera, yardInject: injectFills, degen: degenDebug, degenInject: injectDegen, ghostPreview, peersInject: injectPeers, peersMove: movePeer, peersState, peersClose: closePeers, peersConnects,
     ridge: { set: (closes) => applyRidge(closes), series: () => ridgeSeries() }, // Chart Ridge: QA and clips set a series by hand
     crowd: crowdState, // CrowdTime's tank: where the balls are (QA)
     windsocks: { set: (raw) => windsocks?.userData.apply(normaliseFunding(raw)), state: () => windsocks?.userData.state() }, // funding windsocks: QA sets a comparison by hand
