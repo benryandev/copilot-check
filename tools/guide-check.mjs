@@ -8,14 +8,15 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLAIM_RE, parseDraft, sectionsOf } from './lib/guide-parse.mjs';
 
-// The sheets' list (qa/stops-unit.mjs) plus the price form
-export const BANNED = [/recommend/i, /\bAPR\b/, /loss cover/i, /you should/i, /best setting/i, /STRIKE (token )?price/, /\$[0-9.]+ per STRIKE/i];
+// The sheets' list (qa/stops-unit.mjs) plus the price form. Vault APRs and the SLP loss cover are allowed in guides when they
+// quote Strike's own words and figures (Ben, 4 Dec 2026): give each a claim so its check date is kept
+export const BANNED = [/recommend/i, /you should/i, /best setting/i, /STRIKE (token )?price/, /\$[0-9.]+ per STRIKE/i];
 export const AMERICAN = ['color', 'favorite', 'realize', 'realized', 'organize', 'behavior', 'center', 'catalog', 'defense', 'analyze', 'fulfill', 'traveling'];
 export const DISCLOSURE = '*Not affiliated with Strike. Not financial advice.*';
 export const FOOTER = '*Not financial advice.*';
 export const FAQ_TITLE = 'Questions people ask';
 export const REFERRAL = 'https://app.strikefinance.org/trade/BTC?referralCode=BenRyan';
-export const REFERRAL_NOTE = '(my referral link, 5% off fees)';
+export const REFERRAL_NOTE = '(my referral link, 6% off fees)';
 const WORDS = { 'start-here': [500, 700], feature: [700, 1000] };
 const STALE_DAYS = 30;
 const MINUTE = ['**What it is:**', "**Who it's for:**", '**The one thing to know:**'];

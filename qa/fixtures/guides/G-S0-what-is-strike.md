@@ -93,7 +93,7 @@ Yes. Copy trading places a trade on your account whenever the trader you chose m
 - **Next:** What is a perp? (Start here, part 2)
 - Then: Long, short and leverage, Liquidation and how to avoid it, Your first trade on Strike.
 - Official docs: [Welcome to Strike](https://docs.strikefinance.org/getting-started/welcome)
-- Try it: [open Strike](https://app.strikefinance.org/trade/BTC?referralCode=BenRyan) (my referral link, 5% off fees)
+- Try it: [open Strike](https://app.strikefinance.org/trade/BTC?referralCode=BenRyan) (my referral link, 6% off fees)
 
 *Not financial advice.*
 

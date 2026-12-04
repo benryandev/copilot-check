@@ -51,6 +51,7 @@ test('each rule fails on its own', () => {
   assert.match(broken((d) => { d.body = d.body.replace('Say you deposit $100', 'Say you deposit $100 and then you also decide to add another fifty dollars on top of that first deposit the next morning before the market opens'); }).join('\n'), /32 words/);
 });
 test('BANNED catches the sheet rules and the price form', () => {
-  for (const s of ['recommended', 'APR', 'loss cover', 'you should', 'STRIKE price', 'STRIKE token price']) assert.ok(BANNED.some((re) => re.test(s)), s);
+  for (const s of ['recommended', 'you should', 'STRIKE price', 'STRIKE token price']) assert.ok(BANNED.some((re) => re.test(s)), s);
+  for (const s of ['SLP showed a 37.54% APR', "Strike's loss cover"]) assert.ok(!BANNED.some((re) => re.test(s)), `${s} is allowed when quoting Strike (Ben, 4 Dec 2026)`);
   assert.ok(!BANNED.some((re) => re.test('a strike price in options')), 'lower-case strike is not the token');
 });
