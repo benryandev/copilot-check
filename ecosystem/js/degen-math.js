@@ -112,7 +112,7 @@ export function easeRange(prev, ticks, now, dt) {
   return { lo: prev.lo + (target.lo - prev.lo) * k, hi: prev.hi + (target.hi - prev.hi) * k };
 }
 
-// The yard (content.js DISTRICTS.yard) and the arc on its far rim, opposite the gate: angles of atan2(dz, dx) in degrees
+// The Fill Yard (its centre and radius in content.js) and the arc on its far rim, opposite the gate: angles of atan2(dz, dx) in degrees
 const YARD = [-40, -98], ARC_R = 20.5;
 const ARC = [["BTC", -160], ["ETH", -133.33], ["SOL", -106.67], ["ADA", -80]]; // left to right as seen from the gate
 /** The four boards' centres and their yaw (three.js rotation.y) with local +z facing the yard's centre. */
