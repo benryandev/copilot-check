@@ -1,0 +1,64 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { classify, pillText, headline, money, signed, createPacer, trimTicks, sampleAt, easeRange, boardPoses, STOP_POSE, redrawEvery, volumeText } from '../ecosystem/js/degen-math.js';
+const ev = (o) => ({ e: 'degenActivity', E: 1000, s: 'BTC-USD', id: 'dg1', lev: 1001, ...o });
+
+test('classify: open, win, max, liq, quiet; rejected and malformed are null', () => {
+  assert.equal(classify(ev({ k: 'open', side: 'long', margin: '50' })).kind, 'open');
+  assert.equal(classify(ev({ k: 'close', side: 'long', margin: '50', pnl: '7.5', reason: 'user' })).kind, 'win');
+  assert.equal(classify(ev({ k: 'close', side: 'long', margin: '10', pnl: '50', reason: 'profit_cap' })).kind, 'max');
+  assert.equal(classify(ev({ k: 'close', side: 'short', margin: '47', pnl: '-46.14', reason: 'liquidation' })).kind, 'liq');
+  assert.equal(classify(ev({ k: 'close', side: 'short', margin: '5', pnl: '-1.2', reason: 'user' })).kind, 'quiet');
+  for (const bad of [ev({ k: 'close', side: 'long', margin: '5', pnl: '0', reason: 'rejected_expired' }), ev({ k: 'open', side: 'long', margin: 'abc' }), { ...ev({ k: 'open', side: 'long', margin: '5' }), lev: undefined }, ev({ k: 'open', side: 'long', margin: '5', s: 'XRP-USD' }), ev({ k: 'open', side: 'up', margin: '5' }), null, 'x'])
+    assert.equal(classify(bad), null);
+  assert.equal(classify(ev({ k: 'open', side: 'long', margin: '50' })).size, 50050);
+});
+test("pillText reads as Strike's app does", () => {
+  assert.equal(pillText(classify(ev({ k: 'open', side: 'long', margin: '50' }))), 'Long $50,050 · 1001x');
+  assert.equal(pillText(classify(ev({ s: 'ETH-USD', k: 'close', side: 'long', margin: '50', pnl: '7.5', reason: 'user' }))), 'Closed $50,050 Long · 1001x · +$7.50');
+  assert.equal(pillText(classify(ev({ k: 'close', side: 'short', margin: '47', pnl: '-46.14', reason: 'liquidation' }))), 'Liquidated $47,047 Short · 1001x · −$46.14');
+});
+test('headline: big and small lines, tone, duration; quiet has none', () => {
+  assert.deepEqual(headline(classify(ev({ k: 'close', side: 'short', margin: '47', pnl: '-46.14', reason: 'liquidation' }))), { big: '−$46.14', small: 'Liquidated', tone: 'red', ms: 2400, scale: 1 });
+  const win = headline(classify(ev({ k: 'close', side: 'long', margin: '50', pnl: '7.5', reason: 'user' })));
+  assert.deepEqual([win.big, win.small, win.tone, win.ms], ['+$7.50', 'Closed', 'green', 2200]);
+  assert.deepEqual([headline(classify(ev({ k: 'close', side: 'long', margin: '10', pnl: '50', reason: 'profit_cap' }))).small, headline(classify(ev({ k: 'close', side: 'long', margin: '10', pnl: '50', reason: 'profit_cap' }))).ms], ['Max profit', 3200]);
+  const open = headline(classify(ev({ k: 'open', side: 'long', margin: '1' })));
+  assert.deepEqual([open.big, open.small, open.ms], ['$1,001', '1001x Long', 1200]);
+  assert.ok(open.scale >= 0.7 && open.scale <= 1.3);
+  assert.equal(headline(classify(ev({ k: 'close', side: 'short', margin: '5', pnl: '-1.2', reason: 'user' }))), null);
+  assert.equal(money(50050), '$50,050'); assert.equal(signed(7.5), '+$7.50'); assert.equal(signed(-46.14), '−$46.14');
+});
+test('pacer: one at a time, cap 4, opens dropped before wins and liquidations, stale moments skipped', () => {
+  const p = createPacer();
+  const liq = classify(ev({ k: 'close', side: 'short', margin: '47', pnl: '-46.14', reason: 'liquidation' }));
+  for (let i = 0; i < 50; i++) p.push(classify(ev({ k: 'open', side: 'long', margin: '5', E: i })), 0);
+  p.push(liq, 0);
+  assert.ok(p.size() <= 4);
+  const seen = []; for (let t = 0; t < 20000; t += 100) { const c = p.current(t); if (c && seen.at(-1) !== c.e) seen.push(c.e); }
+  assert.ok(seen.includes(liq), 'the liquidation survives the burst');
+  const q = createPacer(); q.push(liq, 0); assert.equal(q.current(60000), null, 'a moment queued over 10 s ago is dropped, not replayed');
+});
+test('curve: trim to the window, restart after a gap over 5 s, sample between ticks, eased range with a minimum span', () => {
+  const ticks = [{ t: 0, p: 100 }, { t: 100, p: 102 }, { t: 40000, p: 101 }];
+  assert.deepEqual(trimTicks(ticks, 40000).map((k) => k.t), [40000], 'old ticks and the gap before the newest are dropped');
+  assert.equal(sampleAt([{ t: 0, p: 100 }, { t: 100, p: 102 }], 50), 101);
+  assert.equal(sampleAt([], 50), null);
+  const r = easeRange(null, [{ t: 0, p: 50000 }, { t: 100, p: 50000 }], 100, 1 / 60);
+  assert.ok(r.hi - r.lo >= 50000 * 0.0002 - 1e-9);
+});
+test('the arc: four boards on the far rim, facing the centre, clear of the shed, pile, river and gate', () => {
+  const poses = boardPoses();
+  assert.deepEqual(poses.map((p) => p.sym), ['BTC', 'ETH', 'SOL', 'ADA']);
+  for (const p of poses) {
+    assert.ok(Math.abs(Math.hypot(p.x + 40, p.z + 98) - 20.5) < 1e-6);
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), tx = -40 - p.x, tz = -98 - p.z, l = Math.hypot(tx, tz);
+    assert.ok((fx * tx + fz * tz) / l > 0.999, `${p.sym} faces the centre`);
+    assert.ok(Math.hypot(p.x + 30, p.z + 84) > 20 && Math.hypot(p.x + 50, p.z + 84) > 14 && Math.hypot(p.x + 21, p.z + 99.8) > 22);
+  }
+  assert.deepEqual(STOP_POSE, { pos: [-50.25, -115.75], face: [-40, -98] });
+});
+test('redraw rate by tier and distance; the 24 h volume line', () => {
+  assert.equal(redrawEvery('high', 30), 1); assert.equal(redrawEvery('medium', 30), 1); assert.equal(redrawEvery('phone', 30), 2); assert.equal(redrawEvery('low', 30), 4);
+  assert.equal(redrawEvery('high', 100), -0.5); assert.equal(redrawEvery('phone', 200), Infinity);
+  assert.equal(volumeText({ BTC: 55683801.43, ETH: 1e6 }), '$56.7M'); assert.equal(volumeText({}), null);
+});

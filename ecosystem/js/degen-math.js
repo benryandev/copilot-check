@@ -1,0 +1,142 @@
+// The 1001x boards in the Fill Yard (degen.js): the pure parts, no DOM and no three.js. Strike's 1001x mode ("Degen" in its
+// app) streams every trade anonymously on its public price socket (flow.js subscribes); these turn a message into what a
+// board shows, worded as Strike's own app words it, pace the headlines so a burst never strobes, keep the smoothed price
+// window, place the four boards on the yard's far rim and set how often they redraw. Unit tests: qa/degen-unit.mjs.
+
+export const DEGEN_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "ADA-USD"];
+export const DEGEN_LEV_FALLBACK = { BTC: 1001, ETH: 1001, SOL: 1001, ADA: 500 }; // /v2/degen/markets leverages, 4 Dec 2026
+// Strike's Degen screen: a near-black ground, its mint line, a red for losses, confetti in mint, white and orange
+export const COLOURS = { bg: "#0b0d10", grid: "#1c2026", line: "#4ef0b0", red: "#f0445c", text: "#e5e7eb", sub: "#9ca3af", orange: "#f59e0b", white: "#ffffff" };
+
+const num = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
+const SIDES = { long: "Long", short: "Short" };
+
+/** A degenActivity message → what it means for a board, or null when it is not one to show (an open that was never
+ * filled and was refunded, a market not on the boards, anything malformed). */
+export function classify(ev) {
+  if (!ev || typeof ev !== "object" || ev.e !== "degenActivity" || !DEGEN_SYMBOLS.includes(ev.s)) return null;
+  const side = SIDES[ev.side], margin = num(ev.margin), lev = ev.lev;
+  if (!side || (ev.k !== "open" && ev.k !== "close") || typeof lev !== "number" || !Number.isFinite(lev) || !(margin > 0)) return null;
+  const base = { sym: ev.s.split("-")[0], side, lev, size: margin * lev, t: Number(ev.E) || 0 };
+  if (ev.k === "open") return { kind: "open", ...base, pnl: null };
+  const reason = String(ev.reason ?? "");
+  if (reason.startsWith("rejected_")) return null;
+  const pnl = num(ev.pnl);
+  if (!Number.isFinite(pnl)) return null;
+  const kind = reason === "liquidation" ? "liq" : reason === "profit_cap" ? "max" : pnl > 0 ? "win" : "quiet";
+  return { kind, ...base, pnl };
+}
+
+export const money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+export const signed = (n) => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The pill line, as Strike's app writes it under the market name. */
+export function pillText(e) {
+  if (e.kind === "open") return `${e.side} ${money(e.size)} · ${e.lev}x`;
+  return `${e.kind === "liq" ? "Liquidated" : "Closed"} ${money(e.size)} ${e.side} · ${e.lev}x · ${signed(e.pnl)}`;
+}
+
+const MS = { open: 1200, win: 2200, max: 3200, liq: 2400 };
+/** The big moment on the board for an event, or null (a losing close the trader chose is only a dot ripple). */
+export function headline(e) {
+  if (!e || !MS[e.kind]) return null;
+  if (e.kind === "open") {
+    const scale = Math.min(1.3, Math.max(0.7, 0.7 + 0.15 * Math.log10(e.size / 1000)));
+    return { big: money(e.size), small: `${e.lev}x ${e.side}`, tone: e.side === "Long" ? "green" : "red", ms: MS.open, scale };
+  }
+  if (e.kind === "liq") return { big: signed(e.pnl), small: "Liquidated", tone: "red", ms: MS.liq, scale: 1 };
+  return { big: signed(e.pnl), small: e.kind === "max" ? "Max profit" : "Closed", tone: "green", ms: MS[e.kind], scale: 1 };
+}
+
+const STALE_MS = 10_000; // a moment that waited longer than this is skipped, not replayed late
+/** One headline at a time per board. Full at `cap`: the oldest open goes first, so a burst of opens never pushes out a
+ * win or a liquidation. */
+export function createPacer({ cap = 4 } = {}) {
+  const queue = [];
+  let playing = null;
+  return {
+    push(e, now) {
+      const h = headline(e);
+      if (!h) return;
+      if (queue.length >= cap) {
+        const i = queue.findIndex((q) => q.e.kind === "open");
+        queue.splice(i >= 0 ? i : 0, 1);
+      }
+      queue.push({ e, h, at: now });
+    },
+    current(now) {
+      if (playing && now < playing.start + playing.h.ms) return playing;
+      playing = null;
+      while (queue.length) {
+        const q = queue.shift();
+        if (now - q.at > STALE_MS) continue;
+        playing = { e: q.e, h: q.h, start: now };
+        return playing;
+      }
+      return null;
+    },
+    size: () => queue.length,
+  };
+}
+
+const GAP_MS = 5000; // a hole this long (a hidden tab, a dropped socket) restarts the line rather than bridging it
+/** The ticks to draw: within the window, and only after the last long gap. */
+export function trimTicks(ticks, now, windowMs = 30_000) {
+  const kept = ticks.filter((k) => k.t >= now - windowMs);
+  for (let i = kept.length - 1; i > 0; i--) if (kept[i].t - kept[i - 1].t > GAP_MS) return kept.slice(i);
+  return kept;
+}
+
+/** The price at time t, straight between the two ticks around it; the first or last price outside them; null with none. */
+export function sampleAt(ticks, t) {
+  if (!ticks.length) return null;
+  if (t <= ticks[0].t) return ticks[0].p;
+  for (let i = 1; i < ticks.length; i++) {
+    const a = ticks[i - 1], b = ticks[i];
+    if (t <= b.t) return b.t === a.t ? b.p : a.p + ((b.p - a.p) * (t - a.t)) / (b.t - a.t);
+  }
+  return ticks.at(-1).p;
+}
+
+/** The vertical range, eased toward the window's own: padded 15% each side, never narrower than 0.02% of the price, so a
+ * flat minute does not magnify noise and a jump does not snap the axis. */
+export function easeRange(prev, ticks, now, dt) {
+  if (!ticks.length) return prev ?? { lo: 0, hi: 1 };
+  let lo = Infinity, hi = -Infinity;
+  for (const k of ticks) { if (k.p < lo) lo = k.p; if (k.p > hi) hi = k.p; }
+  const mid = (lo + hi) / 2, minSpan = mid * 0.0002;
+  if (hi - lo < minSpan) { lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
+  const pad = (hi - lo) * 0.15, target = { lo: lo - pad, hi: hi + pad };
+  if (!prev) return target;
+  const k = 1 - Math.exp(-dt * 4);
+  return { lo: prev.lo + (target.lo - prev.lo) * k, hi: prev.hi + (target.hi - prev.hi) * k };
+}
+
+// The yard (content.js DISTRICTS.yard) and the arc on its far rim, opposite the gate: angles of atan2(dz, dx) in degrees
+const YARD = [-40, -98], ARC_R = 20.5;
+const ARC = [["BTC", -160], ["ETH", -133.33], ["SOL", -106.67], ["ADA", -80]]; // left to right as seen from the gate
+/** The four boards' centres and their yaw (three.js rotation.y) with local +z facing the yard's centre. */
+export function boardPoses() {
+  return ARC.map(([sym, deg]) => {
+    const a = (deg * Math.PI) / 180, x = YARD[0] + ARC_R * Math.cos(a), z = YARD[1] + ARC_R * Math.sin(a);
+    return { sym, x, z, yaw: Math.atan2(YARD[0] - x, YARD[1] - z) };
+  });
+}
+// The 1001x pad's stop sits at the arc's middle, facing the centre
+export const STOP_POSE = { pos: [-50.25, -115.75], face: [-40, -98] };
+
+/** Frames between redraws by tier when the car is near (under 60 m from the yard's centre); -0.5 for every half second by
+ * the clock between 60 and 160 m; Infinity (keep the last frame) beyond. */
+export function redrawEvery(tierName, distance) {
+  if (distance > 160) return Infinity;
+  if (distance >= 60) return -0.5;
+  return { high: 1, medium: 1, phone: 2, low: 4 }[tierName] ?? 2;
+}
+
+/** The 24-hour 1001x volume across the markets (degenTicker q), as data.js formats dollars; null with none. */
+export function volumeText(tickers) {
+  const vals = Object.values(tickers || {}).filter(Number.isFinite);
+  if (!vals.length) return null;
+  const n = vals.reduce((s, v) => s + v, 0);
+  return n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(0)}`;
+}
