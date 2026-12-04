@@ -456,6 +456,7 @@ export const STOPS = [
     district: "yard",
     name: "1001x",
     shape: "degenwall",
+    noLamp: true, // its lamp stood in front of the ETH screen (Ben, 4 Dec 2026)
     summary: "Strike's 1001x mode. Pick BTC, ETH or SOL at up to 1001x, or ADA at 500x, put in $1 to $50, and go long or short.",
     points: [
       "Profit is capped at five times the collateral, and the position closes when it gets there.",

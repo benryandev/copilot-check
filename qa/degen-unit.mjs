@@ -109,3 +109,9 @@ test('withHolds: the price holds flat until just before the next change, as Stri
   assert.deepEqual(withHolds([{ t: 0, p: 1 }, { t: 8000, p: 2 }]), [{ t: 0, p: 1 }, { t: 7700, p: 1 }, { t: 8000, p: 2 }]);
   assert.deepEqual(withHolds([{ t: 0, p: 1 }, { t: 100, p: 2 }]), [{ t: 0, p: 1 }, { t: 100, p: 2 }], 'dense ticks untouched');
 });
+test('the 1001x pad has no lamp of its own: beside the pad it stood in front of the ETH screen (Ben, 4 Dec 2026)', async () => {
+  const { STOPS } = await import('../ecosystem/js/content.js');
+  assert.equal(STOPS.find((s) => s.key === 'degen').noLamp, true);
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/furniture.js', import.meta.url), 'utf8');
+  assert.match(src, /stop\.noLamp/);
+});

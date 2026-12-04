@@ -44,10 +44,10 @@ export function buildLamps(scene) {
   const g = new THREE.Group();
   g.name = "lamps";
   const spots = [];
-  const padList = pads.map((p) => ({ x: p.pos.x, z: p.pos.z, dx: p.dir.x, dz: p.dir.z, district: p.stop.district }));
+  const padList = pads.map((p) => ({ x: p.pos.x, z: p.pos.z, dx: p.dir.x, dz: p.dir.z, district: p.stop.district, noLamp: !!p.stop.noLamp }));
   padList.forEach((pad, i) => {
     const d = districts()[pad.district];
-    if (!d || d.plaza === false) return;
+    if (!d || d.plaza === false || pad.noLamp) return; // a stop.noLamp pad (the 1001x boards' own) stands without one
     const spot = lampSpot(pad, d, { pads: padList.filter((_, k) => k !== i), clearance });
     if (spot) spots.push({ ...spot, colour: d.colour });
   });
