@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { classify, pillText, headline, money, signed, createPacer, trimTicks, sampleAt, easeRange, boardPoses, STOP_POSE, redrawEvery, volumeText } from '../ecosystem/js/degen-math.js';
+import { classify, pillText, headline, money, signed, createPacer, trimTicks, sampleAt, easeRange, boardPoses, STOP_POSE, redrawEvery, volumeText, DEGEN_SYMBOLS, DEGEN_BACKUPS, DEGEN_LEV_FALLBACK, pickMarkets } from '../ecosystem/js/degen-math.js';
 const ev = (o) => ({ e: 'degenActivity', E: 1000, s: 'BTC-USD', id: 'dg1', lev: 1001, ...o });
 
 test('classify: open, win, max, liq, quiet; rejected and malformed are null', () => {
@@ -48,7 +48,8 @@ test('curve: trim to the window, restart after a gap longer than the window, sam
 });
 test('the arc: four boards on the far rim, facing the centre, clear of the shed, pile, river and gate', () => {
   const poses = boardPoses();
-  assert.deepEqual(poses.map((p) => p.sym), ['BTC', 'ETH', 'SOL', 'ADA']);
+  assert.deepEqual(poses.map((p) => p.sym), ['BTC', 'ETH', 'SOL', 'ZEC']);
+  assert.deepEqual(boardPoses(['BTC-USD', 'ETH-USD', 'XAU-USD', 'ZEC-USD']).map((p) => p.sym), ['BTC', 'ETH', 'XAU', 'ZEC'], 'a swapped market takes its slot');
   for (const p of poses) {
     assert.ok(Math.abs(Math.hypot(p.x + 40, p.z + 98) - 20.5) < 1e-6);
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), tx = -40 - p.x, tz = -98 - p.z, l = Math.hypot(tx, tz);
@@ -65,8 +66,11 @@ test('redraw rate by tier and distance; the 24 h volume line', () => {
 test('flow.js subscribes the three degen channels in onopen (so a reconnect resubscribes) and routes them to onDegen', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/flow.js', import.meta.url), 'utf8');
   const onopen = /ws\.onopen = \(\) => \{([\s\S]*?)\n  \};/.exec(src)[1];
-  for (const c of ['degenindex', 'degenactivity', 'degenticker']) assert.match(onopen, new RegExp(c));
-  assert.match(onopen, /DEGEN_SYMBOLS/);
+  const sub = /const subscribeDegen = [^\n]*/.exec(src)[0];
+  for (const c of ['degenindex', 'degenactivity', 'degenticker']) assert.match(sub, new RegExp(c));
+  assert.match(onopen, /subscribeDegen\(degenSymbols\)/);
+  assert.doesNotMatch(onopen, /DEGEN_SYMBOLS/, 'onopen subscribes the boards\' current markets, not the defaults');
+  assert.match(src, /export function setDegenSymbols\(/);
   assert.match(src, /export const onDegen = /); assert.match(src, /export function injectDegen\(/);
   assert.match(src, /degenVolume/);
 });
@@ -79,7 +83,9 @@ test('the 1001x stop: in the Fill Yard at the arc, Strike figures only, docs and
   assert.match(s.docs, /\/perpetuals\/1001x$/);
   assert.match(s.site, /^https:\/\/app\.strikefinance\.org\/.*referralCode=BenRyan$/); assert.equal(s.siteLabel, 'Try 1001x on Strike');
   const text = [s.summary, ...s.points].join(' ');
-  for (const f of ['1001x', '500x', '$1 to $50', 'five times', '0.1%', '5%']) assert.ok(text.includes(f), f);
+  for (const f of ['1001x', '$1 to $50', 'five times', '0.1%', '5%']) assert.ok(text.includes(f), f);
+  // Strike's docs list no markets ("Listed in the 1001x market selector", 11 Dec 2026) and ADA left 1001x on 10 Dec: name none
+  for (const sym of ['ADA', 'ZEC', 'BTC, ETH or SOL']) assert.ok(!text.includes(sym), sym);
 });
 test('sound.js has the two degen cues', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/sound.js', import.meta.url), 'utf8');
@@ -114,4 +120,36 @@ test('the 1001x pad has no lamp of its own: beside the pad it stood in front of 
   assert.equal(STOPS.find((s) => s.key === 'degen').noLamp, true);
   const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/furniture.js', import.meta.url), 'utf8');
   assert.match(src, /stop\.noLamp/);
+});
+
+// ADA left 1001x on 10 Dec 2026 (/v2/degen/markets enabled false). Ben, 11 Dec: the boards show the most used markets,
+// BTC, ETH, SOL and ZEC by 24-hour volume that night, and a market Strike switches off hands its board to the next live backup.
+const mk = (symbol, enabled = true, halted = false, leverages = [500, 1001]) => ({ symbol, enabled, halted, leverages });
+test('the default markets are the four most used, and every market a board can show has a fallback leverage', () => {
+  assert.deepEqual(DEGEN_SYMBOLS, ['BTC-USD', 'ETH-USD', 'SOL-USD', 'ZEC-USD']);
+  assert.ok(!DEGEN_SYMBOLS.includes('ADA-USD') && !DEGEN_BACKUPS.includes('ADA-USD'));
+  assert.equal(DEGEN_BACKUPS[0], 'XAU-USD');
+  for (const s of [...DEGEN_SYMBOLS, ...DEGEN_BACKUPS]) assert.ok(Number.isFinite(DEGEN_LEV_FALLBACK[s.split('-')[0]]), s);
+  assert.equal(DEGEN_LEV_FALLBACK.ZEC, 500);
+});
+test('pickMarkets: a disabled, halted or delisted market hands its slot to the first live backup', () => {
+  const all = [...DEGEN_SYMBOLS, ...DEGEN_BACKUPS].map((s) => mk(s));
+  assert.deepEqual(pickMarkets(all), DEGEN_SYMBOLS, 'all live: the defaults, in order');
+  const off = all.map((m) => (m.symbol === 'SOL-USD' ? { ...m, enabled: false } : m));
+  assert.deepEqual(pickMarkets(off), ['BTC-USD', 'ETH-USD', 'XAU-USD', 'ZEC-USD'], 'the backup takes the slot, the others keep theirs');
+  const halted = all.map((m) => (m.symbol === 'BTC-USD' ? { ...m, halted: true } : m.symbol === 'XAU-USD' ? { ...m, enabled: false } : m));
+  assert.deepEqual(pickMarkets(halted), [DEGEN_BACKUPS[1], 'ETH-USD', 'SOL-USD', 'ZEC-USD'], 'halted counts as off; a dead backup is passed over');
+  const gone = all.filter((m) => m.symbol !== 'ETH-USD' && m.symbol !== 'ZEC-USD');
+  const two = pickMarkets(gone);
+  assert.deepEqual(two, ['BTC-USD', DEGEN_BACKUPS[0], 'SOL-USD', DEGEN_BACKUPS[1]], 'missing from the list counts as off; no backup used twice');
+});
+test('pickMarkets: no list (a failed fetch) keeps the defaults, and with no live backup a slot keeps its market', () => {
+  assert.deepEqual(pickMarkets(null), DEGEN_SYMBOLS);
+  assert.deepEqual(pickMarkets([]), DEGEN_SYMBOLS);
+  const onlyThree = DEGEN_SYMBOLS.map((s) => mk(s, s !== 'ZEC-USD'));
+  assert.deepEqual(pickMarkets(onlyThree), DEGEN_SYMBOLS);
+});
+test('classify takes a backup market\'s trades (its board may be showing it) and still refuses one no board can show', () => {
+  assert.equal(classify(ev({ s: 'XAU-USD', k: 'open', side: 'long', margin: '5' })).sym, 'XAU');
+  assert.equal(classify(ev({ s: 'ADA-USD', k: 'open', side: 'long', margin: '5' })), null);
 });

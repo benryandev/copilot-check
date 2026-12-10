@@ -318,8 +318,18 @@ export const onYardStatus = (fn) => { statusListeners.push(fn); fn(state.status)
 const DEGEN_EVENTS = new Set(["degenIndex", "degenActivity", "degenTicker"]);
 const degenListeners = [];
 const degenVolumes = {}; // the latest 24-hour volume per base symbol, from degenTicker
+let degenSymbols = [...DEGEN_SYMBOLS]; // the boards' markets now: the defaults until degen.js reads Strike's list (setDegenSymbols)
+const subscribeDegen = (list) => { for (const channel of ["degenindex", "degenactivity", "degenticker"]) for (const s of list) ws.send(JSON.stringify({ method: "subscribe", channel, symbol: s, id: ++subId })); };
+/** The boards' markets changed (a market Strike switched off handed its board to a backup): subscribe the new ones now if the
+ * socket is open (onopen subscribes the current list on every connect), and drop a dropped market's volume from the total. */
+export function setDegenSymbols(list) {
+  const added = list.filter((s) => !degenSymbols.includes(s));
+  for (const s of degenSymbols) if (!list.includes(s)) delete degenVolumes[s.split("-")[0]];
+  degenSymbols = [...list];
+  if (added.length && ws?.readyState === 1) subscribeDegen(added);
+}
 function takeDegen(d) {
-  if (d.e === "degenTicker" && typeof d.s === "string") { const q = Number(d.q); if (Number.isFinite(q)) degenVolumes[d.s.split("-")[0]] = q; }
+  if (d.e === "degenTicker" && typeof d.s === "string" && degenSymbols.includes(d.s)) { const q = Number(d.q); if (Number.isFinite(q)) degenVolumes[d.s.split("-")[0]] = q; }
   for (const fn of degenListeners) { try { fn(d); } catch (err) { console.warn("[eco] degen", err); } } // one bad board never stops the yard
 }
 /** Every degenIndex, degenActivity and degenTicker message from the stream, raw. */
@@ -409,7 +419,7 @@ function connect() {
     setStatus("live");
     for (const s of symbols) ws.send(JSON.stringify({ method: "subscribe", channel: "trade", symbol: s, id: ++subId }));
     // The 1001x boards (degen.js) ride the same socket: index ticks, every trade, the 24-hour volume
-    for (const channel of ["degenindex", "degenactivity", "degenticker"]) for (const s of DEGEN_SYMBOLS) ws.send(JSON.stringify({ method: "subscribe", channel, symbol: s, id: ++subId }));
+    subscribeDegen(degenSymbols);
   };
   ws.onmessage = (e) => {
     // Frames can carry several events separated by newlines

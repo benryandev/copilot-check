@@ -3,8 +3,22 @@
 // board shows, worded as Strike's own app words it, pace the headlines so a burst never strobes, keep the smoothed price
 // window, place the four boards on the yard's far rim and set how often they redraw. Unit tests: qa/degen-unit.mjs.
 
-export const DEGEN_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "ADA-USD"];
-export const DEGEN_LEV_FALLBACK = { BTC: 1001, ETH: 1001, SOL: 1001, ADA: 500 }; // /v2/degen/markets leverages, 4 Dec 2026
+// The four boards' markets, left to right: the most used by 24-hour volume on 10 Dec 2026, when Strike switched ADA off (Ben,
+// 11 Dec). A market Strike disables, halts or drops hands its board to the first live backup (pickMarkets).
+export const DEGEN_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "ZEC-USD"];
+export const DEGEN_BACKUPS = ["XAU-USD", "NVDA-USD", "XAG-USD", "WTI-USD"];
+export const DEGEN_LEV_FALLBACK = { BTC: 1001, ETH: 1001, SOL: 1001, ZEC: 500, XAU: 1001, NVDA: 500, XAG: 1001, WTI: 1001 }; // /v2/degen/markets leverages, 10 Dec 2026
+const DEGEN_ALL = [...DEGEN_SYMBOLS, ...DEGEN_BACKUPS];
+
+/** The boards' markets from Strike's /v2/degen/markets list: each default that is listed, enabled and not halted keeps its
+ * slot; any other slot takes the first live backup not already shown. No list (a failed fetch) keeps the defaults, and a slot
+ * with no live backup left keeps its own market. */
+export function pickMarkets(markets, wanted = DEGEN_SYMBOLS, backups = DEGEN_BACKUPS) {
+  if (!Array.isArray(markets) || !markets.length) return [...wanted];
+  const live = new Set(markets.filter((m) => m && m.enabled === true && m.halted !== true).map((m) => m.symbol));
+  const spare = backups.filter((s) => live.has(s) && !wanted.includes(s));
+  return wanted.map((s) => (live.has(s) ? s : spare.shift() ?? s));
+}
 // Strike's Degen screen: a near-black ground, its mint line, a red for losses, confetti in mint, white and orange
 export const COLOURS = { bg: "#0b0d10", grid: "#1c2026", line: "#4ef0b0", red: "#f0445c", text: "#e5e7eb", sub: "#9ca3af", orange: "#f59e0b", white: "#ffffff" };
 
@@ -14,7 +28,7 @@ const SIDES = { long: "Long", short: "Short" };
 /** A degenActivity message → what it means for a board, or null when it is not one to show (an open that was never
  * filled and was refunded, a market not on the boards, anything malformed). */
 export function classify(ev) {
-  if (!ev || typeof ev !== "object" || ev.e !== "degenActivity" || !DEGEN_SYMBOLS.includes(ev.s)) return null;
+  if (!ev || typeof ev !== "object" || ev.e !== "degenActivity" || !DEGEN_ALL.includes(ev.s)) return null; // which board shows it is degen.js's
   const side = SIDES[ev.side], margin = num(ev.margin), lev = ev.lev;
   if (!side || (ev.k !== "open" && ev.k !== "close") || typeof lev !== "number" || !Number.isFinite(lev) || !(margin > 0)) return null;
   const base = { sym: ev.s.split("-")[0], side, lev, size: margin * lev, t: Number(ev.E) || 0 };
@@ -81,7 +95,7 @@ export function createPacer({ cap = 4 } = {}) {
 
 const GAP_MS = 30_000; // a hole longer than the window (a hidden tab, a dropped socket) restarts the line rather than bridging it
 /** The ticks to draw: within the window, plus the last price before it as an anchor so a quiet market holds its line
- * (Strike sends ADA's index only when it changes, up to 8.5 s apart, 4 Dec 2026), and only after the last gap longer
+ * (Strike sent ADA's index only when it changed, up to 8.5 s apart, 4 Dec 2026), and only after the last gap longer
  * than the window. */
 export function trimTicks(ticks, now, windowMs = 30_000) {
   const start = now - windowMs;
@@ -131,10 +145,11 @@ export function easeRange(prev, ticks, now, dt) {
 
 // The Fill Yard (its centre and radius in content.js) and the arc on its far rim, opposite the gate: angles of atan2(dz, dx) in degrees
 const YARD = [-40, -98], ARC_R = 20.5;
-const ARC = [["BTC", -160], ["ETH", -133.33], ["SOL", -106.67], ["ADA", -80]]; // left to right as seen from the gate
-/** The four boards' centres and their yaw (three.js rotation.y) with local +z facing the yard's centre. */
-export function boardPoses() {
-  return ARC.map(([sym, deg]) => {
+const ARC = [-160, -133.33, -106.67, -80]; // the four slots, left to right as seen from the gate
+/** The four boards' centres and their yaw (three.js rotation.y) with local +z facing the yard's centre, one per market in slot order. */
+export function boardPoses(symbols = DEGEN_SYMBOLS) {
+  return ARC.map((deg, i) => {
+    const sym = symbols[i].split("-")[0];
     const a = (deg * Math.PI) / 180, x = YARD[0] + ARC_R * Math.cos(a), z = YARD[1] + ARC_R * Math.sin(a);
     return { sym, x, z, yaw: Math.atan2(YARD[0] - x, YARD[1] - z) };
   });

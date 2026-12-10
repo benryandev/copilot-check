@@ -1,5 +1,6 @@
 // The 1001x boards (Ben, 4 Dec 2026; design docs/superpowers/specs/2026-12-04-degen-boards-design.md in the Strike repo):
-// four screens on the Fill Yard's far rim, one per market (BTC, ETH, SOL, ADA), drawn after Strike's own Degen chart.
+// four screens on the Fill Yard's far rim, one per market (BTC, ETH, SOL, ZEC, or a live backup for one Strike switches off;
+// degen-math.js pickMarkets), drawn after Strike's own Degen chart.
 // Each glides through the last 30 seconds of its 1001x index price and reacts to every public 1001x trade: an open
 // ripples the dot and sweeps its size in, a profitable close flashes green with the amount, a liquidation flashes red
 // and says so, and a pill strip keeps the last three, worded as Strike's app words them. Nothing is invented: a quiet
@@ -10,8 +11,8 @@ import * as THREE from "../vendor/three.module.min.js";
 import { groundHeight } from "./terrain.js";
 import { M, box, cyl, mesh, canvasTexture, colliders, orientedBox } from "./build.js";
 import { markKeep, markLive } from "./freeze.js";
-import { onDegen, onYardStatus } from "./flow.js";
-import { DEGEN_SYMBOLS, DEGEN_LEV_FALLBACK, COLOURS, classify, pillText, createPacer, trimTicks, withHolds, sampleAt, easeRange, boardPoses, redrawEvery } from "./degen-math.js";
+import { onDegen, onYardStatus, setDegenSymbols } from "./flow.js";
+import { DEGEN_LEV_FALLBACK, pickMarkets, COLOURS, classify, pillText, createPacer, trimTicks, withHolds, sampleAt, easeRange, boardPoses, redrawEvery } from "./degen-math.js";
 
 const API = "https://api.strikefinance.org";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -92,12 +93,23 @@ function take(d) {
 async function backfill() {
   try {
     const body = await fetch(`${API}/v2/degen/markets`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
-    for (const m of body?.markets ?? []) {
+    const markets = body?.markets ?? [];
+    // A market Strike has switched off hands its board to a live backup: the board starts afresh under the new name
+    pickMarkets(markets).forEach((s, i) => {
+      const b = boards[i], sym = s.split("-")[0];
+      if (!b || b.sym === sym) return;
+      Object.assign(b, { sym, label: `${sym} ${DEGEN_LEV_FALLBACK[sym] ?? 1001}x`, ticks: [], range: null, price: null, pacer: createPacer(), playing: null, pills: [], ripples: [], flash: null });
+      b.redraw();
+    });
+    setDegenSymbols(boards.map((b) => `${b.sym}-USD`));
+    for (const m of markets) {
       const b = bySym(m.symbol), top = Math.max(...(m.leverages ?? []).filter(Number.isFinite));
       if (b && Number.isFinite(top)) b.label = `${b.sym} ${top}x`;
     }
   } catch (err) { console.warn("[eco] 1001x markets", err.message); }
-  await Promise.all(DEGEN_SYMBOLS.map(async (s) => {
+  // The chart's first 40 seconds, as Strike's app fills its own. The route has answered 404 since about 10 Dec 2026 (Strike's
+  // app still calls it); a failure skips quietly and the line builds from the live ticks.
+  await Promise.all(boards.map((b) => `${b.sym}-USD`).map(async (s) => {
     try {
       const body = await fetch(`${API}/v2/degen/index/history?symbol=${s}&seconds=40`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
       const pts = (body?.points ?? []).map((k) => ({ t: Number(k.E), p: Number(k.p) })).filter((k) => k.t > 0 && k.p > 0);
