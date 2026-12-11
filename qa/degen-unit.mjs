@@ -104,6 +104,11 @@ test('confetti looks up the ground once per piece at launch, never per piece per
   const step = src.slice(src.indexOf('function stepEffects('), src.indexOf('\n}\n', src.indexOf('function stepEffects(')));
   assert.doesNotMatch(step, /groundHeight\(/);
 });
+test("the chart's first 40 seconds come from Strike's price service, /price/v2/degen/index/history (Shan, 11 Dec 2026; the bare /v2 path answers 404)", async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../ecosystem/js/degen.js', import.meta.url), 'utf8');
+  assert.match(src, /\$\{API\}\/price\/v2\/degen\/index\/history\?symbol=\$\{s\}&seconds=40/);
+  assert.doesNotMatch(src, /\$\{API\}\/v2\/degen\/index\/history/);
+});
 test("a quiet market keeps its line: ADA's price arrives only when it changes, up to 8.5 s apart (4 Dec 2026), so only a gap longer than the window restarts it", async () => {
   const { trimTicks } = await import('../ecosystem/js/degen-math.js');
   const ada = [0, 8500, 12000, 20500, 29000].map((t, i) => ({ t: 1000 + t, p: 0.1416 + i * 0.0001 }));

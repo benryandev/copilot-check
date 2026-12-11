@@ -107,11 +107,11 @@ async function backfill() {
       if (b && Number.isFinite(top)) b.label = `${b.sym} ${top}x`;
     }
   } catch (err) { console.warn("[eco] 1001x markets", err.message); }
-  // The chart's first 40 seconds, as Strike's app fills its own. The route has answered 404 since about 10 Dec 2026 (Strike's
-  // app still calls it); a failure skips quietly and the line builds from the live ticks.
+  // The chart's first 40 seconds, as Strike's app fills its own, from the price service under /price (Shan, 11 Dec 2026; the
+  // bare /v2 path answers 404). A failure skips quietly and the line builds from the live ticks.
   await Promise.all(boards.map((b) => `${b.sym}-USD`).map(async (s) => {
     try {
-      const body = await fetch(`${API}/v2/degen/index/history?symbol=${s}&seconds=40`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
+      const body = await fetch(`${API}/price/v2/degen/index/history?symbol=${s}&seconds=40`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
       const pts = (body?.points ?? []).map((k) => ({ t: Number(k.E), p: Number(k.p) })).filter((k) => k.t > 0 && k.p > 0);
       const b = bySym(s);
       if (!b || !pts.length) return;
