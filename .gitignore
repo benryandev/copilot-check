@@ -8,3 +8,8 @@ qa/shots/
 qa/private-words.txt
 tools/out/
 .superpowers/
+
+# The organiser's private lap records (Circuito Enzo's best known line, Ben 4 Dec 2026): kept on this machine, never in the repo
+tools/lapsim/results/*.private.json
+qa/fixtures/lapsim/line-*-best-*.json
+qa/lapsim-best-unit.mjs

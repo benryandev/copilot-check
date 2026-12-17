@@ -177,17 +177,18 @@ const YAW_ACC = 2 * STEER_RATE * Math.max(P.dirt.turn, P.tarmac.turn); // rad/sÂ
 export const WIDE_LINE = 20.8;
 
 const NAME = (id) => id.split("-")[0];
-/** The bar a lap is judged against (under_floor): the track's best known lap (tools/lapsim/results/<name>.json bestMs, the
- * organiser's private record; Circuito Enzo's since 4 Dec 2026) or, with none, its floor (floorMs, the one that ships);
- * null when neither is recorded. */
+/** The bar a lap is judged against (under_floor): the track's best known lap (bestMs in tools/lapsim/results/<name>.private.json,
+ * the organiser's private record, kept on the organiser's machine and out of the repo) or, with none, its floor (floorMs,
+ * the one that ships); null when neither is recorded. */
 export function floorMsOf(id) {
   const r = resultsOf(id);
   return r?.bestMs ?? r?.floorMs ?? null;
 }
-/** tools/lapsim/results/<name>.json, or null. */
+/** tools/lapsim/results/<name>.json with <name>.private.json laid over it when present, or null. */
 function resultsOf(id) {
-  const f = resolve(here, "results", `${NAME(id)}.json`);
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
+  const f = resolve(here, "results", `${NAME(id)}.json`), p = resolve(here, "results", `${NAME(id)}.private.json`);
+  if (!existsSync(f)) return null;
+  return { ...JSON.parse(readFileSync(f, "utf8")), ...(existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {}) };
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
