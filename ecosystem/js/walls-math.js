@@ -46,7 +46,10 @@ export function wallBoxes(spots, turn = 0, levelOf = null) {
   const add = (b, run) => { const level = levelOf ? levelOf(run) : undefined; if (level !== undefined) b.level = level; boxes.push(b); };
   for (let i = 0; i < spots.length; i += 4) {
     const run = spots.slice(i, i + 4);
-    if (run.length < 2 || Math.abs(run.at(-1).s - run[0].s) > 6) {
+    // four tyres from two runs (the side changes, or s steps back to the next listed wall's start) are one box per tyre too: as
+    // one piece, the right-hand wall's end and the next left-hand wall's start were a box across the road (Lagoon v3, 18 Dec 2026)
+    const two = run.some((p, k) => k && (p.side !== run[k - 1].side || p.s <= run[k - 1].s));
+    if (two || run.length < 2 || Math.abs(run.at(-1).s - run[0].s) > 6) {
       for (const p of run) add({ cx: p.x, cz: p.z, hx: 0.5, hz: 0.5, yaw: yaw0 }, [p]);
       continue;
     }

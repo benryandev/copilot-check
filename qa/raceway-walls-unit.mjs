@@ -191,3 +191,24 @@ test('each track\'s board stands off the track, out of the water, clear of walls
     for (const s of STOPS) if (s.pos) assert.ok(Math.hypot(at.x - s.pos[0], at.z - s.pos[1]) >= 15, `${id}: by ${s.key}`);
   }
 });
+
+// A piece of four tyres never takes tyres from two runs (another side, or a listed wall that starts where the last one ended):
+// on the Lagoon v3 the right-hand wall's end at s 103-104 and the next left-hand wall's start at s 100-101 made one 15 m box
+// straight across the road at s 100 (Lagoon v3 Task 5, 18 Dec 2026). On every hub track no box reaches onto the road.
+test('no wall box on any hub track reaches onto the road', async () => {
+  const { tracks, terrainConfig, configureTerrain } = await import('../ecosystem/js/terrain.js');
+  const { trackBoxes } = await import('../ecosystem/js/walls-math.js');
+  configureTerrain(terrainConfig());
+  for (const t of tracks()) {
+    const tab = []; for (let s = 0; s < t.len; s += 0.5) tab.push(t.at(s));
+    const clear = (x, z) => Math.sqrt(Math.min(...tab.map((p) => (p.x - x) ** 2 + (p.z - z) ** 2)));
+    for (const b of trackBoxes(t)) {
+      if (b.level !== undefined) continue; // a box under a deck blocks the lower level only
+      const ux = Math.cos(b.yaw), uz = -Math.sin(b.yaw);
+      for (let k = -1; k <= 1; k += 0.125) {
+        const d = clear(b.cx + ux * b.hx * k, b.cz + uz * b.hx * k);
+        assert.ok(d > t.half + 0.2, `${t.id}: a wall box at ${b.cx.toFixed(1)}, ${b.cz.toFixed(1)} (${(2 * b.hx).toFixed(1)} m) is ${d.toFixed(1)} m from the centreline`);
+      }
+    }
+  }
+});
