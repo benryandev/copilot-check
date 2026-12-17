@@ -1,0 +1,114 @@
+// A track's hillside (Lagoon v3, 17 Dec 2026), free of three.js so node can test it.
+// A track with a `profile` ([s, metres] knots, cosine-eased) rises along its road. The ground around it is one continuous
+// slope: a grid solved as a soap film (Laplace's equation) held at the profile's height on the road and its shoulder, at
+// 0 beyond the fade and over water. Two pieces of road at different heights therefore meet in one hillside, never a step
+// where the nearest piece changes, and the slope between them is as gentle as the gap allows. The grid is solved coarse
+// to fine (4, 2, then 1 cell) so it builds in a few milliseconds; lift() samples it bilinearly.
+
+const ease = (a, b, f) => a + (b - a) * (1 - Math.cos(f * Math.PI)) / 2;
+
+/** The profile's height at `s` along a lap of length `len`: cosine-eased between knots, the wrap eased from the last knot
+ * round to the first. Knots are [s, h], sorted by s; a knot past the lap's end only shapes the wrap. */
+export function profileAt(profile, s, len) {
+  const K = profile;
+  if (!K?.length) return 0;
+  s = ((s % len) + len) % len;
+  for (let i = 0; i < K.length - 1; i++) {
+    const [sa, ha] = K[i], [sb, hb] = K[i + 1];
+    if (s >= sa && s <= sb) return sb > sa ? ease(ha, hb, (s - sa) / (sb - sa)) : hb;
+  }
+  const [sl, hl] = K[K.length - 1], [s0, h0] = K[0], span = s0 + len - sl;
+  if (span <= 0) return hl;
+  const u = s < s0 ? s + len : s;
+  return ease(hl, h0, Math.min(1, Math.max(0, (u - sl) / span)));
+}
+
+const SHOULDER = 1.5; // metres past the road's edge + 3 held at the profile, so a point on the road samples only held cells
+const LEVELS = [[4, 300], [2, 120], [1, 80]]; // cell multiples and their relaxation sweeps, coarse to fine
+const OMEGA = 1.85; // over-relaxation
+const TAU = 0.25; // metres: the held cells' soft nearest (see the second stamp)
+
+/**
+ * The hillside of a profiled track.
+ * pts: the placed centreline, sampled every metre from s = 0 (world x, z); len: the lap; half: the road's half width;
+ * fade: metres past the road's edge + 3 over which the hill comes down to the ground; cell: the grid's spacing;
+ * water: tests (x, z) → true over water, where the lift is 0.
+ * Returns lift(x, z) (0 outside the grid), the grid's bounds [x0, z0, x1, z1] and its cell count.
+ */
+export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water = [] }) {
+  const n = pts.length, band = half + 3, keep = band + SHOULDER, reach = band + fade - SHOULDER;
+  const hs = pts.map((_, i) => profileAt(profile, (i * len) / n, len));
+  const wet = (x, z) => water.some((w) => w(x, z));
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+  const margin = reach + 2 * LEVELS[0][0] * cell;
+  x0 -= margin; z0 -= margin; x1 += margin; z1 += margin;
+
+  let prev = null; // the coarser level's solution, to start the next from
+  for (const [mult, sweeps] of LEVELS) {
+    const cs = mult * cell, nx = Math.ceil((x1 - x0) / cs) + 1, nz = Math.ceil((z1 - z0) / cs) + 1;
+    const dist = new Float64Array(nx * nz).fill(Infinity), near = new Int32Array(nx * nz);
+    const r = Math.ceil((reach + cs) / cs);
+    for (let i = 0; i < n; i++) { // stamp each sample's distance onto the cells within reach
+      const [px, pz] = pts[i], ci = Math.round((px - x0) / cs), cj = Math.round((pz - z0) / cs);
+      for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) {
+        const k = a * nz + b, d = Math.hypot(x0 + a * cs - px, z0 + b * cs - pz);
+        if (d < dist[k]) { dist[k] = d; near[k] = i; }
+      }
+    }
+    // A held cell takes a soft average of the samples nearest it (weights fall by e every TAU metres past the nearest), not
+    // the single nearest: near the centre of a tight corner every sample of the arc is about as near, and the nearest one
+    // jumps from one end of the arc to the other. Along a straight the average spans about 2 m, so it is the profile.
+    const sumW = new Float64Array(nx * nz), sumH = new Float64Array(nx * nz), rk = Math.ceil((keep + cs) / cs);
+    for (let i = 0; i < n; i++) {
+      const [px, pz] = pts[i], ci = Math.round((px - x0) / cs), cj = Math.round((pz - z0) / cs);
+      for (let a = Math.max(0, ci - rk); a <= Math.min(nx - 1, ci + rk); a++) for (let b = Math.max(0, cj - rk); b <= Math.min(nz - 1, cj + rk); b++) {
+        const k = a * nz + b;
+        if (dist[k] > keep) continue;
+        const e = Math.hypot(x0 + a * cs - px, z0 + b * cs - pz) - dist[k];
+        if (e > 8 * TAU) continue;
+        const w = Math.exp(-e / TAU);
+        sumW[k] += w; sumH[k] += w * hs[i];
+      }
+    }
+    const val = new Float64Array(nx * nz), free = new Uint8Array(nx * nz);
+    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+      const k = a * nz + b, x = x0 + a * cs, z = z0 + b * cs, d = dist[k];
+      // a cell touching water is held at 0 (its eight neighbours probed), so the shore's slope ends at the water's edge
+      let w = false;
+      if (d < reach && water.length) for (let p = -1; p <= 1 && !w; p++) for (let q = -1; q <= 1 && !w; q++) w = wet(x + p * cs, z + q * cs);
+      if (w || d >= reach) val[k] = 0;
+      else if (d <= keep) val[k] = sumH[k] / sumW[k];
+      else {
+        free[k] = 1;
+        val[k] = prev ? prev(x, z) : hs[near[k]] * (1 - (d - keep) / (reach - keep));
+      }
+    }
+    for (let it = 0; it < sweeps; it++) {
+      let moved = 0;
+      for (let a = 1; a < nx - 1; a++) for (let b = 1; b < nz - 1; b++) {
+        const k = a * nz + b;
+        if (!free[k]) continue;
+        const dv = OMEGA * ((val[k - nz] + val[k + nz] + val[k - 1] + val[k + 1]) / 4 - val[k]);
+        val[k] += dv; moved = Math.max(moved, Math.abs(dv));
+      }
+      if (moved < 1e-5) break;
+    }
+    prev = sampler(val, nx, nz, x0, z0, cs);
+    if (mult === 1) {
+      const sample = prev;
+      const lift = (x, z) => (x <= x0 || z <= z0 || x >= x1 || z >= z1 || (water.length && wet(x, z)) ? 0 : sample(x, z));
+      return { lift, bounds: [x0, z0, x1, z1], cells: nx * nz };
+    }
+  }
+}
+
+/** Bilinear sampling of a solved grid; 0 outside it. */
+function sampler(val, nx, nz, x0, z0, cs) {
+  return (x, z) => {
+    const u = (x - x0) / cs, v = (z - z0) / cs, a = Math.floor(u), b = Math.floor(v);
+    if (a < 0 || b < 0 || a >= nx - 1 || b >= nz - 1) return 0;
+    const fu = u - a, fv = v - b, k = a * nz + b;
+    return (val[k] * (1 - fu) + val[k + nz] * fu) * (1 - fv) + (val[k + 1] * (1 - fu) + val[k + nz + 1] * fu) * fv;
+  };
+}
