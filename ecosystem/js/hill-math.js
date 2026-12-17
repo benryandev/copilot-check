@@ -52,10 +52,11 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
     for (let i = 0; i < n; i++) { // stamp each sample's distance onto the cells within reach
       const [px, pz] = pts[i], ci = Math.round((px - x0) / cs), cj = Math.round((pz - z0) / cs);
       for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) {
-        const k = a * nz + b, d = Math.hypot(x0 + a * cs - px, z0 + b * cs - pz);
-        if (d < dist[k]) { dist[k] = d; near[k] = i; }
+        const k = a * nz + b, dx = x0 + a * cs - px, dz = z0 + b * cs - pz, d2 = dx * dx + dz * dz;
+        if (d2 < dist[k]) { dist[k] = d2; near[k] = i; }
       }
     }
+    for (let k = 0; k < dist.length; k++) dist[k] = Math.sqrt(dist[k]); // stamped squared, kept as metres
     // A held cell takes a soft average of the samples nearest it (weights fall by e every TAU metres past the nearest), not
     // the single nearest: near the centre of a tight corner every sample of the arc is about as near, and the nearest one
     // jumps from one end of the arc to the other. Along a straight the average spans about 2 m, so it is the profile.
@@ -65,18 +66,24 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
       for (let a = Math.max(0, ci - rk); a <= Math.min(nx - 1, ci + rk); a++) for (let b = Math.max(0, cj - rk); b <= Math.min(nz - 1, cj + rk); b++) {
         const k = a * nz + b;
         if (dist[k] > keep) continue;
-        const e = Math.hypot(x0 + a * cs - px, z0 + b * cs - pz) - dist[k];
+        const dx = x0 + a * cs - px, dz = z0 + b * cs - pz, e = Math.sqrt(dx * dx + dz * dz) - dist[k];
         if (e > 8 * TAU) continue;
         const w = Math.exp(-e / TAU);
         sumW[k] += w; sumH[k] += w * hs[i];
       }
     }
+    // water probed once per cell, and only within reach of the road (a cell past reach is 0 anyway)
+    let wetC = null;
+    if (water.length) {
+      wetC = new Uint8Array(nx * nz);
+      for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) { const k = a * nz + b; if (dist[k] < reach + cs && wet(x0 + a * cs, z0 + b * cs)) wetC[k] = 1; }
+    }
     const val = new Float64Array(nx * nz), free = new Uint8Array(nx * nz);
     for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
       const k = a * nz + b, x = x0 + a * cs, z = z0 + b * cs, d = dist[k];
-      // a cell touching water is held at 0 (its eight neighbours probed), so the shore's slope ends at the water's edge
+      // a cell touching water (it or any of its eight neighbours wet) is held at 0, so the shore's slope ends at the water
       let w = false;
-      if (d < reach && water.length) for (let p = -1; p <= 1 && !w; p++) for (let q = -1; q <= 1 && !w; q++) w = wet(x + p * cs, z + q * cs);
+      if (wetC) for (let p = -1; p <= 1 && !w; p++) for (let q = -1; q <= 1 && !w; q++) { const a2 = a + p, b2 = b + q; w = a2 >= 0 && b2 >= 0 && a2 < nx && b2 < nz && wetC[a2 * nz + b2] === 1; }
       if (w || d >= reach) val[k] = 0;
       else if (d <= keep) val[k] = sumH[k] / sumW[k];
       else {

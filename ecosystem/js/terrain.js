@@ -6,6 +6,7 @@ import { createCobbles, metreUVs } from "./cobbles.js";
 import { DISTRICTS, ROADS, JUMPS, STOPS, TRACKS, RIVER as HUB_RIVER, WATERS, FLATS } from "./content.js";
 import { tint } from "./colours.js";
 import { ridgeProfile } from "./ridge-math.js";
+import { buildHill } from "./hill-math.js";
 import { KERB, kerbGaps, inGap } from "./furniture-math.js";
 import { surfaceAt, shownStops, shownTrackName, visitorFlags } from "./track-math.js";
 import { standSide } from "./stunt-math.js";
@@ -431,6 +432,17 @@ const crest = (c, s) => (s <= c.from || s >= c.to ? 0 : c.height * 0.5 * (1 - Ma
 const wrapLap = (len, s) => (s >= 0 && s < len ? s : ((s % len) + len) % len); // in range: untouched, so the hub's s stay exact
 const trackS = (rec, roadS) => wrapLap(rec.track.len, rec.roadS0 + roadS);
 const roadS = (rec, sT) => wrapLap(rec.track.len, sT - rec.roadS0);
+// The hillsides of the profiled tracks (Lagoon v3): added wherever their grids reach, whichever road is nearest, so the
+// ground between two pieces of road is one slope. No profiled track, no cost.
+let hillRecs = [];
+const lapSamples = (t) => { const n = Math.round(t.len); return Array.from({ length: n }, (_, i) => { const p = t.at((i * t.len) / n); return [p.x, p.z]; }); };
+function hillLift(x, z) {
+  let h = 0;
+  for (let i = 0; i < hillRecs.length; i++) h += hillRecs[i].hill.lift(x, z);
+  return h;
+}
+/** The hillside of track `id` ({ lift(x, z), bounds, cells }), or null when it has no profile or is not configured. */
+export const hillOf = (id) => recs.find((r) => r.track.id === id)?.hill ?? null;
 function trackLift(info) {
   const rec = roadTrack[info.road];
   if (!rec || !rec.crest.height) return 0;
@@ -655,10 +667,11 @@ export function terrainHeight(x, z, info = roadInfo(x, z), lift = true, dk = dec
     if (e > waterReach) continue;
     flat = Math.min(flat, lakeFlat(e)); open = Math.min(open, rimOpen(e, 0)); cut = Math.max(cut, lakeBed(e, L.depth));
   }
-  if (!decks.length) return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + trackLift(info) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
+  const tl = hillRecs.length ? trackLift(info) + hillLift(x, z) : trackLift(info);
+  if (!decks.length) return Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + tl + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
   // With decks: under a footprint (dk) no lift from the over arm, and each embankment blends the ground up to its deck's top
   // (share 0 on and beside its footprint, 1 at the abutment), so an abutment always meets its deck whatever the ground
-  let h = Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + (dk ? deckLift(dk, info) : trackLift(info)) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
+  let h = Math.max(0, hills(x, z)) * flatMask(x, z, info.d, info.half) * flat + (dk ? deckLift(dk, info) : tl) + edgeRise(x, z) * open + (bowl ? bowlRise(x, z, info) : 0) - cut + (lift ? ridgeLift(info) + kerbLift(x, z, info) : 0);
   for (let i = 0; banks && i < decks.length; i++) {
     const d = decks[i];
     if (d === dk || !inReach(d, x, z)) continue;
@@ -1195,6 +1208,10 @@ export function configureTerrain(cfg) {
   waterGrid = bucket(channels);
   waterMaxHalf = waters.reduce((m, w) => Math.max(m, w.half), 0);
   waterReach = Math.max(20, waterMaxHalf + 10);
+  // A track with a profile lifts its ground as one hillside (hill-math.js), built once the water is known: no lift over it
+  const overWater = (x, z) => { const w = waterInfo(x, z, 2); return w.d < w.half; };
+  for (const rec of recs) rec.hill = rec.track.profile?.length ? buildHill({ pts: lapSamples(rec.track), len: rec.track.len, half: rec.track.half, profile: rec.track.profile, water: [overWater] }) : null;
+  hillRecs = recs.filter((r) => r.hill);
   WATER_LEVEL = waters[0]?.level ?? 0;
   crossings.splice(0, crossings.length, ...findCrossings());
   decks.length = 0; // the old world's decks shape nothing while this one is built; placeDecks fills them last
