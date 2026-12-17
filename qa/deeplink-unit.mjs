@@ -36,9 +36,9 @@ test('?start=1 alone is the RealFi Raceway\'s grid', () => {
 // tracks-in-world Task 8: ?track=<slug> lands on that track's grid; the slug is its tracks.json id without the version
 const trackIds = Object.keys(JSON.parse(readFileSync('ecosystem/tracks/tracks.json', 'utf8')));
 test('?track=<slug>: a known track by its tracks.json id; junk, unknown slugs and uppercase are a normal visit', () => {
-  assert.deepEqual(parseDeepLink('?track=lagoon', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v2' });
+  assert.deepEqual(parseDeepLink('?track=lagoon', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v3' });
   assert.deepEqual(parseDeepLink('?track=realfi', stops, districts, trackIds), { kind: 'track', key: 'realfi-v1' });
-  for (const q of ['?track=nowhere', '?track=Lagoon', '?track=LAGOON', '?track=lagoon-v2', '?track=<img>', '?track=lag%20oon', '?track=', '?track=lagoon/']) {
+  for (const q of ['?track=nowhere', '?track=Lagoon', '?track=LAGOON', '?track=lagoon-v3', '?track=<img>', '?track=lag%20oon', '?track=', '?track=lagoon/']) {
     assert.deepEqual(parseDeepLink(q, stops, districts, trackIds), { kind: null, key: null }, q);
   }
   assert.deepEqual(parseDeepLink('?track=lagoon', stops, districts), { kind: null, key: null }, 'no track list: nothing to match');
@@ -49,9 +49,9 @@ test('?track=enzo lands on Circuito Enzo\'s grid, hidden or not (the track is in
   assert.deepEqual(parseDeepLink('?track=enzo&mp=0&arrive=0', stops, districts, trackIds), { kind: 'track', key: 'enzo-v1' });
 });
 test('?track= wins over ?start=1 (an old track page\'s own query rides along on its redirect), ?stop= and ?district=', () => {
-  assert.deepEqual(parseDeepLink('?track=lagoon&start=1', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v2' });
-  assert.deepEqual(parseDeepLink('?start=1&track=lagoon', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v2' });
-  assert.deepEqual(parseDeepLink('?track=lagoon&stop=slp&district=perps', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v2' });
+  assert.deepEqual(parseDeepLink('?track=lagoon&start=1', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v3' });
+  assert.deepEqual(parseDeepLink('?start=1&track=lagoon', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v3' });
+  assert.deepEqual(parseDeepLink('?track=lagoon&stop=slp&district=perps', stops, districts, trackIds), { kind: 'track', key: 'lagoon-v3' });
   assert.deepEqual(parseDeepLink('?track=nope&start=1', stops, districts, trackIds), { kind: 'start', key: 'start' }, 'an unknown track leaves ?start=1 to mean RealFi');
   assert.deepEqual(parseDeepLink('?start=1', stops, districts, trackIds), { kind: 'start', key: 'start' }, '?start=1 alone is still RealFi');
   assert.deepEqual(parseDeepLink('?track=nope&stop=slp', stops, districts, trackIds), { kind: 'stop', key: 'slp' });
@@ -107,13 +107,13 @@ test('?district=<key>: every hub district lands somewhere; a track\'s district g
   assert.ok(keys.includes('lagoon') && keys.includes('raceway'));
   // runner.js trackAtDistrict, the same rule: the district a track's own road starts from (the Raceway's has none: "raceway")
   const trackAt = (k) => T.tracks().find((t) => (T.roads.find((r) => r.kind === 'track' && r.track === t.id)?.from ?? 'raceway') === k);
-  assert.equal(trackAt('lagoon')?.id, 'lagoon-v2');
+  assert.equal(trackAt('lagoon')?.id, 'lagoon-v3');
   assert.equal(trackAt('raceway')?.id, 'realfi-v1');
   for (const k of keys) {
     if (k === 'hub' || trackAt(k)) continue;
     assert.ok(T.roads.some((x) => (x.kind === 'spoke' || x.kind === 'drive') && x.to === k), `district ${k}: an arch road to land on`);
   }
-  assert.deepEqual(parseDeepLink('?district=lagoon', stops, [...districts, 'lagoon'], ['realfi-v1', 'lagoon-v2']), { kind: 'district', key: 'lagoon' });
+  assert.deepEqual(parseDeepLink('?district=lagoon', stops, [...districts, 'lagoon'], ['realfi-v1', 'lagoon-v3']), { kind: 'district', key: 'lagoon' });
   const src = readFileSync('ecosystem/js/runner.js', 'utf8');
   const fn = src.slice(src.indexOf('function teleportDistrict(key) {'), src.indexOf('function placeCar('));
   assert.match(fn, /const tr = trackAtDistrict\(key\);\n\s*if \(tr\) return goToTrackStart\(tr\.id\);/, 'a track\'s district goes to its start');

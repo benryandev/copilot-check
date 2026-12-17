@@ -32,10 +32,10 @@ const outline = (b) => {
   return pts;
 };
 
-test('the Lagoon has two stands: the jump stand north of the inlet\'s far bank (R13), the start-line stand on the line', () => {
-  assert.deepEqual(trk.stands, [{ s: 247.4, off: 16, len: 40 }, { s: 0, off: 16, len: 90 }]);
-  const inlet = trk.water.find((w) => w.kind !== 'lake');
-  assert.ok(247.4 - 40 / 2 >= inlet.s + inlet.halfW + 2, 'the jump stand\'s south end clears the far bank by 2 m');
+test('the Lagoon has two stands: outside the Pier hairpin by the lake, and on the summit\'s plateau inside its hairpin (lagoon-v3)', () => {
+  assert.deepEqual(trk.stands, [{ s: 82, off: 17, len: 30 }, { s: 265, off: -15, len: 30 }]);
+  // the summit stand sits on the level summit (the profile's 7 m from s 280 to 340 is ahead of it; it stands on the rise's end)
+  for (const st of trk.stands) assert.ok(Math.abs(st.off) >= trk.half + 3 + 4, `stand at s ${st.s} clear of the shoulder`);
 });
 
 test('buildStands: one stand per entry at its s and on its side, 8 m deep, one collider box each and nothing else solid', () => withLagoon(() => {

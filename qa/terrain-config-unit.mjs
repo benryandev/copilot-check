@@ -10,7 +10,8 @@ const tiny = () => ({
 });
 test('the hub is configured at load: the Raceway gates and the river are there', () => {
   assert.equal(T.raceGates.length, 6); assert.ok(T.trackLen > 642 && T.trackLen < 643);
-  assert.equal(T.WORLD.radius, T.worldRadiusFor(T.tracks())); assert.ok(T.WORLD.radius > 395, 'grown for the Lagoon (tracks-in-world Task 4)');
+  assert.equal(T.WORLD.radius, Math.max(T.HUB_MIN_RADIUS, T.worldRadiusFor(T.tracks()))); assert.ok(T.WORLD.radius > 395, 'grown for the Lagoon (tracks-in-world Task 4)');
+  assert.equal(T.WORLD.radius, 575, 'never in from 575 m (Lagoon v3: Enzo, the trees and the rim were set inside it)');
 });
 test('reconfigure rebuilds the grid and clears caches, in place, and the hub comes back exactly', () => {
   const roadsRef = T.roads, gatesRef = T.raceGates, worldRef = T.WORLD;

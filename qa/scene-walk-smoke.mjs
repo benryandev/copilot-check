@@ -69,7 +69,7 @@ if (!merge.orreryModel) fail("the Orrery's pedestal is no longer found by name (
 
 // Every track's raceway in the hub (tracks-in-world Task 6): one group per track, each culled by its own distance (runner.js
 // cullDistricts: shown within 250 m of its own track), and the far track's board fetched only once it comes into view
-const lagoonAtLoad = tops.includes('lagoon-v2');
+const lagoonAtLoad = tops.includes('lagoon-v3');
 const tracksIn = await page.evaluate(async () => {
   const T = await import('/ecosystem/js/terrain.js'), e = window.__eco, b = window.__b;
   const groups = Object.values(b.districtGroups).filter((g) => g.userData.track);
@@ -103,7 +103,7 @@ if (wrong.length) fail(`a raceway group culled by the wrong distance: ${wrong.ma
 if (!tracksIn.checks.some((c) => !c.visible)) fail('no position hid a raceway group: the culling was never exercised');
 console.log('     culling', tracksIn.checks.map((c) => `${c.id}@${c.at.split('@')[0]}=${c.visible ? 'shown' : 'hidden'}`).join(' '));
 if (lagoonAtLoad) fail("the Lagoon's board was fetched at load, with the Lagoon out of view");
-if (!tops.includes('lagoon-v2')) fail("the Lagoon's board was never fetched once it came into view");
+if (!tops.includes('lagoon-v3')) fail("the Lagoon's board was never fetched once it came into view");
 
 // Everything that moves or redraws, as the smokes and the shoot drive it, then a drive and a teleport
 await page.evaluate((raw) => {

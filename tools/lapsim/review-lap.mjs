@@ -763,10 +763,10 @@ export async function main(argv) {
   try { laps = lapsOf(JSON.parse(readFileSync(file, "utf8")), trackArg); } catch (e) { return fail(`cannot read ${file}: ${e.code === "ENOENT" ? "no such file" : e.message}`); }
   const { track, rows } = laps;
   if (!track) return fail("no track id in the file: pass --track <id> (a full id, as realfi-v1)");
-  if (!/^[a-z0-9]+-v\d+$/.test(track)) return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v2 or enzo-v1`);
+  if (!/^[a-z0-9]+-v\d+$/.test(track)) return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v3 or enzo-v1`);
   if (trackArg && trackArg !== track) console.log(`--track ${trackArg} ignored: the file says ${track}`);
   let ctx;
-  try { ctx = await reviewer(track); } catch { return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v2 or enzo-v1`); }
+  try { ctx = await reviewer(track); } catch { return fail(`unknown track "${track}": give its full id, as realfi-v1, lagoon-v3 or enzo-v1`); }
   const rec = resultsOf(track);
   console.log(`${track}: floor ${fmt(rec?.floorMs ?? ctx.floorMs)}${rec?.bestMs ? `, judged against the best known lap ${fmt(rec.bestMs)} (private)` : ""}${track === "enzo-v1" ? "; no human lap on this track yet, its bounds are the car's and the rounding's, tried on its floor lap and the other tracks' human laps" : ""}`);
   if (rows.some((r) => !Array.isArray(r.splits))) console.log("splits: missing for some laps in the file; those laps are reviewed without the split check (flag no_splits)");

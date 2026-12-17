@@ -28,7 +28,7 @@ test('ROADS is the pre-venue list, then the Lagoon\'s track road and its road fr
   assert.equal(hash(unnamed(ROADS.slice(0, 22))), PRE_VENUE, 'the first 22 are byte for byte the roads before venues');
   assert.deepEqual(ROADS.filter((r) => r.kind === 'venue'), [], 'the hub builds no arch road');
   const [loop, road] = ROADS.slice(22, 24);
-  assert.deepEqual({ kind: loop.kind, track: loop.track, closed: loop.closed, half: loop.half }, { kind: 'track', track: 'lagoon-v2', closed: true, half: 6 });
+  assert.deepEqual({ kind: loop.kind, track: loop.track, closed: loop.closed, half: loop.half }, { kind: 'track', track: 'lagoon-v3', closed: true, half: 6 });
   assert.equal(loop.points, placed.worldPoints);
   assert.deepEqual({ kind: road.kind, from: road.from, to: road.to }, { kind: 'track-road', from: 'collateral', to: 'lagoon' });
   const [loop8, road8] = ROADS.slice(24);
@@ -38,7 +38,7 @@ test('ROADS is the pre-venue list, then the Lagoon\'s track road and its road fr
 });
 
 test('TRACKS is RealFi, the placed Lagoon and the placed Circuito Enzo, each with a district (no plaza) naming it', () => {
-  assert.deepEqual(TRACKS.map((t) => [t.key, t.track.id]), [['raceway', 'realfi-v1'], ['lagoon', 'lagoon-v2'], ['enzo', 'enzo-v1']]);
+  assert.deepEqual(TRACKS.map((t) => [t.key, t.track.id]), [['raceway', 'realfi-v1'], ['lagoon', 'lagoon-v3'], ['enzo', 'enzo-v1']]);
   const e = DISTRICTS.enzo;
   assert.equal(e.name, 'Circuito Enzo'); assert.equal(e.plaza, false); assert.deepEqual(e.centre, ENZO.place.at);
   assert.ok(ENZO.pts.every(([x, z]) => Math.hypot(x - e.centre[0], z - e.centre[1]) <= e.radius), 'its radius holds the track');
@@ -60,11 +60,12 @@ test('the road to the Lagoon leaves a Collateral ring exit and joins the start s
   // the join is on the outside edge (the home side, +1: the start-line stand's side)
   const s = t.sOf(end), p = t.at(s), lat = (end[0] - p.x) * p.rx + (end[1] - p.z) * p.rz;
   assert.ok(Math.abs(lat - t.half) < 0.3, `on the outside edge (${lat.toFixed(2)} m from the centreline)`);
-  // behind the start line: past the last corner's exit ([-120, -60] in the track's frame) and short of the grid (len - 14)
-  // by the road's half width and a margin; the start-line stand runs along that side, so its start is the real limit
-  const cornerExit = t.sOf(t.toWorld(-120, -60)), stand = t.stands.find((q) => q.s === 0);
+  // behind the start line: past the last corner's exit (T10's, [-86, -70] in the track's frame, lagoon-v3) and short of the
+  // grid (len - 14) by the road's half width and a margin; the start-line stand runs along that side from the line on
+  const cornerExit = t.sOf(t.toWorld(-86, -70));
   assert.ok(LAGOON_JOIN > cornerExit + 10 && LAGOON_JOIN < t.len - 14 - 20, `s ${LAGOON_JOIN.toFixed(1)} (corner exit ${cornerExit.toFixed(1)}, grid ${(t.len - 14).toFixed(1)})`);
-  assert.ok(LAGOON_JOIN + 3.6 + 5 < t.len + stand.s - stand.len / 2, 'the road comes in short of the start-line stand');
+  // lagoon-v3 has no stand along its main straight (its stands are at the Pier hairpin and the summit): the footprint check
+  // below keeps the road clear of both
   // it never crosses the stand's footprint (standBoxes: centre, yaw, half sizes), nor the jump stand's
   const pts = []; for (let i = 0; i < road.points.length - 1; i++) for (let k = 0; k <= 20; k++) { const [ax, az] = road.points[i], [bx, bz] = road.points[i + 1]; pts.push([ax + (bx - ax) * k / 20, az + (bz - az) * k / 20]); }
   for (const b of standBoxes(t)) {

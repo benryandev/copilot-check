@@ -1,4 +1,4 @@
-// qa/terrain-hill-unit.mjs: a track with a `profile` lifts its ground as one hillside (Lagoon v3 Task 2), and nothing else in
+// qa/terrain-hill-unit.mjs: a track with a `profile` (the Lagoon v3's) lifts its ground as one hillside (Lagoon v3 Task 2), and nothing else in
 // the world moves. The fingerprint (qa/fixtures/hub-heights-hill.json) was written from main (0c8809d) before the hill
 // existed: groundHeight on a 4 m grid over the whole world, leaving out the Lagoon's district (centre, radius + 60 m) and the
 // rim past 480 m, whose ground a new Lagoon layout may move on purpose. It is a SHA-256 of the raw doubles, so "unchanged"
@@ -31,18 +31,19 @@ test('away from the Lagoon the world\'s ground is bit for bit what main built', 
   assert.deepEqual(fp, JSON.parse(readFileSync(FP_FILE, 'utf8')));
 });
 
-// A profiled copy of today's Lagoon (its crest left out), so the hill is tested on real water, roads and ramps before v3 exists
+// The Lagoon v3 is profiled; the same layout with no profile is the flat ground the hill is measured against
 const LAGOON = TRACKS.find((t) => t.key === 'lagoon').track;
-const PROFILE = [[0, 0], [300, 0], [400, 5], [500, 5], [600, 0]];
-const withHill = placeTrack({ ...lagoonDef, lifts: [], profile: PROFILE }, LAGOON_PLACE);
-const without = placeTrack({ ...lagoonDef, lifts: [] }, LAGOON_PLACE);
+const PROFILE = lagoonDef.profile;
+const withHill = LAGOON;
+const without = placeTrack({ ...lagoonDef, profile: undefined }, LAGOON_PLACE);
 const cfg = (t) => ({ ...hub, tracks: hub.tracks.map((x) => (x.id === LAGOON.id ? t : x)) });
 
-test('only a track with a profile has a hill', () => {
+test('only a track with a profile has a hill: the Lagoon', () => {
   T.configureTerrain(hub);
-  for (const t of hub.tracks) assert.equal(T.hillOf(t.id), null, t.id);
-  T.configureTerrain(cfg(withHill));
-  assert.ok(T.hillOf(LAGOON.id), 'the profiled Lagoon has one');
+  for (const t of hub.tracks) assert.equal(!!T.hillOf(t.id), t.id === LAGOON.id, t.id);
+  assert.ok(PROFILE.length > 2, 'the Lagoon has a profile');
+  T.configureTerrain(cfg(without));
+  assert.equal(T.hillOf(LAGOON.id), null, 'and without one, no hill');
   T.configureTerrain(hub);
 });
 

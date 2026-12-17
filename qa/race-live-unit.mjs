@@ -75,8 +75,8 @@ import { LIVE_TRACKS, liveTrackOf, raceTrackHere, placeName, inviteText, gridNot
 import * as T from '../ecosystem/js/terrain.js';
 
 test('the live race tracks are RealFi, the Lagoon and Circuito Enzo, as the room has them; a race with no track is RealFi (an older room)', () => {
-  assert.deepEqual([...LIVE_TRACKS], ['realfi-v1', 'lagoon-v2', 'enzo-v1']); assert.ok(Object.isFrozen(LIVE_TRACKS));
-  assert.equal(liveTrackOf({ track: 'lagoon-v2' }), 'lagoon-v2');
+  assert.deepEqual([...LIVE_TRACKS], ['realfi-v1', 'lagoon-v3', 'enzo-v1']); assert.ok(Object.isFrozen(LIVE_TRACKS));
+  assert.equal(liveTrackOf({ track: 'lagoon-v3' }), 'lagoon-v3');
   assert.equal(liveTrackOf({ track: 'realfi-v1' }), 'realfi-v1');
   for (const m of [{}, { track: '' }, { track: 7 }, { track: null }, null]) assert.equal(liveTrackOf(m), 'realfi-v1', JSON.stringify(m));
   assert.equal(liveTrackOf({ track: 'future-v1' }), 'future-v1', 'a track this page may not have is kept: toGrid refuses it');
@@ -84,10 +84,10 @@ test('the live race tracks are RealFi, the Lagoon and Circuito Enzo, as the room
 
 test('the Race button shows only on a race track that is the active one; between tracks it hides', () => {
   assert.equal(raceTrackHere({ here: 'realfi-v1', active: 'realfi-v1' }), 'realfi-v1');
-  assert.equal(raceTrackHere({ here: 'lagoon-v2', active: 'lagoon-v2' }), 'lagoon-v2');
+  assert.equal(raceTrackHere({ here: 'lagoon-v3', active: 'lagoon-v3' }), 'lagoon-v3');
   assert.equal(raceTrackHere({ here: null, active: 'realfi-v1' }), null, 'the road or a district');
-  assert.equal(raceTrackHere({ here: null, active: 'lagoon-v2' }), null);
-  assert.equal(raceTrackHere({ here: 'lagoon-v2', active: 'realfi-v1' }), null, 'onto another track with a lap running: hidden until it switches');
+  assert.equal(raceTrackHere({ here: null, active: 'lagoon-v3' }), null);
+  assert.equal(raceTrackHere({ here: 'lagoon-v3', active: 'realfi-v1' }), null, 'onto another track with a lap running: hidden until it switches');
   assert.equal(raceTrackHere({ here: 'future-v1', active: 'future-v1' }), null, 'a track the room does not race');
 });
 
@@ -109,7 +109,7 @@ test('gridPlacement: a Lagoon race makes the Lagoon the active track and puts th
   const terrain = { activeId: () => T.trackDef()?.id ?? null, setActive: T.setActiveTrack, at: T.trackAt, len: () => T.trackLen };
   try {
     T.setActiveTrack('realfi-v1');
-    for (const [track, k] of [['lagoon-v2', 2], ['realfi-v1', 1], ['realfi-v1', 3]]) {
+    for (const [track, k] of [['lagoon-v3', 2], ['realfi-v1', 1], ['realfi-v1', 3]]) {
       const before = T.trackDef().id;
       const at = gridPlacement(track, k, terrain);
       assert.equal(T.trackDef().id, track, `${track}: the active track`);
@@ -136,10 +136,10 @@ test('the Who\'s here sheet names the track a race would start on beside its but
 
 test('review I1: while a race is open or running the sheet names the race\'s track, not the one a new race would start on', async () => {
   const { hintTrack } = await import('../ecosystem/js/race-live-math.js');
-  assert.equal(hintTrack({ track: 'realfi-v1', state: 'open' }, 'lagoon-v2'), 'realfi-v1', 'Juno on the Lagoon, Ben\'s race on RealFi');
-  for (const state of ['countdown', 'running']) assert.equal(hintTrack({ track: 'lagoon-v2', state }, 'realfi-v1'), 'lagoon-v2', state);
-  assert.equal(hintTrack({ track: 'realfi-v1', state: 'done' }, 'lagoon-v2'), 'lagoon-v2', 'a finished race: the next one\'s track');
-  assert.equal(hintTrack(null, 'lagoon-v2'), 'lagoon-v2');
+  assert.equal(hintTrack({ track: 'realfi-v1', state: 'open' }, 'lagoon-v3'), 'realfi-v1', 'Juno on the Lagoon, Ben\'s race on RealFi');
+  for (const state of ['countdown', 'running']) assert.equal(hintTrack({ track: 'lagoon-v3', state }, 'realfi-v1'), 'lagoon-v3', state);
+  assert.equal(hintTrack({ track: 'realfi-v1', state: 'done' }, 'lagoon-v3'), 'lagoon-v3', 'a finished race: the next one\'s track');
+  assert.equal(hintTrack(null, 'lagoon-v3'), 'lagoon-v3');
   assert.equal(hintTrack(null, null), null);
 });
 

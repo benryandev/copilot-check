@@ -6,7 +6,7 @@
 
 export const BAD_KEY = /[^a-z0-9-]/;
 
-// A track's slug is its id without the version (tracks.json keys: lagoon-v2 is "lagoon", realfi-v1 "realfi")
+// A track's slug is its id without the version (tracks.json keys: lagoon-v3 is "lagoon", realfi-v1 "realfi")
 export const trackSlug = (id) => id.replace(/-v\d+$/, "");
 
 // What a URL asks for: a track, a stop, a district, the raceway's start line, or nothing (unknown keys are ignored so a

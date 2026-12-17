@@ -72,7 +72,9 @@ export function trackFlight(track, centre = track.place?.at ?? track.worldPoints
 export function venueEntry(mod, { slug }) {
   const { defAt, c: [cx, cz] } = venueFrame(mod);
   const track = resolveTrack(defAt({ origin: [-cx, -cz], angle: 0 }));
-  const extent = Math.max(...track.pts.map(([x, z]) => Math.hypot(x, z)));
+  // The venue holds its water as well as its track (lagoon-v3, 17 Dec 2026: its lake lies outside the track)
+  const lakeRim = (track.water ?? []).filter((w) => w.kind === "lake").flatMap((w) => Array.from({ length: 72 }, (_, i) => track.toWorld(w.centre[0] + w.rx * Math.cos((i / 72) * Math.PI * 2), w.centre[1] + w.ry * Math.sin((i / 72) * Math.PI * 2))));
+  const extent = Math.max(...[...track.pts, ...lakeRim].map(([x, z]) => Math.hypot(x, z)));
   const radius = extent + 80;
   if (!(radius < MAX_RADIUS)) throw new Error(`venueEntry: ${track.id} needs a world radius of ${Math.round(radius)} m; venues must stay under ${MAX_RADIUS} m`);
   const grid = track.at(track.len - 14);

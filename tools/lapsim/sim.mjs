@@ -280,7 +280,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
 }
 
 /** The CLIs take --track <id>: a track of the hub, by its id or the id's name before the version ("realfi" is realfi-v1,
- * "lagoon" is lagoon-v2). The terrain is configured for the hub (every track in its place, tracks-in-world Task 4) and that
+ * "lagoon" is lagoon-v3). The terrain is configured for the hub (every track in its place, tracks-in-world Task 4) and that
  * track made the active one, so every floor is measured on the hub's own height field. The venue page's setup (entries.js
  * venueEntry) is still there for a test that compares against it: configureTerrain(entry.terrain), makeSim({ track: entry.track }). */
 export async function trackForCli(id = "realfi") {

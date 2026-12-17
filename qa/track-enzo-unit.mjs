@@ -206,11 +206,11 @@ test('isHidden: a hidden track is hidden unless on localhost or with ?enzo=1; a 
 
 test('the Map\'s tracks and the site listings leave a hidden track out; ?enzo=1 brings it back to the Map', () => {
   const all = TRACKS.map((o) => o.track), shut = all.map((x) => (x === ENZO ? { ...x, hidden: true } : x));
-  const three = ['realfi-v1', 'lagoon-v2', 'enzo-v1'];
-  assert.deepEqual(mapTracks(shut, { local: false, search: '' }).map((x) => x.id), ['realfi-v1', 'lagoon-v2']);
+  const three = ['realfi-v1', 'lagoon-v3', 'enzo-v1'];
+  assert.deepEqual(mapTracks(shut, { local: false, search: '' }).map((x) => x.id), ['realfi-v1', 'lagoon-v3']);
   assert.deepEqual(mapTracks(shut, { local: false, search: '?enzo=1' }).map((x) => x.id), three);
   assert.deepEqual(mapTracks(shut, { local: true, search: '' }).map((x) => x.id), three);
-  assert.deepEqual(mapTracks(all, { local: false, search: '' }).map((x) => x.id), HIDDEN ? ['realfi-v1', 'lagoon-v2'] : three, 'the committed flag');
+  assert.deepEqual(mapTracks(all, { local: false, search: '' }).map((x) => x.id), HIDDEN ? ['realfi-v1', 'lagoon-v3'] : three, 'the committed flag');
   // the site's Tracks listings, as tools/site-pages.mjs buildAll makes them: a track with a shown stop is listed as that stop only
   // (Circuito Enzo once open, as the Raceway), a hidden one not at all
   const plain = { local: false, search: '' }, listed = (list) => trackListings(list, shownStops(STOPS, list, plain)).map((l) => l.key);

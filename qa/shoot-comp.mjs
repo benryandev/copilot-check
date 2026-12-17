@@ -34,7 +34,7 @@ const CLOSES = Date.parse('2026-12-16T00:00:00Z'), PAY = Date.parse('2026-12-17T
 const ADDR = 'addr1qqa0ksatzfjgs7z06vn3vtt0jceaet3qtwspez7juzrh4d5r4jpugg0efeg6xuj5hl9gx8k3j65auq3zplphzp5aa9k3hvyyxj'; // a made-up address with a valid checksum
 const BOARDS = {
   'enzo-v1': [{ name: 'Aveli', ms: 45210, at: 1 }, { name: 'Kestrel', ms: 47880, at: 2 }],
-  'lagoon-v2': [{ name: 'Marlow', ms: 31840, at: 1 }, { name: 'Tove', ms: 33105, at: 2 }],
+  'lagoon-v3': [{ name: 'Marlow', ms: 31840, at: 1 }, { name: 'Tove', ms: 33105, at: 2 }],
   'realfi-v1': [{ name: 'Okafor', ms: 23310, at: 1 }],
 };
 const BEST = { ms: 45210, splits: [4000, 8000, 12000, 16000, 20000, 24000, 28000, 32000, 36000, 40000], trace: null, posted: false, len: 1181, open: true };

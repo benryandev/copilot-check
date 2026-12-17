@@ -8,6 +8,7 @@ import { resolveTrack } from '../ecosystem/js/track-math.js';
 import { ROADS, JUMPS, WATERS, TRACK, TRACKS, DISTRICTS, STOPS, LAGOON_JOIN } from '../ecosystem/js/content.js';
 import { venueEntry } from '../ecosystem/js/entries.js';
 import lagoonDef from '../ecosystem/tracks/lagoon.js';
+import { profileAt } from '../ecosystem/js/hill-math.js';
 
 const hub = T.terrainConfig();
 const FP = JSON.parse(readFileSync('qa/fixtures/hub-heights.json', 'utf8'));
@@ -103,7 +104,7 @@ function band(t) {
   for (let s = 0; s < t.len; s += 2) { const p = t.at(s); for (let v = -15; v <= 15; v++) out.push({ s, v, p: [p.x + p.rx * v, p.z + p.rz * v] }); }
   return out;
 }
-test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights within 1 cm, tarmac and water the same', () => {
+test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights within 1 cm (on the hill 3 cm on the track, 25 cm beside it), tarmac and water the same', () => {
   const pts = band(venue.track);
   let want;
   try {
@@ -125,9 +126,15 @@ test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights w
     const q = moved(p);
     assert.equal(T.onTarmac(...q), want[i][1], `onTarmac at s ${s} offset ${v}`);
     assert.equal(T.onWater(...q), want[i][2], `onWater at s ${s} offset ${v}`);
-    const e = Math.abs(T.groundHeight(...q) - want[i][0]);
+    // On the hill (lagoon-v3's profile above 5 cm, or its hillside's lift above 1 mm) the hillside's 1 m grid runs along the world's axes, so the venue and the
+    // hub, turned by its place, solve it on different cells: on the track 3 cm, not 1 (2.4 at worst), and beside it, where the
+    // slope falls away from the shoulder by up to a third, 25 cm (16 at worst, 17 Dec 2026). The venue page is retired; the
+    // hub's ground is the one driven and measured (tools/lapsim trackForCli).
+    const hill = profileAt(lagoonDef.profile ?? [], s, venue.track.len) > 0.05 || (T.hillOf(LAGOON.id)?.lift(...q) ?? 0) > 0.001, onRoad = Math.abs(v) <= venue.track.half;
+    const e = Math.abs(T.groundHeight(...q) - want[i][0]) - (hill ? (onRoad ? 0.02 : 0.24) : 0);
     if (Math.abs(v) <= venue.track.half) { if (e > worstOn) { worstOn = e; atOn = `s ${s} offset ${v}`; } return; }
     if (nearMouth(p)) { skipped++; return; }
+    if (T.onFlat(...q, 8)) return; // lagoon-v3: the hub levels pads (content.js FLATS) for its board and Pier stand; the venue has none
     if (e > worst) { worst = e; at = `s ${s} offset ${v}`; }
   });
   assert.ok(worstOn < 0.01, `on the track, mouths included: worst height difference ${worstOn.toFixed(4)} m at ${atOn}`);
@@ -148,7 +155,7 @@ test('the Lagoon\'s jump in the hub is the venue\'s, moved: lip, landing and stu
   let vj;
   try { T.configureTerrain(venue.terrain); vj = T.jumps.map((j) => ({ ...j })); } finally { T.configureTerrain(hub); }
   assert.equal(vj.length, 1);
-  const road = T.roads.findIndex((r) => r.kind === 'track' && r.track === 'lagoon-v2');
+  const road = T.roads.findIndex((r) => r.kind === 'track' && r.track === 'lagoon-v3');
   const hj = T.jumps.filter((j) => j.road === road);
   assert.equal(hj.length, 1);
   const [a, b] = [vj[0], hj[0]];
@@ -162,14 +169,14 @@ test('the Lagoon\'s jump in the hub is the venue\'s, moved: lip, landing and stu
   assert.equal(b.stunt, true); assert.equal(a.stunt, true);
   for (const k of ['bank', 'standSide', 'length', 'height', 'width']) assert.equal(b[k], a[k], k);
 });
-test('the hub holds its three tracks, RealFi active; its radius is the farthest placed track point plus 45 m, rounded up to 5 m', () => {
-  assert.deepEqual(T.tracks().map((t) => t.id), ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
+test('the hub holds its three tracks, RealFi active; its radius is the farthest placed track point plus 45 m, rounded up to 5 m, and never under 575 m', () => {
+  assert.deepEqual(T.tracks().map((t) => t.id), ['realfi-v1', 'lagoon-v3', 'enzo-v1']);
   assert.equal(T.trackDef(), TRACK);
-  assert.equal(T.racewayOf(...LAGOON.place.at), 'lagoon-v2', 'the infield');
+  assert.equal(T.racewayOf(...LAGOON.place.at), 'lagoon-v3', 'the infield');
   assert.equal(T.racewayOf(ENZO.at(0).x, ENZO.at(0).z), 'enzo-v1', 'on its start line');
   const far = Math.max(...[LAGOON, ENZO].flatMap((t) => t.pts.map(([x, z]) => Math.hypot(x, z))));
-  assert.equal(T.WORLD.radius, Math.ceil((far + 45) / 5) * 5);
-  assert.ok(T.WORLD.radius > 395);
+  assert.equal(T.WORLD.radius, Math.max(T.HUB_MIN_RADIUS, Math.ceil((far + 45) / 5) * 5));
+  assert.equal(T.HUB_MIN_RADIUS, 575); assert.ok(T.WORLD.radius >= 575);
   assert.deepEqual([T.WORLD.cx, T.WORLD.cz], [0, 0], 'still a circle on HQ');
 });
 for (const [to, from] of [['lagoon', 'collateral'], ['enzo', 'token']]) test(`the road to ${to} stays clear of water and of the other plazas`, () => {
@@ -291,7 +298,7 @@ test('each track binds to the road that names it, whatever the order; a missing 
 });
 test('the hub and the venue entry name their track roads', async () => {
   const { ROADS: hubRoads } = await import('../ecosystem/js/content.js');
-  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id, 'lagoon-v2', 'enzo-v1']);
+  assert.deepEqual(hubRoads.filter((r) => r.kind === 'track').map((r) => r.track), [TRACK.id, 'lagoon-v3', 'enzo-v1']);
   const { venueEntry } = await import('../ecosystem/js/entries.js');
   const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default, e = venueEntry(lagoon, { slug: 'lagoon' });
   assert.deepEqual(e.terrain.roads.filter((r) => r.kind === 'track').map((r) => r.track), [e.track.id]);

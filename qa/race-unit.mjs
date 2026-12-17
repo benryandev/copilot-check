@@ -104,26 +104,26 @@ test('a local best carries its layout\'s length: dropped after a relayout, kept 
   assert.equal(layoutLen({ len: 844.5045 }), 845, 'whole metres'); assert.equal(layoutLen(null), null);
   const hubLen = layoutLen(T.trackDef()), lagLen = layoutLen(venueEntry(lagoon, { slug: 'lagoon' }).track);
   assert.equal(T.trackDef().id, 'realfi-v1'); assert.equal(hubLen, 642, 'the Raceway, never relaid');
-  assert.equal(lagLen, 848, 'the Lagoon after the lagoon-v2 relay');
+  assert.equal(lagLen, 637, 'the Lagoon after the lagoon-v3 relay (17 Dec 2026)');
   assert.deepEqual(LEGACY_BEST_IDS, ['realfi-v1']);
   // recordBest writes the signature, and a slower lap keeps the record it beat (signature and all)
   const b = recordBest(null, { ms: 30100, splits: [1], trace: [], len: lagLen });
-  assert.equal(b.len, 848);
+  assert.equal(b.len, 637);
   assert.equal(recordBest(b, { ms: 31000, splits: [2], trace: [], len: lagLen }), b);
-  assert.equal(markPosted(b, 30100).len, 848, 'posting keeps the signature');
+  assert.equal(markPosted(b, 30100).len, 637, 'posting keeps the signature');
   assert.equal('len' in recordBest(null, { ms: 1, splits: [], trace: [] }), false, 'no length given, none written');
   const store = {
-    'eco-race-best:lagoon-v1': { ms: 27922, splits: [], len: 848 }, // under the old id, even with the new layout's length
+    'eco-race-best:lagoon-v2': { ms: 27922, splits: [], len: 637 }, // under the old id, even with the new layout's length
     'eco-race-best:realfi-v1': { ms: 24892, splits: [] }, // a hub best from before signatures
   };
   const read = (k) => store[k] ?? null;
-  assert.equal(loadBest(read, 'lagoon-v2', lagLen), null, 'the v2 page never reads a lagoon-v1 record');
-  store['eco-race-best:lagoon-v2'] = { ms: 27922, splits: [], len: 845 }; // set on lagoon-v1's 844.5 m layout
-  assert.equal(loadBest(read, 'lagoon-v2', lagLen), null, 'a different len is dropped');
-  store['eco-race-best:lagoon-v2'] = { ms: 30100, splits: [], len: 848 };
-  assert.equal(loadBest(read, 'lagoon-v2', lagLen).ms, 30100, 'the same len is kept');
-  store['eco-race-best:lagoon-v2'] = { ms: 27922, splits: [] };
-  assert.equal(loadBest(read, 'lagoon-v2', lagLen), null, 'a legacy record without len is dropped on the Lagoon');
+  assert.equal(loadBest(read, 'lagoon-v3', lagLen), null, 'the v3 page never reads a lagoon-v2 record');
+  store['eco-race-best:lagoon-v3'] = { ms: 27922, splits: [], len: 848, open: true }; // set on lagoon-v2's 847.8 m layout (v3 opens after the open mark, so its records carry it)
+  assert.equal(loadBest(read, 'lagoon-v3', lagLen), null, 'a different len is dropped');
+  store['eco-race-best:lagoon-v3'] = { ms: 30100, splits: [], len: 637, open: true };
+  assert.equal(loadBest(read, 'lagoon-v3', lagLen).ms, 30100, 'the same len is kept');
+  store['eco-race-best:lagoon-v3'] = { ms: 27922, splits: [], open: true };
+  assert.equal(loadBest(read, 'lagoon-v3', lagLen), null, 'a legacy record without len is dropped on the Lagoon');
   assert.equal(loadBest(read, 'realfi-v1', hubLen).ms, 24892, 'a legacy record without len is kept on the Raceway');
   store['eco-race-best:realfi-v1'] = { ms: 24892, splits: [], len: 642 };
   assert.equal(loadBest(read, 'realfi-v1', hubLen).ms, 24892, 'a signed Raceway record is kept');
@@ -191,11 +191,11 @@ function venueDrive(n = 400) {
 }
 
 test('a venue-frame best saved on the old Lagoon page loads on the placed Lagoon and its ghost starts on the placed grid', () => {
-  assert.equal(LAGOON.id, 'lagoon-v2');
+  assert.equal(LAGOON.id, 'lagoon-v3');
   assert.equal(layoutLenT(LAGOON), layoutLenT(venueLagoon), 'same layout signature');
   const trace = venueDrive().map(([t, x, z, h]) => traceSample(venueLagoon, t, x, z, h)); // recorded on the venue page
-  const stored = { ms: 31234, splits: venueLagoon.checkpoints.map((_, i) => 1000 * (i + 1)), trace, posted: false, len: layoutLenT(venueLagoon) };
-  const best = loadBestT((k) => (k === 'eco-race-best:lagoon-v2' ? stored : null), 'lagoon-v2', layoutLenT(LAGOON));
+  const stored = { ms: 31234, splits: venueLagoon.checkpoints.map((_, i) => 1000 * (i + 1)), trace, posted: false, len: layoutLenT(venueLagoon), open: true };
+  const best = loadBestT((k) => (k === 'eco-race-best:lagoon-v3' ? stored : null), 'lagoon-v3', layoutLenT(LAGOON));
   assert.equal(best, stored);
   const g = ghostTrace(LAGOON, best.trace);
   const start = LAGOON.at(0);
@@ -203,9 +203,9 @@ test('a venue-frame best saved on the old Lagoon page loads on the placed Lagoon
   // and the whole ghost lies on the placed track
   for (const s of g) assert.ok(Math.min(...LAGOON.pts.map((p) => Math.hypot(p[0] - s[1], p[1] - s[2]))) < 4);
   // Post my best posts the stored trace unchanged
-  const body = lapPayload({ track: 'lagoon-v2', name: 'Ben', entry: best, device: null });
+  const body = lapPayload({ track: 'lagoon-v3', name: 'Ben', entry: best, device: null });
   assert.equal(body.trace, best.trace);
-  assert.deepEqual(body, { track: 'lagoon-v2', name: 'Ben', ms: 31234, splits: stored.splits, trace });
+  assert.deepEqual(body, { track: 'lagoon-v3', name: 'Ben', ms: 31234, splits: stored.splits, trace });
   assert.equal(lapPayload({ track: 'realfi-v1', name: 'A', entry: best, device: 'ab'.repeat(16) }).device, 'ab'.repeat(16));
 });
 

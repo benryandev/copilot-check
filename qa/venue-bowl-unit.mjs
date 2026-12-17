@@ -7,13 +7,15 @@ import lagoon from '../ecosystem/tracks/lagoon.js';
 
 const hub = T.terrainConfig();
 const entry = venueEntry(lagoon, { slug: 'lagoon' }), trk = entry.track, R = entry.terrain.world.radius;
-const extent = Math.max(...trk.pts.map(([x, z]) => Math.hypot(x, z)));
+// the venue's extent: its track and its lakes (entries.js venueEntry; lagoon-v3's lake lies outside the track)
+const lakeRim = (trk.water ?? []).filter((w) => w.kind === 'lake').flatMap((w) => Array.from({ length: 72 }, (_, i) => trk.toWorld(w.centre[0] + w.rx * Math.cos((i / 72) * Math.PI * 2), w.centre[1] + w.ry * Math.sin((i / 72) * Math.PI * 2))));
+const extent = Math.max(...[...trk.pts, ...lakeRim].map(([x, z]) => Math.hypot(x, z)));
 const flat = { ...entry.terrain, bowl: null }; // the same venue with no bowl
 const heights = (terrain, pts) => { T.configureTerrain(terrain); try { return pts.map(([x, z]) => T.groundHeight(x, z)); } finally { T.configureTerrain(hub); } };
 const ring = (r, n = 72) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r]);
 const rise = (pts) => { const a = heights(entry.terrain, pts), b = heights(flat, pts); return a.map((h, i) => h - b[i]); };
-/** The points of `pts` farther than `pad` m from the channel's bank (waters[0], the inlet run out to the edge) */
-const offChannel = (pts, pad) => { T.configureTerrain(entry.terrain); try { return pts.filter(([x, z]) => { const w = T.waterInfo(x, z, 60); return !(w.body === 0 && w.d < w.half + pad); }); } finally { T.configureTerrain(hub); } };
+/** The points of `pts` farther than `pad` m from any water's bank (the bowl opens for water; lagoon-v3's lake lies near the rim) */
+const offChannel = (pts, pad) => { T.configureTerrain(entry.terrain); try { return pts.filter(([x, z]) => { const w = T.waterInfo(x, z, 60); return !(w.d < w.half + pad); }); } finally { T.configureTerrain(hub); } };
 
 test('the venue has a bowl; the hub has none', () => {
   assert.ok(entry.terrain.bowl && entry.terrain.bowl.height > 0, 'the venue');
@@ -27,25 +29,26 @@ test('the bowl never reaches the track: the ground along the whole centreline an
   for (let i = 0; i < pts.length; i++) assert.equal(a[i], b[i], `ground at ${pts[i][0].toFixed(1)}, ${pts[i][1].toFixed(1)}`);
 });
 
-test('the rise begins outside the track\'s outermost point + 20 m', () => {
+test('the rise begins outside the venue\'s outermost point (track or lake) + 20 m', () => {
   assert.equal(R - 60, extent + 20, 'the belt starts there too');
   assert.ok(rise(ring(extent + 19.5, 360)).every((h) => h === 0), 'flat inside extent + 20');
   assert.ok(rise(ring(extent + 25, 360)).some((h) => h > 0), 'rising past it');
 });
 
-test('the rim stands about 6 m above the track in the belt, except where the channel runs out through it', () => {
+test('the rim stands about 6 m above the track in the belt, except where water runs into it', () => {
   for (const r of [R - 25, R - 10, R - 1]) {
     const pts = offChannel(ring(r), 30), h = rise(pts);
-    assert.ok(pts.length > 60, `${pts.length} points at ${r.toFixed(0)}`);
+    assert.ok(pts.length > 50, `${pts.length} points at ${r.toFixed(0)}`); // of 72: lagoon-v3 has three bodies near the rim
     for (let i = 0; i < h.length; i++) assert.ok(h[i] > 5.5 && h[i] < 6.5, `${h[i].toFixed(2)} m at r ${r.toFixed(0)}`);
   }
 });
 
-test('the channel runs out through the rim at the water: its centreline is under the water level from the track to the radius', () => {
+test('a channel that runs out through the rim is under the water level from the track to the radius (lagoon-v3: none does)', () => {
   T.configureTerrain(entry.terrain);
   try {
     const ch = T.waters[0].pts, out = ch.filter(([x, z]) => Math.hypot(x, z) > extent && Math.hypot(x, z) < R - 1);
-    assert.ok(out.length > 20, `${out.length} samples in the belt`);
+    // lagoon-v3's channel ends in a reed pool inside the venue (17 Dec 2026): nothing of it reaches the belt
+    if (!out.length) { assert.ok(ch.every(([x, z]) => Math.hypot(x, z) < R - 60), 'the channel stays inside the tree line'); return; }
     for (const [x, z] of out) { assert.ok(T.groundHeight(x, z) < T.WATER_LEVEL, `${T.groundHeight(x, z).toFixed(2)} at r ${Math.hypot(x, z).toFixed(0)}`); assert.ok(T.onWater(x, z)); }
   } finally { T.configureTerrain(hub); }
 });

@@ -9,7 +9,10 @@ import * as T from '../ecosystem/js/terrain.js';
 import { dressBoxes } from '../ecosystem/js/enzo-dress-math.js';
 import { boardSpot, boardLegBoxes, BOARD_LEGS, BOARD_LIFT } from '../ecosystem/js/raceway-math.js';
 import { worldTreeSpots, trunkBox, buildWorldTrees } from '../ecosystem/js/trees.js';
-import { makeSim, trackForCli, worldSolids } from '../tools/lapsim/sim.mjs';
+import { makeSim, trackForCli, worldSolids } from '../tools/lapsim/sim.mjs';// lagoon-v3 (17 Dec 2026): the Lagoon's v2 lines, ghosts and laps do not drive the new layout; the tests that replay them are
+// skipped until Lagoon v3 Task 5 records the v3 floor line and re-pins them
+const V3 = 'lagoon-v3: re-recorded on the new layout in Lagoon v3 Task 5';
+
 
 T.configureTerrain(T.hubConfig());
 const enzo = () => T.tracks().find((t) => t.id === 'enzo-v1');
@@ -21,7 +24,7 @@ test('dressBoxes: the boxes enzo-dress.js makes solid, in its order (the tower c
   assert.deepEqual(built.map(({ top, ...b }) => b), dressBoxes(t));
   assert.deepEqual(dressBoxes(t).map((b) => b.kind), ['tower', 'arch', 'arch', ...Array(dressBoxes(t).length - 3).fill('cypress')]);
   assert.ok(built[0].top > 10, 'the tower is tall for the camera');
-  assert.deepEqual(dressBoxes(T.tracks().find((x) => x.id === 'lagoon-v2')), [], 'no dressing, no boxes');
+  assert.deepEqual(dressBoxes(T.tracks().find((x) => x.id === 'lagoon-v3')), [], 'no dressing, no boxes');
 });
 
 test('boardLegBoxes: the legs raceway.js builds, boxed as build.js addCollider(leg, 0) boxes them', () => {
@@ -82,7 +85,7 @@ const boxDist = (b, x, z) => {
   return Math.hypot(Math.max(0, Math.abs(lx) - b.hx), Math.max(0, Math.abs(lz) - b.hz));
 };
 for (const [id, file] of floors) {
-  test(`the ${id} floor line clears every solid thing the world puts round its track`, async () => {
+  test(`the ${id} floor line clears every solid thing the world puts round its track`, { skip: id === 'lagoon' && V3 }, async () => {
     const hub = T.terrainConfig();
     try {
       const t = await trackForCli(id), line = JSON.parse(readFileSync(file, 'utf8'));

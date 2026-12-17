@@ -171,12 +171,13 @@ for (const key of RING_KEYS) {
 // 159 m from RealFi, 49 m from Earn's plaza and 125 m from Collateral's, and over 115 m from the Earn ring roads
 // (qa/content-unit.mjs). Its road runs 135 m; its farthest point, 529 m from HQ, sets the world's radius (terrain.js
 // worldRadiusFor: 575).
-export const LAGOON_PLACE = { at: [330, -237], turn: 0.31 };
+// lagoon-v3 (17 Dec 2026): turned 0.31 → 0.6 so the road from Collateral runs straight into the main straight, 17° off square to HQ
+export const LAGOON_PLACE = { at: [330, -237], turn: 0.6 };
 export const LAGOON = placeTrack(lagoon, LAGOON_PLACE);
 DISTRICTS.lagoon = { key: "lagoon", name: LAGOON.name, colour: 0x2fa7c9, board: null, ring: -1, centre: LAGOON_PLACE.at, radius: 165, plaza: false };
 // Where the Lagoon's road joins it: 62 m behind the start line on the straight's outside, 18 m past the last corner's exit
 // ([-120, -60], s -80) and 13 m short of the start-line stand's end (s -45) with the road's half width taken off
-export const LAGOON_JOIN = LAGOON.len - 62;
+export const LAGOON_JOIN = lagoon.home.s; // lagoon-v3: the main straight's lake side, 9 m past T10's exit (v2's was its lap − 62)
 // The point on a track's outside edge (its right, where `side` is +1; the home side) at s, and the unit direction away from it
 export function trackJoin(track, s, side = 1) {
   const g = track.at(s), nx = -g.fz * side, nz = g.fx * side;
@@ -221,7 +222,10 @@ if (enzoStop) Object.assign(enzoStop, { pos: ENZO.toWorld(22, 128), face: ENZO.t
 export const ENZO_FORECOURT = { centre: 6, radius: 14, pathHalf: 4, pathTo: 33.6 }; // m, along the stop's facing from its spot (build.js racecontrol)
 export const FLATS = (() => {
   const [x, z] = ENZO.toWorld(28, 128), [x2, z2] = ENZO.toWorld(55, 128);
-  return [{ x, z, r: 15 }, { x, z, x2, z2, r: 7 }];
+  // lagoon-v3: its board stands by the lake and its Pier stand between the hairpin and the lake, both past the road's flat strip
+  const [lx, lz] = LAGOON.toWorld(...lagoon.board.at), pier = lagoon.stands[0], p = LAGOON.at(pier.s);
+  const r = Math.hypot(pier.len / 2, 4) + 1; // the stand's 8 m deep box from its centre, and a metre
+  return [{ x, z, r: 15 }, { x, z, x2, z2, r: 7 }, { x: lx, z: lz, r: 12 }, { x: p.x + p.rx * pier.off, z: p.z + p.rz * pier.off, r }];
 })();
 // The hoarding round a track that has not opened and the closed gate in it (build.js buildHoarding; Ben, 12 Nov 2026: tease the
 // track before its launch, and "what stops anyone from driving around the gate?"). A solid fence `height` m tall stands `offset`

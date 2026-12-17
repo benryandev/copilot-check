@@ -11,6 +11,7 @@
 // pure maths modules only, so node can build it (qa/trees-unit.mjs).
 
 import * as THREE from "../vendor/three.module.min.js";
+import { boardSpot } from "./raceway-math.js";
 import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, racewayOf, jumps, stops, builderSlots, tracks, WORLD, RIDGE_ROAD, RIDGE_FADE, WATER_LEVEL, onFlat } from "./terrain.js";
 import { flightRange } from "./jump-math.js";
 import { stuntPose } from "./stunt-math.js";
@@ -39,6 +40,7 @@ export const TREES = {
   viewPad: 4, // m either side of the stunt camera's view of a jump kept clear: a crown's widest radius (2.3 m at scale 1.4 is 3.2) and more
   viewCam: 8, // m round the stunt camera's spot kept clear
   trackClear: 30, // m from any track's centreline kept clear: the raceway's margin, as racewayOf counts it
+  boardClear: 14, // m from a track's board's foot: its 14 m panel and its legs, with the 5 m every collider keeps
   approach: 40, // m past the rim of the plaza a late track's road leaves (Token & Governance for Circuito Enzo): no added woods
   approachRoad: 25, // m from that road's centreline: no added woods (its flattened verge reaches about 20 m)
 };
@@ -141,6 +143,8 @@ export function worldClear(x, z, skip = null) {
   if (underFlight(x, z, skip) || inStuntView(x, z, skip)) return false;
   for (const s of stops()) if (s.pos && Math.hypot(x - s.pos[0], z - s.pos[1]) <= TREES.stopClear) return false;
   for (const s of builderSlots) if (Math.hypot(x - s.x, z - s.z) <= TREES.stopClear) return false;
+  // A track's top 10 board keeps a clearing of its own (Lagoon v3: its board stands by the lake, past the track's margin)
+  for (const t of tracks()) if (t.board && !skip?.tracks?.has(t.id)) { const b = boardSpot(t); if (Math.hypot(x - b.x, z - b.z) <= TREES.boardClear) return false; }
   return true;
 }
 

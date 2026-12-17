@@ -94,14 +94,14 @@ test('main.js is the hub entry and runner.js holds the body: every __eco key sur
 test('venueEntry on the Lagoon: centred, sized under the 320 m ceiling, hub builders off', async () => {
   const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default;
   const e = venueEntry(lagoon, { slug: 'lagoon' });
-  assert.equal(e.kind, 'venue'); assert.equal(e.zone, 'lagoon-v2'); assert.equal(e.title, 'The Lagoon');
-  assert.ok(e.terrain.world.radius > 200 && e.terrain.world.radius < 320, `radius ${e.terrain.world.radius}`);
+  assert.equal(e.kind, 'venue'); assert.equal(e.zone, 'lagoon-v3'); assert.equal(e.title, 'The Lagoon');
+  assert.ok(e.terrain.world.radius > 150 && e.terrain.world.radius < 320, `radius ${e.terrain.world.radius}`); // lagoon-v3 is smaller: about 180
   const pts = e.terrain.track.worldPoints;
   const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   assert.ok(Math.abs(cx) < 1 && Math.abs(cz) < 1, 'centred');
   assert.deepEqual(e.terrain.districts, {}); assert.equal(e.builders.districts, false); assert.equal(e.builders.raceway, true); assert.equal(e.builders.stands, true);
   assert.equal(e.arrival, 'flight'); assert.equal(e.home, '/');
-  assert.equal(e.track.gates.length, 12); assert.equal(e.track.water.length, 2, 'the inlet and the lake');
+  assert.equal(e.track.gates.length, 11); assert.equal(e.track.water.length, 4, 'the inlet, the lake, the pond and the reed pool');
   assert.equal(e.carColour, 0x22c55e, 'no sponsor: the hub green');
 });
 

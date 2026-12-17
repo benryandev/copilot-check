@@ -167,10 +167,10 @@ async function trackLink(path, label, { flight = false } = {}) {
   const { ctx, page, errs, asked, res } = await open(path);
   if (flight) await page.waitForFunction(() => window.__eco.arrival() && !window.__eco.arrival().active, null, { timeout: 120_000 }).catch(() => {});
   const st = await onTrackGrid(page);
-  check(st.kind === 'track' && st.key === 'lagoon-v2' && st.active === 'lagoon-v2', `${label}: the Lagoon is active (link ${st.kind} ${st.key}, active ${st.active})`);
+  check(st.kind === 'track' && st.key === 'lagoon-v3' && st.active === 'lagoon-v3', `${label}: the Lagoon is active (link ${st.kind} ${st.key}, active ${st.active})`);
   check(st.grid < 1 && st.speed === 0, `${label}: the car stopped on the Lagoon grid (${st.grid.toFixed(2)} m from it, ${st.speed} m/s)`);
   check(!st.intro && !st.paused, `${label}: no intro, the world running (intro ${st.intro}, paused ${st.paused})`);
-  check(asked.some((u) => u.includes('/race/top?track=lagoon-v2')) && asked.some((u) => u.includes('/race/ghost?track=lagoon-v2')), `${label}: the Lagoon's board and ghost asked for (${asked.length} asks)`);
+  check(asked.some((u) => u.includes('/race/top?track=lagoon-v3')) && asked.some((u) => u.includes('/race/ghost?track=lagoon-v3')), `${label}: the Lagoon's board and ghost asked for (${asked.length} asks)`);
   if (path.includes('/tracks/')) { // one hop to the root with track=lagoon; the request's own params come first, then track (Vercel's order)
     const from = res?.request().redirectedFrom(), u = new URL(page.url());
     check(!!from && !from.redirectedFrom() && new URL(from.url()).pathname === path.split('?')[0] && u.pathname === '/' && u.searchParams.get('track') === 'lagoon' && (!path.includes('start=1') || u.searchParams.get('start') === '1'), `${label}: one redirect to ${st.url}`);
@@ -201,7 +201,7 @@ for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/trac
   check(st, 'district=lagoon: the loader cleared');
   if (st) {
     const g = await onTrackGrid(page);
-    check(g.active === 'lagoon-v2' && g.grid < 1 && g.speed === 0 && !g.paused, `district=lagoon: on the Lagoon's grid with it active (active ${g.active}, ${g.grid.toFixed(2)} m, paused ${g.paused})`);
+    check(g.active === 'lagoon-v3' && g.grid < 1 && g.speed === 0 && !g.paused, `district=lagoon: on the Lagoon's grid with it active (active ${g.active}, ${g.grid.toFixed(2)} m, paused ${g.paused})`);
   }
   check(errs.length === 0, `district=lagoon: no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();
@@ -265,7 +265,7 @@ for (const p of ['/tracks/lagoon/', '/ecosystem/tracks/lagoon', '/ecosystem/trac
       check(`${u.origin}${u.pathname}${u.search}` === `http://localhost:8766${want}` && hops === 1, `${label}: ${OLD}${from} ends on ${u.origin}${u.pathname}${u.search} in ${hops} hop(s)`);
       const st = await page.evaluate(() => ({ stop: document.getElementById('stop')?.open, title: document.getElementById('stop-title')?.textContent, intro: document.getElementById('intro')?.open}));
       if (want.includes('stop=')) check(st.stop && !st.intro && st.title === 'Getting started', `${label}: the sheet is open on "${st.title}"`);
-      else { const g = await onTrackGrid(page); check(g.kind === 'track' && g.key === 'lagoon-v2' && g.active === 'lagoon-v2' && !g.intro, `${label}: the Lagoon is active (link ${g.kind} ${g.key}, active ${g.active})`); }
+      else { const g = await onTrackGrid(page); check(g.kind === 'track' && g.key === 'lagoon-v3' && g.active === 'lagoon-v3' && !g.intro, `${label}: the Lagoon is active (link ${g.kind} ${g.key}, active ${g.active})`); }
       await ctx.close();
     }
   } finally { if (srv) srv.kill(); }

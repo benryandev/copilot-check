@@ -18,25 +18,21 @@
     "maxSpeed": 36.3,
     "segMaxSpeed": 68
   },
-  "lagoon-v2": {
+  "lagoon-v3": {
     "name": "The Lagoon",
     "checkpoints": [
-      156,
-      196,
-      235,
-      364,
-      432,
-      496,
-      562,
-      634,
-      670,
-      714,
-      744
+      82,
+      140,
+      176,
+      252,
+      310,
+      374,
+      428,
+      474,
+      553,
+      591
     ],
-    "length": 847,
-    "minMs": 28803,
-    "maxSpeed": 30.8,
-    "segMaxSpeed": 38
+    "length": 636
   },
   "realfi-v1": {
     "name": "RealFi Raceway",

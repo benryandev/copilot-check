@@ -22,23 +22,23 @@ test('venueArchRoad: 40 m straight off the grid, every point clear of the track 
   }
 });
 
-// Plan 5 Task 1b (ruling R13 ii): the Lagoon's infield is the lake, so its road home leaves the start straight's OUTER side
-// past the start-line stand and runs out to the tree belt, 5 m past the tree line (radius − 60)
-test('venueArchRoad with { s, side, to }: the Lagoon\'s road home leaves the start straight\'s outside at s 65 and ends 5 m into the tree belt', async () => {
+// Plan 5 Task 1b (ruling R13 ii) made the Lagoon's road home leave the start straight's outer side and run out to the tree
+// belt, 5 m past the tree line (radius − 60). lagoon-v3 (17 Dec 2026): it leaves at s 602, 11 m past T10's exit, the same
+// spot the hub's road from Collateral joins (content.js LAGOON_JOIN), and short of the grid
+test('venueArchRoad with { s, side, to }: the Lagoon\'s road home leaves the main straight\'s outside at s 602 and ends 5 m into the tree belt', async () => {
   const lagoon = (await import('../ecosystem/tracks/lagoon.js')).default;
   const e = venueEntry(lagoon, { slug: 'lagoon' }), t = e.track, R = e.terrain.world.radius;
-  assert.deepEqual(t.home, { s: 65, side: 1 });
+  assert.deepEqual(t.home, { s: 602, side: 1 });
   const road = e.terrain.roads[1], pts = road.points;
-  assert.deepEqual(pts, venueArchRoad(t, { s: 65, side: 1, to: R - 60 + 5 }));
+  assert.deepEqual(pts, venueArchRoad(t, { s: 602, side: 1, to: R - 60 + 5 }));
   assert.equal(pts.length, 5);
-  const g = t.at(65), [x0, z0] = pts[0];
-  assert.ok(Math.abs((x0 - g.x) * g.fx + (z0 - g.z) * g.fz) < 1e-6, 'square to the straight at s 65');
+  const g = t.at(602), [x0, z0] = pts[0];
+  assert.ok(Math.abs((x0 - g.x) * g.fx + (z0 - g.z) * g.fz) < 1e-6, 'square to the straight at s 602');
   assert.ok((x0 - g.x) * g.rx + (z0 - g.z) * g.rz > t.half, 'on the outside (the track\'s right)');
   assert.ok(minGap(pts, t) >= t.half + 4, `clear of the track: ${minGap(pts, t).toFixed(1)}`);
-  // past the start-line stand's end (s 0 ± 45) and short of Turn 1's walls (s 119.8)
-  const stand = t.stands.find((st) => st.s === 0);
-  assert.ok(65 - 3.6 > stand.s + stand.len / 2 + 10, 'the road\'s edge 10 m or more past the stand\'s end');
-  assert.ok(65 + 3.6 < t.walls[0].from - 40, 'well short of Turn 1');
+  // past T10's exit (s 590.6) and short of the grid (len − 14) by the road's half width and a margin
+  assert.ok(602 - 3.6 > 590.6 + 5, 'the road\'s edge 5 m or more past T10\'s exit');
+  assert.ok(602 + 3.6 < t.len - 14 - 10, 'and 10 m or more short of the grid');
   // it ends 5 m into the tree belt (radius − 60), where its arch stood
   assert.ok(Math.abs(Math.hypot(...pts[4]) - (R - 55)) < 0.5, `ends at r ${Math.hypot(...pts[4]).toFixed(2)}, the tree line ${(R - 60).toFixed(2)} + 5`);
   // the grid and the landing are unchanged

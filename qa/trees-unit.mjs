@@ -33,7 +33,7 @@ test('the venue belt: a ring between radius − 60 and radius, one instanced dra
   assert.equal(typeof belt.userData.recolour, 'function'); belt.userData.recolour(pal);
 }));
 
-test('the venue belt leaves a gap at the road home and at the channel: no tree on the road, in the water or on their banks', () => withLagoon(() => {
+test('the venue belt leaves a gap at the road home (and at a channel that runs out through it): no tree on the road, in the water or on their banks', () => withLagoon(() => {
   const belt = buildTreeBelt(new THREE.Scene(), R, pal), all = trees(belt, belt.userData.total);
   const home = T.roads.find((r) => r.to === 'home');
   const end = home.pts.at(-1);
@@ -41,7 +41,7 @@ test('the venue belt leaves a gap at the road home and at the channel: no tree o
   for (const t of all) assert.ok(segDist(home.pts, t.x, t.z) > home.half + TREES.roadClear, `a tree ${segDist(home.pts, t.x, t.z).toFixed(1)} m from the road home`);
   const ch = T.waters[0];
   const inBelt = ch.pts.filter(([x, z]) => Math.hypot(x, z) > R - TREES.band && Math.hypot(x, z) < R);
-  assert.ok(inBelt.length > 10, 'the channel runs out through the belt');
+  // lagoon-v2's inlet ran out through the belt; lagoon-v3's ends in a reed pool inside the venue (17 Dec 2026)
   for (const t of all) {
     assert.ok(!T.onWater(t.x, t.z), `a tree in the water at ${t.x.toFixed(1)}, ${t.z.toFixed(1)}`);
     assert.ok(segDist(ch.pts, t.x, t.z) > ch.half + TREES.waterClear, `a tree ${(segDist(ch.pts, t.x, t.z) - ch.half).toFixed(1)} m from the channel's bank`);
@@ -49,7 +49,7 @@ test('the venue belt leaves a gap at the road home and at the channel: no tree o
   // and the belt is a belt either side of both gaps: trees within 25 m of each
   const near = (pts, pad) => all.some((t) => segDist(pts, t.x, t.z) < pad);
   assert.ok(near(home.pts, home.half + TREES.roadClear + 25), 'trees beside the road home');
-  assert.ok(near(inBelt, ch.half + TREES.waterClear + 25), 'trees beside the channel');
+  if (inBelt.length) assert.ok(near(inBelt, ch.half + TREES.waterClear + 25), 'trees beside the channel');
 }));
 
 test('counts per tier: the belt halves on the phone and low tiers', () => withLagoon(() => {

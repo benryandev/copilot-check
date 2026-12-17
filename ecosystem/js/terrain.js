@@ -1249,6 +1249,9 @@ export function worldRadiusFor(tracks) {
 // The hub, from content.js: one config object, so terrainConfig() === hubConfig() says the hub is what is configured.
 // A track's stop is in its list only where the track is shown: localhost, or ?<slug>=1 (track-math.js visitorFlags and isHidden, the
 // rule the signs and the Map use). Read once at load, as the world is built once.
-const HUB = { world: { cx: 0, cz: 0, radius: worldRadiusFor(TRACKS.map((t) => t.track)) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, flats: FLATS, stops: shownStops(STOPS, TRACKS, visitorFlags()) };
+// The hub's radius never comes in below 575 m, the Lagoon v2's (17 Dec 2026): v3 is smaller, and Circuito Enzo's run-off, its
+// hoarding, the trees, the edge rise and the world room's pose bound were all set inside 575 m
+export const HUB_MIN_RADIUS = 575;
+const HUB = { world: { cx: 0, cz: 0, radius: Math.max(HUB_MIN_RADIUS, worldRadiusFor(TRACKS.map((t) => t.track))) }, roads: ROADS, jumps: JUMPS, waters: WATERS, tracks: TRACKS.map((t) => t.track), districts: DISTRICTS, flats: FLATS, stops: shownStops(STOPS, TRACKS, visitorFlags()) };
 export const hubConfig = () => HUB;
 configureTerrain(HUB);

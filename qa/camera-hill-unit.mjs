@@ -1,17 +1,14 @@
 // qa/camera-hill-unit.mjs: the chase camera stays above a hillside (Lagoon v3 Task 3). The runner aims the camera 6.5 m above
 // the car and at least 2 m above the ground under that aim, then eases toward it; the eased position must also clear the
-// ground under it, on the way down a hill and reversing up one. A profiled copy of today's Lagoon stands in for v3: a 7.5 m
-// hill climbed and descended at about 20%.
+// ground under it, on the way down a hill and reversing up one: the Lagoon v3, its 7.6 m brow, the summit and the Corkscrew.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as T from '../ecosystem/js/terrain.js';
-import { placeTrack } from '../ecosystem/js/track-math.js';
 import { chaseFrame, followCamera } from '../ecosystem/js/camera-math.js';
-import { TRACKS, LAGOON_PLACE } from '../ecosystem/js/content.js';
-import lagoonDef from '../ecosystem/tracks/lagoon.js';
+import { TRACKS } from '../ecosystem/js/content.js';
 
 const hub = T.terrainConfig();
 const LAGOON = TRACKS.find((t) => t.key === 'lagoon').track;
-const hilly = placeTrack({ ...lagoonDef, lifts: [], profile: [[0, 0], [300, 0], [360, 7.5], [420, 7.5], [480, 0]] }, LAGOON_PLACE);
+const hilly = LAGOON;
 
 /** Drive the centreline from s0 to s1 at v (negative: reversing, facing along the lap), the chase camera following. */
 function drive(s0, s1, v, aspect) {
@@ -38,18 +35,17 @@ test('followCamera eases toward the aim and never sits under the ground', () => 
 });
 
 test('the chase camera clears the hill by 1 m driving the lap, landscape and portrait', () => {
-  T.configureTerrain({ ...hub, tracks: hub.tracks.map((x) => (x.id === LAGOON.id ? hilly : x)) });
+  T.configureTerrain(hub);
   for (const aspect of [16 / 9, 9 / 19.5]) {
-    const { worst, at } = drive(250, 560, 25, aspect);
+    const { worst, at } = drive(100, 520, 25, aspect); // the Climb, the brow, the summit and the Corkscrew
     assert.ok(worst >= 1 - 1e-9, `aspect ${aspect.toFixed(2)}: ${worst.toFixed(2)} m at s ${at.toFixed(0)}`);
   }
   T.configureTerrain(hub);
 });
 
 test('reversing up the hill at 6 m/s the camera (now downhill of the car) still clears it', () => {
-  T.configureTerrain({ ...hub, tracks: hub.tracks.map((x) => (x.id === LAGOON.id ? hilly : x)) });
   for (const aspect of [16 / 9, 9 / 19.5]) {
-    const { worst, at } = drive(520, 280, -6, aspect);
+    const { worst, at } = drive(510, 110, -6, aspect); // back up the Corkscrew, over the summit, down the Climb
     assert.ok(worst >= 1 - 1e-9, `aspect ${aspect.toFixed(2)}: ${worst.toFixed(2)} m at s ${at.toFixed(0)}`);
   }
   T.configureTerrain(hub);

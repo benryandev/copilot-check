@@ -1,116 +1,138 @@
-// qa/track-lagoon-unit.mjs: the Lagoon's layout (ecosystem/tracks/lagoon.js, design 7.10) resolved by track-math.js
+// qa/track-lagoon-unit.mjs: the Lagoon v3's layout (ecosystem/tracks/lagoon.js; design ~/Dev/Strike/docs/superpowers/specs/
+// 2026-12-17-lagoon-v3-design.md, section 6) resolved by track-math.js, and placed in the hub
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { resolveTrack, inStretch } from '../ecosystem/js/track-math.js';
-import { venueEntry } from '../ecosystem/js/entries.js';
 import { RAMP, LIP_SETBACK } from '../ecosystem/js/jump-math.js';
-import { wallSpots, wallBoxes } from '../ecosystem/js/walls-math.js';
-import { generate } from '../tools/tracks-json.mjs';
+import { profileAt } from '../ecosystem/js/hill-math.js';
+import { cutLine } from '../tools/lapsim/cut.mjs';
+import * as T from '../ecosystem/js/terrain.js';
+import { TRACKS, LAGOON_JOIN, trackJoin } from '../ecosystem/js/content.js';
+import { boardSpot } from '../ecosystem/js/raceway-math.js';
+import { standBoxes } from '../ecosystem/js/stands.js';
 import lagoon from '../ecosystem/tracks/lagoon.js';
 
-const wrapLen = (from, to, len) => (to - from + len) % len;
+// in its frame (track-math.js frameToWorld: y north), so a side (+ the track's right) is the side the world builds
+const t = resolveTrack({ ...lagoon, frame: { origin: [0, 0], angle: 0 } }), L = t.len;
+const H = (s) => profileAt(lagoon.profile, s, L);
+// The resolved centreline's turning radius at s (three points 3 m apart) and its heading change over a stretch
+const radiusAt = (s) => { const a = t.at(s - 3), b = t.at(s), c = t.at(s + 3); const ab = Math.hypot(b.x - a.x, b.z - a.z), bc = Math.hypot(c.x - b.x, c.z - b.z), ca = Math.hypot(a.x - c.x, a.z - c.z); const ar = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) / 2; return ar > 1e-9 ? (ab * bc * ca) / (4 * ar) : Infinity; };
+const heading = (s) => Math.atan2(t.at(s).fz, t.at(s).fx);
+const turn = (a, b) => { let d = 0; for (let s = a; s < b; s += 1) { let e = heading(s + 1) - heading(s); while (e > Math.PI) e -= 2 * Math.PI; while (e < -Math.PI) e += 2 * Math.PI; d += e; } return Math.abs(d) * 180 / Math.PI; };
+// The corners (lagoon.js's header and the design's table): [name, from s, to s] where the centreline is curved
+const CORNERS = [['T1', 63.9, 81.9], ['T1x', 83.9, 99.8], ['T2', 115.9, 137.8], ['T3', 141.7, 161.7], ['T4', 165.7, 187.6], ['T5', 218, 243.3], ['T6', 289.9, 309.5], ['T6x', 311.4, 328.6], ['T7', 418, 437], ['T8', 451.3, 466.9], ['T9', 481.2, 496.7], ['T10', 569.1, 590.6]];
 
-test('the Lagoon resolves: 11 gates in order, lap about 845 m, start on the straight, tarmac about a third', () => {
-  const t = resolveTrack(lagoon);
-  assert.equal(lagoon.id, 'lagoon-v2'); assert.equal(lagoon.name, 'The Lagoon'); assert.equal(lagoon.sponsor, null); assert.equal(t.half, 6);
-  assert.equal(lagoon.points.length, 27); assert.deepEqual(lagoon.start, [-40, -60]);
-  assert.equal(t.gates.length - 1, 11, 'eleven gates after the start line'); assert.equal(t.checkpoints.length, 11);
-  assert.ok(t.len > 740 && t.len < 860, t.len);
-  assert.ok(t.gates.every((g, i) => i === 0 || g.s > t.gates[i - 1].s), 'gates in lap order');
-  // no sector short enough for a cut to inflate its centreline speed (the worker's segMaxSpeed reads it): 29.9 m at the least
-  const gaps = t.gates.map((g, i) => (t.gates[(i + 1) % t.gates.length].s - g.s + t.len) % t.len);
-  assert.ok(Math.min(...gaps) > 29.5, `shortest sector ${Math.min(...gaps)}`);
-  const tarmac = t.surface[0]; assert.equal(tarmac.kind, 'tarmac');
-  const share = wrapLen(tarmac.from, tarmac.to, t.len) / t.len; // the stretch crosses the line
-  assert.ok(share > 0.3 && share < 0.42, `tarmac share ${share}`);
-  assert.ok(inStretch(0, tarmac.from, tarmac.to, t.len), 'the start line is on tarmac');
-  const w = t.water[0];
-  assert.ok(t.gates.some((g) => g.s > w.s + w.halfW + 8 && g.s < w.s + w.halfW + 14), 'first gate after the water sits about 10 m past the far bank');
-  // the floor and limits are the optimiser's (tools/lapsim/results/lagoon.json, the lagoon-v2 relay)
-  assert.equal(lagoon.floorMs, 29694); assert.deepEqual(lagoon.limits, { maxSpeed: 30.8, segMaxSpeed: 38 });
+test('lagoon-v3 resolves: about 637 m, ten gates in order, no sector under 36 m, the start on the main straight', () => {
+  assert.equal(lagoon.id, 'lagoon-v3'); assert.equal(lagoon.name, 'The Lagoon'); assert.equal(lagoon.sponsor, null); assert.equal(t.half, 6);
+  assert.deepEqual(lagoon.start, [-40, -70]);
+  assert.ok(L > 600 && L < 680, `lap ${L}`);
+  assert.equal(t.gates.length - 1, 10); assert.equal(t.checkpoints.length, 10);
+  assert.ok(t.gates.every((g, i) => i === 0 || g.s > t.gates[i - 1].s), 'in lap order');
+  const gaps = t.gates.map((g, i) => (t.gates[(i + 1) % t.gates.length].s - g.s + L) % L);
+  assert.ok(Math.min(...gaps) >= 36, `shortest sector ${Math.min(...gaps).toFixed(1)}`);
+  assert.deepEqual(lagoon.lifts, [], 'the hill is the profile, not a crest');
 });
 
-test('every written s is the named point\'s s on the resolved track (to 0.5 m)', () => {
-  const t = resolveTrack(lagoon), sAt = (x, y) => t.sOf(t.toWorld(x, y));
-  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.5, `${what}: written ${a}, resolved ${b}`);
-  near(lagoon.water[0].s, sAt(126, -40), 'water at [126, -40]'); assert.equal(lagoon.water[0].halfW, 9.5);
-  // the tarmac starts in the last corner (between [-140, -48] and [-120, -60]), so the surface changes mid-corner
-  near(lagoon.surface[0].from, sAt(-130, -56), 'tarmac from [-130, -56]'); assert.equal(lagoon.surface[0].to, lagoon.water[0].s, 'tarmac to the water');
-  assert.ok(lagoon.surface[0].from > sAt(-140, -48) && lagoon.surface[0].from < sAt(-120, -60), 'inside the last corner');
-  assert.equal(lagoon.walls.length, 4);
-  near(lagoon.walls[0].from, sAt(79, -65), 'Turn 1 walls from [79, -65]'); near(lagoon.walls[0].to, sAt(126, -60), 'Turn 1 walls to [126, -60]');
-  near(lagoon.walls[1].from, sAt(50, 93), 'esses walls from [50, 93]'); near(lagoon.walls[1].to, sAt(-50, 95), 'esses walls to [-50, 95]');
-  // the crest's walls run along the lift, so the line goes over the brow, not round its shoulder
-  near(lagoon.walls[2].from, lagoon.lifts[0].from, 'crest walls from the lift\'s start'); near(lagoon.walls[2].to, lagoon.lifts[0].to, 'crest walls to the lift\'s end');
-  // the kink's walls run from gate 9 ([-145, 20]) to gate 10 ([-150, -20]), and both gates keep their points
-  near(lagoon.walls[3].from, sAt(-145, 20), 'kink walls from gate 9 [-145, 20]'); near(lagoon.walls[3].to, sAt(-150, -20), 'kink walls to gate 10 [-150, -20]');
-  near(t.gates[9].s, sAt(-145, 20), 'gate 9 at [-145, 20]'); near(t.gates[10].s, sAt(-150, -20), 'gate 10 at [-150, -20]');
-  for (const w of lagoon.walls) assert.deepEqual(w.sides, [-1, 1]);
-  // plan 5 R13: the jump stand moved north off the inlet's channel, its south end 2 m past the far bank (water s + halfW)
-  near(lagoon.stands[0].s, lagoon.water[0].s + lagoon.water[0].halfW + 2 + lagoon.stands[0].len / 2, 'the jump stand 2 m past the far bank');
-  // The ramp's low end at water s - halfW - RAMP.length - LIP_SETBACK, so the lip sits on the near bank; the lagoon-v2
-  // relay put the lip 10 m past the hairpin's exit (the Turn 1 walls' end), so the ramp never sits between the walls
-  const r = lagoon.ramps[0], exitS = sAt(126, -60);
-  near(r.s + RAMP.length, exitS + 10, 'the lip 10 m past the walls\' end');
-  near(r.s, lagoon.water[0].s - 9.5 - RAMP.length - LIP_SETBACK, 'ramp low end');
-  near(lagoon.walls[0].to, exitS, 'the walls\' end is unchanged at [126, -60]');
-  assert.ok(r.s > exitS, `the ramp's foot (s ${r.s}) is past the walls' end (s ${exitS})`);
-  near(t.gates[2].s, exitS, 'gate 2 at the walls\' end'); assert.ok(t.gates[2].s < r.s, 'gate 2 before the ramp\'s foot');
-  assert.deepEqual({ side: r.side, length: r.length, height: r.height, width: r.width }, { side: 0, length: 8, height: 1.9, width: 5.4 });
-  const third = t.gates[3]; // [0] is the start line
-  near(third.s, lagoon.water[0].s + 9.5 + 10, 'third gate 10 m past the far bank');
-});
-
-test('the back arc: a blind crest between gates 7 and 8, a walled right-left kink between gates 9 and 10', () => {
-  const t = resolveTrack(lagoon), sAt = (x, y) => t.sOf(t.toWorld(x, y));
-  assert.deepEqual(lagoon.lifts, [{ from: 575, to: 625, height: 2.2 }]); // the Raceway's crest height, its peak near [-120, 85]
-  const [lift] = lagoon.lifts;
-  assert.ok(lift.from > t.gates[7].s && lift.to < t.gates[8].s, 'the crest lies between gate 7 and gate 8');
-  assert.ok(Math.abs((lift.from + lift.to) / 2 - sAt(-120, 85)) < 5, 'its peak near [-120, 85]');
-  const kink = lagoon.walls[3];
-  assert.deepEqual(kink.sides, [-1, 1]);
-  // the two inserted centreline points sit between gate 9 [-145, 20] and gate 10 [-150, -20]
-  const i9 = lagoon.points.findIndex(([x, y]) => x === -145 && y === 20), i10 = lagoon.points.findIndex(([x, y]) => x === -150 && y === -20);
-  assert.equal(i10 - i9, 3, 'two points between [-145, 20] and [-150, -20]');
-  for (const [x, y] of lagoon.points.slice(i9 + 1, i10)) assert.ok(y < 20 && y > -20, `[${x}, ${y}] between the gates`);
-  // a gentle jog: the resolved curve's samples through the kink turn no tighter than a 9 m radius (three consecutive samples)
-  const n = t.pts.length, inKink = (p) => { const s = t.sOf(p); return s >= kink.from - 5 && s <= kink.to + 5; };
-  let minR = Infinity;
-  for (let i = 0; i < n; i++) {
-    const a = t.pts[(i - 1 + n) % n], b = t.pts[i], c = t.pts[(i + 1) % n];
-    if (!inKink(b)) continue;
-    const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
-    const cross = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
-    minR = Math.min(minR, cross < 1e-12 ? Infinity : (ab * bc * ca) / (2 * cross));
+test('every corner of 45° or more is tight (16 m or less); the only wide bend is the kink, under 30°', () => {
+  for (const [name, a, b] of CORNERS) {
+    const deg = turn(a - 3, b + 3), r = Math.min(...Array.from({ length: Math.ceil(b - a) + 1 }, (_, i) => radiusAt(a + i)));
+    assert.ok(deg >= 45, `${name} turns ${deg.toFixed(0)}°`); assert.ok(r <= 16, `${name}'s tightest radius ${r.toFixed(1)} m`);
   }
-  assert.ok(minR >= 9, `the kink's minimum centreline radius ${minR.toFixed(2)} m`);
-  // walls never on the road: every box of the kink's section (corners, edge midpoints, centre) at least TRACK_HALF from the centreline
-  const centre = []; for (let s = kink.from - 20; s <= kink.to + 20; s += 0.25) { const p = t.at(s); centre.push([p.x, p.z]); }
-  const boxes = wallBoxes(wallSpots({ ...t, walls: [kink] }));
-  assert.ok(boxes.length > 0, 'the kink has wall boxes');
-  let nearest = Infinity;
-  for (const k of boxes) {
-    const c = Math.cos(k.yaw), sn = Math.sin(k.yaw);
-    for (const qx of [-k.hx, 0, k.hx]) for (const qz of [-k.hz, 0, k.hz]) {
-      const x = k.cx + qx * c + qz * sn, z = k.cz - qx * sn + qz * c;
-      for (const [px, pz] of centre) nearest = Math.min(nearest, Math.hypot(x - px, z - pz));
+  assert.ok(turn(360, 385) < 30, `the kink turns ${turn(360, 385).toFixed(0)}°`);
+  // between the corners nothing else turns 45°: the straights and the kink only
+  const touches = (s) => CORNERS.some(([, a, b]) => s + 20 >= a - 3 && s <= b + 3); // a 20 m window that reaches a corner
+  for (let s = 0; s < L; s += 5) if (!touches(s)) assert.ok(turn(s, s + 20) < 45, `a sweeper at s ${s}`);
+});
+
+test('the longest run with no bend over 10° in 20 m is the main straight, 120 m at most', () => {
+  let run = 0, longest = 0, at = 0;
+  for (let s = 0; s < 2 * L; s += 2) { if (turn(s, s + 20) < 10) { run += 2; if (run > longest) { longest = run; at = s; } } else run = 0; }
+  assert.ok(longest <= 120, `${longest} m ending at s ${(at % L).toFixed(0)}`);
+});
+
+test('the hill: 7 to 8 m at its peak, the brow 10 to 15 m before T5\'s apex, grades 22% at most, flat at the start and the jump', () => {
+  const peak = Math.max(...lagoon.profile.map(([, h]) => h));
+  assert.ok(peak >= 7 && peak <= 8, `peak ${peak}`);
+  const [brow] = lagoon.profile.find(([, h]) => h === peak), t5Apex = (218 + 243.3) / 2;
+  assert.ok(t5Apex - brow >= 10 && t5Apex - brow <= 15, `the brow ${(t5Apex - brow).toFixed(1)} m before T5's apex`);
+  let grade = 0; for (let s = 0; s < L; s += 0.5) grade = Math.max(grade, Math.abs(H(s + 0.5) - H(s)) / 0.5);
+  assert.ok(grade <= 0.22, `steepest grade ${(grade * 100).toFixed(1)}%`);
+  for (const s of [L - 30, 0, 30, 100]) assert.equal(H(s), 0, `level at s ${s}`);
+  // the summit is level through its hairpin, so both legs and the stand inside it stand at one height
+  for (let s = 280; s <= 340; s += 5) assert.equal(H(s), 7, `the summit at s ${s}`);
+});
+
+test('the jump: ramp and inlet on the flat foot of the hill, the lip on the near bank, a gate 10.5 m past the far bank, tarmac run-up', () => {
+  const [r] = lagoon.ramps, w = lagoon.water[0];
+  assert.deepEqual({ side: r.side, length: r.length, height: r.height, width: r.width }, { side: 0, length: 8, height: 1.9, width: 5.4 });
+  assert.equal(r.s, w.s - w.halfW - RAMP.length - LIP_SETBACK, 'the lip on the near bank');
+  for (let s = r.s - 10; s <= w.s + w.halfW + 10; s += 1) assert.equal(H(s), 0, `flat at s ${s}`);
+  assert.ok(t.gates.some((g) => Math.abs(g.s - (w.s + w.halfW + 10.5)) < 0.01), 'a gate 10.5 m past the far bank');
+  // On dirt (top 24) no car clears a 19 m inlet (92% of tarmac's top is needed); the run-up from T9's exit is tarmac
+  const [tarmac] = lagoon.surface;
+  assert.ok(inStretch(r.s - 15, tarmac.from, tarmac.to, L) && inStretch(r.s, tarmac.from, tarmac.to, L), 'the run-up is tarmac');
+  assert.ok(tarmac.from >= 496.7 - 1 && tarmac.from <= r.s - 15, `the tarmac starts at T9's exit (${tarmac.from})`);
+});
+
+test('surface: tarmac round the main straight, the Pier hairpin, the Climb and the summit; dirt from the kink down the Corkscrew', () => {
+  const [tm] = lagoon.surface; assert.equal(lagoon.surface.length, 1); assert.equal(tm.kind, 'tarmac');
+  for (const s of [0, 82, 150, 217, 310, 355, 520, 580]) assert.ok(inStretch(s, tm.from, tm.to, L), `tarmac at s ${s}`);
+  for (const s of [370, 430, 460, 490]) assert.ok(!inStretch(s, tm.from, tm.to, L), `dirt at s ${s}`);
+});
+
+test('two pieces of road more than 60 m apart along the lap are at least 24 m apart, and walled where under 30 m', () => {
+  const walledAt = (s, side) => lagoon.walls.some((w) => inStretch(s, w.from, w.to, L) && w.sides.includes(side));
+  let closest = Infinity;
+  for (let a = 0; a < L; a += 2) for (let b = a + 60; b < L; b += 2) {
+    if (L - (b - a) < 60) continue;
+    const p = t.at(a), q = t.at(b), d = Math.hypot(p.x - q.x, p.z - q.z);
+    closest = Math.min(closest, d);
+    if (d >= 30) continue;
+    const sideA = Math.sign((q.x - p.x) * p.rx + (q.z - p.z) * p.rz), sideB = Math.sign((p.x - q.x) * q.rx + (p.z - q.z) * q.rz);
+    assert.ok(walledAt(a, sideA) && walledAt(b, sideB), `s ${a} and s ${b}, ${d.toFixed(1)} m apart, walled on the sides that face`);
+  }
+  assert.ok(closest >= 24 - 0.5, `closest ${closest.toFixed(1)} m`);
+});
+
+// v2's rule was 88% through the gates alone. On a lap of 11 to 16 m corners and a 12 m road the shortest line takes every
+// corner's inside, so even 15 gates reach 82.6% (ruling, Lagoon v3 Task 4): v3's ten hold 80% alone and 87% with its walls
+// as windows, and the lap optimiser (which drives the grass, legal) sets the floor from what a real line can do
+test('the cut line: over 80% of the lap through the gates alone, over 87% with the walls', () => {
+  const g = cutLine(t, { wallsAsGates: false }), w = cutLine(t);
+  assert.ok(g.ratio > 0.8, `gates alone ${g.ratio.toFixed(3)}`); assert.ok(w.ratio > 0.87, `with the walls ${w.ratio.toFixed(3)}`);
+});
+
+test('in the hub: the grid, the board, the board camera\'s spot, both stands and the road\'s join stand on level ground', () => {
+  const P = TRACKS.find((x) => x.key === 'lagoon').track;
+  const spread = (pts) => { const h = pts.map(([x, z]) => T.groundHeight(x, z)); return Math.max(...h) - Math.min(...h); };
+  const g = P.at(P.len - 14), grid = [-2, 0, 2].flatMap((u) => [-4, 0, 4].map((v) => [g.x + g.fx * u + g.rx * v, g.z + g.fz * u + g.rz * v]));
+  assert.ok(spread(grid) < 0.3, `the grid ${spread(grid).toFixed(2)} m`);
+  const b = boardSpot(P), c = Math.cos(b.yaw), sn = Math.sin(b.yaw), board = [[b.x, b.z], ...[-5.5, 5.5].map((l) => [b.x + l * c, b.z - l * sn])];
+  assert.ok(spread(board) < 0.3, `the board ${spread(board).toFixed(2)} m`);
+  // the board zoom's camera stands in front of the panel at its height (focus-math.js focusPose): level ground out to 40 m in
+  // front keeps it well clear (the panel's foot is 5 m up on its legs)
+  const front = Array.from({ length: 9 }, (_, i) => [b.x + sn * i * 5, b.z + c * i * 5]);
+  assert.ok(Math.max(...front.map(([x, z]) => T.groundHeight(x, z))) < T.groundHeight(b.x, b.z) + 2, 'level in front of the board');
+  // a stand stands on footings a metre below its lowest ground (stands.js standLow), so a slope of up to a metre is covered
+  for (const s of standBoxes(P)) {
+    const k = Math.cos(s.yaw), q = Math.sin(s.yaw), pts = [];
+    for (const u of [-s.hx, 0, s.hx]) for (const v of [-s.hz, 0, s.hz]) pts.push([s.cx + u * k + v * q, s.cz - u * q + v * k]);
+    assert.ok(spread(pts) <= 1, `the stand at s ${s.s}: ${spread(pts).toFixed(2)} m`);
+  }
+  const j = trackJoin(P, LAGOON_JOIN), join = [0, 10, 20, 30].map((k) => [j.x + j.nx * k, j.z + j.nz * k]);
+  assert.ok(spread(join) < 0.3, `the join ${spread(join).toFixed(2)} m`);
+});
+
+test('the lake lies east of the summit\'s hairpin, in sight of it, and no hill stands over any water', () => {
+  const P = TRACKS.find((x) => x.key === 'lagoon').track, hill = T.hillOf(P.id);
+  const lake = lagoon.water.find((w) => w.kind === 'lake');
+  assert.ok(lake.centre[0] > 40, 'east of the summit hairpin (x 40) in the frame');
+  for (const w of lagoon.water.filter((x) => x.kind === 'lake')) {
+    for (let a = 0; a < 2 * Math.PI; a += 0.3) for (const k of [0, 0.5, 0.9]) {
+      const [x, z] = P.toWorld(w.centre[0] + w.rx * k * Math.cos(a), w.centre[1] + w.ry * k * Math.sin(a));
+      assert.equal(hill.lift(x, z), 0, `no hill over the lake at ${w.centre}`);
     }
   }
-  assert.ok(nearest >= t.half, `the kink's nearest wall box is ${nearest.toFixed(2)} m from the centreline (half ${t.half})`);
-});
-
-test('both stands stand outside the track in the venue\'s frame', () => {
-  const e = venueEntry(lagoon, { slug: 'lagoon' }), t = e.track;
-  assert.equal(lagoon.stands.length, 2);
-  assert.deepEqual(lagoon.stands.map((s) => s.len).sort((a, b) => a - b), [40, 90]);
-  for (const st of lagoon.stands) {
-    const p = t.at(st.s), x = p.x + p.rx * st.off, z = p.z + p.rz * st.off;
-    assert.ok(Math.hypot(x, z) > Math.hypot(p.x, p.z), `stand at s ${st.s} is further from the infield than the track`);
-    assert.ok(Math.abs(st.off) > t.half + 3, 'clear of the track edge');
-  }
-});
-
-test('the registry lists the Lagoon open: its limits and minMs from the floor', async () => {
-  const e = (await generate())['lagoon-v2'];
-  assert.equal(e.name, 'The Lagoon'); assert.equal(e.checkpoints.length, 11); assert.ok(e.length > 740 && e.length < 860);
-  assert.equal(e.minMs, Math.round(0.97 * lagoon.floorMs)); assert.equal(e.maxSpeed, lagoon.limits.maxSpeed); assert.equal(e.segMaxSpeed, lagoon.limits.segMaxSpeed);
+  // in sight: from 2 m above the summit's apex (s 310) the line to the lake's open water (its middle, toward the track) clears the ground
+  const s = P.at(310), y0 = T.groundHeight(s.x, s.z) + 2, [lx, lz] = P.toWorld(lake.centre[0], lake.centre[1] + lake.ry * 0.6);
+  for (let k = 0.05; k < 1; k += 0.05) { const x = s.x + (lx - s.x) * k, z = s.z + (lz - s.z) * k; assert.ok(T.groundHeight(x, z) < y0 + (0 - y0) * k + 0.5, `the view is blocked ${(k * 100).toFixed(0)}% of the way`); }
 });

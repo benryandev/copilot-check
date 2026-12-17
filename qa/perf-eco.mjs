@@ -5,7 +5,7 @@
 // machine's, so compare settings with each other rather than with a phone.
 // Usage: node qa/perf-eco.mjs [baseUrl] [--browser=chrome|webkit] [--width=390] [--dpr=3] [--cpu=1] [--seconds=6]
 //        [--tiers=high,medium,low] [--ab] [--scale=1] [--jitless] [--at=hq|<track id>]
-// --at=<track id> (realfi-v1, lagoon-v2) puts the car on that track's grid, 14 m behind its line, before the walk and the
+// --at=<track id> (realfi-v1, lagoon-v3) puts the car on that track's grid, 14 m behind its line, before the walk and the
 // samples, so a track's own build is measured where it is drawn; hq (the default) leaves it on the plaza. At Circuito Enzo's
 // grid (enzo-v1) the drive's circle starts 16 m past the line, where it meets nothing (DRIVE_FROM).
 // --ab runs the medium tier with one thing changed at a time (no bloom, no shadows, shadows 512, ratio 1, less grass),

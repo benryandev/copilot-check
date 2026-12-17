@@ -56,7 +56,7 @@ const near = (a, b, m) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6,
 test('the hub configures its tracks, RealFi first and active, and its pieces are the single-track build\'s', async () => {
   const { propSpots } = await import('../ecosystem/js/raceway-math.js');
   const ids = T.tracks().map((t) => t.id);
-  assert.deepEqual(ids, ['realfi-v1', 'lagoon-v2', 'enzo-v1']);
+  assert.deepEqual(ids, ['realfi-v1', 'lagoon-v3', 'enzo-v1']);
   assert.equal(T.trackDef().id, 'realfi-v1');
   const realfi = T.tracks()[0];
   assert.deepEqual(T.gatesOf('realfi-v1'), [...T.raceGates], 'gatesOf gives the gates raceway.js was built from');
@@ -72,9 +72,9 @@ test('the Lagoon\'s gates, board and stands in the hub are its venue page\'s mov
   const { standBoxes } = await import('../ecosystem/js/stands.js');
   const { venueEntry } = await import('../ecosystem/js/entries.js');
   const entry = venueEntry(lagoonMod, { slug: 'lagoon' }), v = entry.track, hub = T.terrainConfig();
-  const placed = T.tracks().find((t) => t.id === 'lagoon-v2');
+  const placed = T.tracks().find((t) => t.id === 'lagoon-v3');
   assert.deepEqual(placed.place, PLACE);
-  const hubGates = T.gatesOf('lagoon-v2');
+  const hubGates = T.gatesOf('lagoon-v3');
   T.configureTerrain(entry.terrain);
   let venueGates;
   try { venueGates = T.gatesOf(v.id); } finally { T.configureTerrain(hub); }
@@ -158,7 +158,9 @@ test('RealFi\'s board stands where it did on main; the Lagoon\'s is whole in vie
     assert.ok(!v.behindBeam, `the Lagoon at ${w}: behind the gantry's beam ${at}`);
     assert.ok(v.card <= ref.card, `the Lagoon at ${w}: ${v.card.toFixed(0)} px² over the race card, RealFi's ${ref.card.toFixed(0)}`);
     assert.ok(v.buttons <= ref.buttons, `the Lagoon at ${w}: ${v.buttons.toFixed(0)} px² over the buttons, RealFi's ${ref.buttons.toFixed(0)}`);
-    if (w === 1440) assert.ok((v.b.y1 - v.b.y0) * 0.076 > 11, `the Lagoon's rows at 1440: ${((v.b.y1 - v.b.y0) * 0.076).toFixed(1)} px`);
+    // lagoon-v3 (17 Dec 2026): 10.5, not v2's 11. From its grid the board must sit 25 to 28° off the camera's line (the gantry
+    // hides the middle, the screen's edge the outside) and the S-bends fill that band on the infield side: by the lake, 10.6 px
+    if (w === 1440) assert.ok((v.b.y1 - v.b.y0) * 0.076 > 10.5, `the Lagoon's rows at 1440: ${((v.b.y1 - v.b.y0) * 0.076).toFixed(1)} px`);
   }
 });
 test('each track\'s board stands off the track, out of the water, clear of walls, stands, stops and trees', async () => {
