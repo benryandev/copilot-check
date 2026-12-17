@@ -52,7 +52,7 @@ test('open build: the page exists with the guide shell, the rules in order, the 
   assert.match(page, /<title>Circuito Enzo competition<\/title>/);
   assert.match(page, /<link rel="canonical" href="https:\/\/strikedrive\.xyz\/competition\/">/);
   assert.match(page, /<meta property="og:url" content="https:\/\/strikedrive\.xyz\/competition\/">/);
-  assert.match(page, /<meta property="og:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-enzo\.png">/);
+  assert.match(page, /<meta property="og:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og\.png">/);
   assert.match(page, /<meta name="description" content="[^"]+">/);
   assert.equal((page.match(/<h1[ >]/g) || []).length, 1, 'one h1');
   assert.match(page, /<body class="guide-page"/);

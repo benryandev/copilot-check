@@ -315,7 +315,7 @@ ${RULES.map((r) => `          <li>${esc(r)}</li>`).join('\n')}
     </article>`;
   return shell({
     title: PAGE.title, description: PAGE.description, canonical, ogType: 'website',
-    ogImage: { url: `${WORLD_ORIGIN}/ecosystem/img/og-enzo.png`, width: 1200, height: 630 }, ogAlt: 'Circuito Enzo from above, a figure 8 with a bridge at the crossing, with the Strike world beyond.',
+    ogImage: { url: `${WORLD_ORIGIN}/ecosystem/img/og.png`, width: 1200, height: 630 }, ogAlt: 'Strike Ecosystem: an aerial view of Strike HQ and the dirt roads out to its districts.',
     ld, stop: 'strike', districtName: districts.enzo.name, eyebrow: 'Strike ecosystem · competition', skip: PAGE.skip, chip: { href: '/', label: PAGE.back }, main,
   });
 }
