@@ -7,7 +7,7 @@ import { guidesForStop } from "./guides.js";
 import { mountGuide, closeGuide, onPopState, rewriteLinks, guideLinkText } from "./guide-sheet.js";
 import { fetchLive, fetchKlines, fetchFunding, labelFor } from "./data.js";
 import { normaliseFunding, pollDue } from "./windsock-math.js";
-import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK } from "./camera-math.js";
+import { chaseFrame, behindLine, underDeckCamera, UNDER_DECK, followCamera } from "./camera-math.js";
 import { shownTrackName, roadEndName, visitorFlags, trackLabel, gateOpen, isHidden, hiddenDistrict } from "./track-math.js";
 import { buildGround, buildRoads, buildJumps, buildPlazas, groundHeight, roadInfo, roads, jumps, WORLD, inRaceway, trackDistance, raceGates, WATER_LEVEL, jumpAt, riverInfo, setRidgeSeries, onRidge, ridgeSeries, districts, stops, trackDef, configureTerrain, racewayOf, setActiveTrack, tracks, gatesOf, racewayName, shownRacewayName, trackName, decks, deckAt, placeLevel, bankLevel } from "./terrain.js";
 import { deckBoxes } from "./overpass-math.js";
@@ -615,7 +615,8 @@ export async function runWorld(entry) {
     // While fireworks are up the camera looks up a little to take them in (the look target eases, so it tilts gently)
     const lift = baseLift + (fireworks?.userData.active() ? 2 : 0);
     const look = new THREE.Vector3(s.x + fx * ahead, s.y + lift, s.z + fz * ahead);
-    camPos.lerp(want, snap ? 1 : 1 - Math.exp(-dt * (t < 1 ? 20 : 5)));
+    // eased toward the aim, and the eased spot kept 1 m clear of the ground under it (a hillside, camera-math.js followCamera)
+    followCamera(camPos, want, snap ? 1 : 1 - Math.exp(-dt * (t < 1 ? 20 : 5)), (x, z) => groundHeight(x, z, under ? 0 : undefined));
     camLook.lerp(look, snap ? 1 : 1 - Math.exp(-dt * 8));
     camera.position.copy(camPos);
     camera.lookAt(camLook);

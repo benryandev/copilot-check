@@ -32,3 +32,12 @@ export function underDeckCamera({ wantY, carY, level, deck, dist, portrait }) {
   if (level === 1 || dist > deck.halfW + UNDER_DECK.reach) return wantY;
   return Math.min(wantY, carY + UNDER_DECK.above, deck.deckY - UNDER_DECK.clear);
 }
+
+/** The chase camera's eased step (mutates and returns `pos`): a share `k` of the way to `want`, then at least `clear` m above
+ * the ground under where it lands. The aim is already clear of the ground; this keeps the eased path clear too, so a camera
+ * lagging behind the car over a crest or down a hillside (the Lagoon's) never dips into it. `ground(x, z)` is the height. */
+export function followCamera(pos, want, k, ground, clear = 1) {
+  pos.x += (want.x - pos.x) * k; pos.y += (want.y - pos.y) * k; pos.z += (want.z - pos.z) * k;
+  pos.y = Math.max(pos.y, ground(pos.x, pos.z) + clear);
+  return pos;
+}
