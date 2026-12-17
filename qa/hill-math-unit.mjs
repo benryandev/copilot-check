@@ -81,6 +81,20 @@ test('nothing beyond the fade, and the field is flat ground outside its bounds',
   assert.equal(hill.lift(500, 500), 0);
 });
 
+test('two hills whose fades nearly meet join in one slope: no ditch held at 0 between them', () => {
+  // two parallel straights 66 m apart (centre to centre), both 6 m up: their fades (half + 3 + 22) leave a strip about 4 m wide
+  const pts = [], L = 2 * 200 + 2 * 66;
+  for (let x = -100; x < 100; x++) pts.push([x, -33]);
+  for (let z = -33; z < 33; z++) pts.push([100, z]);
+  for (let x = 100; x > -100; x--) pts.push([x, 33]);
+  for (let z = 33; z > -33; z--) pts.push([-100, z]);
+  const h = buildHill({ pts, len: L, half: HALF, profile: [[0, 6], [L, 6]], fade: FADE });
+  let worst = 0;
+  for (let z = -33; z < 33; z += 0.25) worst = Math.max(worst, Math.abs(h.lift(0, z + 0.25) - h.lift(0, z)) / 0.25);
+  assert.ok(worst <= 0.5, `steepest ${worst.toFixed(2)} across the gap`);
+  assert.ok(h.lift(0, 0) > 3, `the middle stays up (${h.lift(0, 0).toFixed(2)}), not a ditch at 0`);
+});
+
 test('no lift over water, and the shore meets it at a slope under the limit', () => {
   for (let a = 0; a < 2 * Math.PI; a += 0.3) for (const r of [0, 3, 7.5]) assert.equal(hill.lift(POND.c[0] + r * Math.cos(a), POND.c[1] + r * Math.sin(a)), 0);
   assert.ok(hill.lift(0, 52 - 8 - 6) > 0.3, 'the hill comes down to the pond, it does not stop short');

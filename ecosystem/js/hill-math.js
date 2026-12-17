@@ -26,6 +26,7 @@ export function profileAt(profile, s, len) {
 const SHOULDER = 1.5; // metres past the road's edge + 3 held at the profile, so a point on the road samples only held cells
 const LEVELS = [[4, 300], [2, 120], [1, 80]]; // cell multiples and their relaxation sweeps, coarse to fine
 const OMEGA = 1.85; // over-relaxation
+const OPEN = 8; // metres: past reach, a strip narrower than twice this between two fades is not held at 0 (openCountry)
 const TAU = 0.25; // metres: the held cells' soft nearest (see the second stamp)
 
 /**
@@ -41,14 +42,14 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
   const wet = (x, z) => water.some((w) => w(x, z));
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-  const margin = reach + 2 * LEVELS[0][0] * cell;
+  const margin = reach + OPEN + LEVELS[0][0] * cell;
   x0 -= margin; z0 -= margin; x1 += margin; z1 += margin;
 
   let prev = null; // the coarser level's solution, to start the next from
   for (const [mult, sweeps] of LEVELS) {
     const cs = mult * cell, nx = Math.ceil((x1 - x0) / cs) + 1, nz = Math.ceil((z1 - z0) / cs) + 1;
     const dist = new Float64Array(nx * nz).fill(Infinity), near = new Int32Array(nx * nz);
-    const r = Math.ceil((reach + cs) / cs);
+    const r = Math.ceil((reach + OPEN + cs) / cs); // far enough that a cell OPEN past reach is measured, not left at Infinity
     for (let i = 0; i < n; i++) { // stamp each sample's distance onto the cells within reach
       const [px, pz] = pts[i], ci = Math.round((px - x0) / cs), cj = Math.round((pz - z0) / cs);
       for (let a = Math.max(0, ci - r); a <= Math.min(nx - 1, ci + r); a++) for (let b = Math.max(0, cj - r); b <= Math.min(nz - 1, cj + r); b++) {
@@ -72,6 +73,11 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
         sumW[k] += w; sumH[k] += w * hs[i];
       }
     }
+    // Past reach the ground is held at 0 only in open country: within OPEN of a cell at least OPEN past reach (a
+    // morphological opening of the past-reach cells). A strip narrower than 2 × OPEN between two hills' fades stays free,
+    // so the two slopes join over it; held at 0 it would be a thin line the soap film bunches against, a ditch with a steep
+    // wall (17 Dec: 91% between the summit and the Climb).
+    const open = openCountry(dist, nx, nz, cs, reach);
     // water probed once per cell, and only within reach of the road (a cell past reach is 0 anyway)
     let wetC = null;
     if (water.length) {
@@ -84,11 +90,11 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
       // a cell touching water (it or any of its eight neighbours wet) is held at 0, so the shore's slope ends at the water
       let w = false;
       if (wetC) for (let p = -1; p <= 1 && !w; p++) for (let q = -1; q <= 1 && !w; q++) { const a2 = a + p, b2 = b + q; w = a2 >= 0 && b2 >= 0 && a2 < nx && b2 < nz && wetC[a2 * nz + b2] === 1; }
-      if (w || d >= reach) val[k] = 0;
+      if (w || (d >= reach && open[k])) val[k] = 0;
       else if (d <= keep) val[k] = sumH[k] / sumW[k];
       else {
         free[k] = 1;
-        val[k] = prev ? prev(x, z) : hs[near[k]] * (1 - (d - keep) / (reach - keep));
+        val[k] = prev ? prev(x, z) : hs[near[k]] * Math.max(0, 1 - (d - keep) / (reach - keep));
       }
     }
     for (let it = 0; it < sweeps; it++) {
@@ -108,6 +114,25 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
       return { lift, bounds: [x0, z0, x1, z1], cells: nx * nz };
     }
   }
+}
+
+/** Cells held at 0 as open country: within OPEN m (+ 2 cells) of a cell at least OPEN m past reach (two chamfer passes). */
+function openCountry(dist, nx, nz, cs, reach) {
+  const far = new Float64Array(nx * nz), D = cs, Q = cs * Math.SQRT2;
+  for (let k = 0; k < far.length; k++) far[k] = dist[k] >= reach + OPEN ? 0 : Infinity;
+  for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) { // forward pass
+    const k = a * nz + b;
+    if (a > 0) { far[k] = Math.min(far[k], far[k - nz] + D); if (b > 0) far[k] = Math.min(far[k], far[k - nz - 1] + Q); if (b < nz - 1) far[k] = Math.min(far[k], far[k - nz + 1] + Q); }
+    if (b > 0) far[k] = Math.min(far[k], far[k - 1] + D);
+  }
+  for (let a = nx - 1; a >= 0; a--) for (let b = nz - 1; b >= 0; b--) { // backward pass
+    const k = a * nz + b;
+    if (a < nx - 1) { far[k] = Math.min(far[k], far[k + nz] + D); if (b < nz - 1) far[k] = Math.min(far[k], far[k + nz + 1] + Q); if (b > 0) far[k] = Math.min(far[k], far[k + nz - 1] + Q); }
+    if (b < nz - 1) far[k] = Math.min(far[k], far[k + 1] + D);
+  }
+  const open = new Uint8Array(nx * nz);
+  for (let k = 0; k < far.length; k++) open[k] = far[k] <= OPEN + 2 * cs ? 1 : 0; // + 2 cells: the chamfer's octagon overestimates diagonals
+  return open;
 }
 
 /** Bilinear sampling of a solved grid; 0 outside it. */
