@@ -1010,7 +1010,7 @@
   },
   "verdict": {
    "n": 1,
-   "sumBound": 8,
+   "sumBound": 9,
    "sumValue": 0,
    "excess": 0
   }

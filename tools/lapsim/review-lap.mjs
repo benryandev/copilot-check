@@ -184,11 +184,12 @@ export function floorMsOf(id) {
   const r = resultsOf(id);
   return r?.bestMs ?? r?.floorMs ?? null;
 }
-/** tools/lapsim/results/<name>.json with <name>.private.json laid over it when present, or null. */
+/** tools/lapsim/results/<name>.json with <name>.private.json laid over it when present (not with LAPSIM_PRIVATE=0), or null. */
 function resultsOf(id) {
   const f = resolve(here, "results", `${NAME(id)}.json`), p = resolve(here, "results", `${NAME(id)}.private.json`);
   if (!existsSync(f)) return null;
-  return { ...JSON.parse(readFileSync(f, "utf8")), ...(existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {}) };
+  const priv = process.env.LAPSIM_PRIVATE !== "0" && existsSync(p);  // LAPSIM_PRIVATE=0: the public view (the pinned tests)
+  return { ...JSON.parse(readFileSync(f, "utf8")), ...(priv ? JSON.parse(readFileSync(p, "utf8")) : {}) };
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

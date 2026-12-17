@@ -21,6 +21,8 @@ const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const SLOW = process.env.LAPSIM_SLOW === '1', WRITE_FAKES = SLOW && process.env.LAPSIM_WRITE_FAKES === '1';
 // LAPSIM_WRITE_PINS=1 rewrites qa/fixtures/comp/review-pins.json, every check's fingerprint on the pinned laps (below)
 const WRITE_PINS = process.env.LAPSIM_WRITE_PINS === '1';
+// The pins and bars here are the public ones: the organiser's private best lap (an ignored results/<name>.private.json) stays out.
+process.env.LAPSIM_PRIVATE = '0';
 const floorLine = { realfi: 'line-realfi-22914.json', lagoon: 'line-lagoon-29694.json', enzo: `line-enzo-${json('tools/lapsim/results/enzo.json').floorMs}.json` };
 const ids = { realfi: 'realfi-v1', lagoon: 'lagoon-v2', enzo: 'enzo-v1' };
 
