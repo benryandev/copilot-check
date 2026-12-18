@@ -148,6 +148,32 @@ test('the lake shows from the summit: no tree stands in the view from the vista 
   }
   assert.equal(blocked.length, 0, `${blocked.length} trees in the view: ${[...new Set(blocked)].slice(0, 6).join(' ')}`);
 });
+
+// The lake reads from the summit (Ben, 18 Dec: "probably worth fixing"): 160 m off and 73° to the right of the road, it showed
+// as a thin band at the frame's edge, 1.5° of the view from near shore to far. From 3 m over the road at the vista its near and
+// far shores now lie 6° or more apart, its middle within 45° of the road's heading (in the chase camera's view as the car
+// climbs to the hairpin), and the ground clears the line to its near shore
+test('the lake fills the view from the summit: 6° or more from near shore to far, within 45° of the road ahead', () => {
+  T.configureTerrain(T.hubConfig());
+  const P = T.tracks().find((t) => t.id === 'lagoon-v3'), lake = lagoon.water.find((w) => w.kind === 'lake');
+  const o = P.at(P.vista.s), oy = T.groundHeight(o.x, o.z) + 3;
+  let near = Infinity, far = 0, nearAt = null;
+  for (let a = 0; a < 2 * Math.PI; a += 0.02) {
+    const [x, z] = P.toWorld(lake.centre[0] + lake.rx * Math.cos(a), lake.centre[1] + lake.ry * Math.sin(a)), d = Math.hypot(x - o.x, z - o.z);
+    if (d < near) { near = d; nearAt = [x, z]; }
+    far = Math.max(far, d);
+  }
+  const span = (Math.atan((oy - T.WATER_LEVEL) / near) - Math.atan((oy - T.WATER_LEVEL) / far)) * 180 / Math.PI;
+  assert.ok(span >= 6, `the lake spans ${span.toFixed(2)}° of the view (near shore ${near.toFixed(0)} m, far ${far.toFixed(0)} m)`);
+  const [cx, cz] = P.toWorld(lake.centre[0], lake.centre[1]);
+  let off = (Math.atan2(cz - o.z, cx - o.x) - Math.atan2(o.fz, o.fx)) * 180 / Math.PI;
+  off = ((off + 540) % 360) - 180;
+  assert.ok(Math.abs(off) <= 45, `the lake's middle ${off.toFixed(0)}° off the road's heading`);
+  for (let k = 0.05; k < 1; k += 0.05) {
+    const x = o.x + (nearAt[0] - o.x) * k, z = o.z + (nearAt[1] - o.z) * k;
+    assert.ok(T.groundHeight(x, z) < oy + (T.WATER_LEVEL - oy) * k, `the ground blocks the near shore ${(k * 100).toFixed(0)}% of the way`);
+  }
+});
 test('the lake lies east of the summit\'s hairpin, in sight of it, and no hill stands over any water', () => {
   const P = TRACKS.find((x) => x.key === 'lagoon').track, hill = T.hillOf(P.id);
   const lake = lagoon.water.find((w) => w.kind === 'lake');

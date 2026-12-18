@@ -44,11 +44,13 @@ export default {
   // into the infield pond, its `outside` west into a reed pool. The straight is held 14 m each side of the track
   // (`channelIn`, terrain.js inletBody), not the default 30 inside: past 46 m in, the Climb's hillside and road begin, so
   // the pond sits on the line 34 m in, where the infield is flat. Each list starts past the guards (30 m each side): the
-  // first layout's points, short of them, doubled the channel back and folded its riverbed over the water (Ben, 18 Dec). The lagoon itself (the lake) lies south east of the Pier hairpin, by the main
-  // straight, in sight of the summit; rx runs along the frame's x.
+  // first layout's points, short of them, doubled the channel back and folded its riverbed over the water (Ben, 18 Dec).
+  // The lagoon itself (the lake) lies east of the Climb, between the Pier hairpin and the summit, below the lighthouse: from
+  // the vista its shores lie 7.8° apart, 35° right of the road ahead. At [90, -98], south east of the Pier hairpin, it lay
+  // 126 m off and 73° right, a thin band at the frame's edge (Ben, 18 Dec: "probably worth fixing"). rx runs along the frame's x.
   water: [
     { s: 550, halfW: 9.5, channelIn: 14, inside: [[-64, -19.6]], outside: [[-144, -22.6], [-158, -29]] },
-    { kind: "lake", centre: [90, -98], rx: 40, ry: 28, depth: 1.2 },
+    { kind: "lake", centre: [100, 5], rx: 40, ry: 28, depth: 1.2 },
     { kind: "lake", centre: [-66, -19.6], rx: 12, ry: 11, depth: 1 },
     { kind: "lake", centre: [-158, -29], rx: 14, ry: 10, depth: 1 },
   ],
@@ -86,7 +88,7 @@ export default {
   // The view from the summit to the lake (trees.js keeps the woods out of it): from the road at s 290, past the summit stand,
   // in a wedge widening to the lake. Without it the woods on the slope hid the lake from the top (Task 8 shoot, 18 Dec)
   vista: { s: 290 },
-  // The top 10 board (raceway-math.js boardSpot): south of the main straight by the lake, turned to the grid's chase camera.
+  // The top 10 board (raceway-math.js boardSpot): south of the main straight, turned to the grid's chase camera.
   // From the grid it must sit 25 to 28° off the camera's line (nearer the middle the gantry hides it, further out it leaves
   // the screen); the S-bends fill that band on the infield side, so this is the nearest spot that shows whole at 1024 to 1920:
   // its rows are 10.6 px at 1440, under the 11 of v2's board (ruling, Lagoon v3 Task 4)
