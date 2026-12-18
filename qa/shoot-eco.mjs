@@ -156,7 +156,7 @@ async function gantryFit(page) {
 }
 
 // The jump frame (Lagoon v2 Task 4), judged through the live stunt camera: (i) the ramp deck's four corners projected and clipped
-// to the viewport (Sutherland-Hodgman) must cover under DECK_LIMIT of it (6%; 8% on a track run), (ii) gate 3's banner (7.2 x 1.2 m at 5.6 m, centred on the gate)
+// to the viewport (Sutherland-Hodgman) must cover under DECK_LIMIT of it (6%; 8% on a track run), (ii) the banner of the gate past the jump (7.2 x 1.2 m at 5.6 m, centred on the gate)
 // must sit wholly inside with a 2% margin or wholly outside, and wholly inside from 1001 wide up, (iii) the car must be on screen.
 // The stunt camera's sightlines (Task 11b): a ray from the camera to the car's middle, and to the ramp's lip when the lip is in
 // the frame, against the whole scene less the car, effects and see-through surfaces. Returns what stands in the way, if anything.
@@ -196,7 +196,10 @@ async function installOcclusion(page) {
 async function jumpFrame(page) {
   return page.evaluate(() => {
     const e = window.__eco, W = innerWidth, H = innerHeight, c0 = e.car.s, near = (o) => Math.hypot(o.ox - c0.x, o.oz - c0.z), j = e.jumps.filter((o) => o.stunt).sort((a, b) => near(a) - near(b))[0] || e.jumps[0]; // the ramp the car is over (a track run is in the hub, beside the river pair)
-    const g = e.raceGates.find((o) => o.i === 3), rx = -g.fz, rz = g.fx;
+    // The gate past the jump: the nearest gate ahead of the ramp along its run (lagoon-v2's gate 3; lagoon-v3's gate at s 570,
+    // 10 m past the inlet's far bank). It was gate 3 by number, which on lagoon-v3 is T4's apex, nowhere near the jump
+    const ahead = e.raceGates.filter((o) => o.i > 0 && (o.x - j.ox) * j.fx + (o.z - j.oz) * j.fz > 0);
+    const g = ahead.sort((a, b) => Math.hypot(a.x - j.ox, a.z - j.oz) - Math.hypot(b.x - j.ox, b.z - j.oz))[0] ?? e.raceGates.find((o) => o.i === 3), rx = -g.fz, rz = g.fx;
     const clip = (poly, inside, cut) => {
       const out = [];
       for (let i = 0; i < poly.length; i++) {
@@ -625,7 +628,7 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           await page.screenshot({ path: `${out}${PREFIX}jump-${tag}.png` });
           console.log(`jump ${tag}: deck ${(f.deck * 100).toFixed(1)}%, sign ${f.inside ? 'inside' : f.outside ? 'outside' : 'CLIPPED'} (margin ${f.margin}px), car at ${f.car}`);
           if (f.deck >= DECK_LIMIT) errors.push(`jump: the ramp deck fills ${(f.deck * 100).toFixed(1)}% of the frame (limit ${DECK_LIMIT * 100}%)`);
-          if (!f.inside && !(f.outside && f.W < 1001)) errors.push(`jump: gate 3's sign is ${f.outside ? 'out of the frame (it must be whole from 1001 up)' : 'clipped'} at ${f.W} wide (worst margin ${f.margin}px)`);
+          if (!f.inside && !(f.outside && f.W < 1001)) errors.push(`jump: the next gate's sign is ${f.outside ? 'out of the frame (it must be whole from 1001 up)' : 'clipped'} at ${f.W} wide (worst margin ${f.margin}px)`);
           if (!f.carOn) errors.push(`jump: the car is off screen at ${f.car}`);
           if (f.hidden.car) errors.push(`jump: the car is hidden from the stunt camera by ${f.hidden.car}`);
           if (f.hidden.lip) errors.push(`jump: the ramp's lip is hidden from the stunt camera by ${f.hidden.lip}`);
