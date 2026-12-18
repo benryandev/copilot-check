@@ -10,6 +10,7 @@ import { TRACKS, LAGOON_JOIN, trackJoin } from '../ecosystem/js/content.js';
 import { boardSpot } from '../ecosystem/js/raceway-math.js';
 import { standBoxes } from '../ecosystem/js/stands.js';
 import lagoon from '../ecosystem/tracks/lagoon.js';
+import { worldTreeSpots } from '../ecosystem/js/trees.js';
 
 // in its frame (track-math.js frameToWorld: y north), so a side (+ the track's right) is the side the world builds
 const t = resolveTrack({ ...lagoon, frame: { origin: [0, 0], angle: 0 } }), L = t.len;
@@ -125,6 +126,28 @@ test('in the hub: the grid, the board, the board camera\'s spot, both stands and
   assert.ok(spread(join) < 0.3, `the join ${spread(join).toFixed(2)} m`);
 });
 
+// The lake from the summit (Task 8 shoot, 18 Dec: from the summit straight the woods hid it): from 3 m over the road at the
+// track's vista (s 290, past the summit stand, which stands in the line from further back) the lines of sight to the lake's
+// middle and to either side of it pass every tree: a tree (trees.js: its top 8.1 m and its crown 2.3 m wide at scale k) blocks
+// a line that passes within its crown's radius below its top
+test('the lake shows from the summit: no tree stands in the view from the vista to the lake', () => {
+  T.configureTerrain(T.hubConfig());
+  const P = T.tracks().find((t) => t.id === 'lagoon-v3'), lake = lagoon.water.find((w) => w.kind === 'lake');
+  assert.deepEqual(P.vista, { s: 290 });
+  const o = P.at(P.vista.s), oy = T.groundHeight(o.x, o.z) + 3, { list } = worldTreeSpots();
+  const targets = [[0, 0], [0, 0.5], [0, -0.5]].map(([a, b]) => P.toWorld(lake.centre[0] + lake.rx * a, lake.centre[1] + lake.ry * b));
+  const blocked = [];
+  for (const [lx, lz] of targets) {
+    const vx = lx - o.x, vz = lz - o.z, l2 = vx * vx + vz * vz;
+    for (const t of list) {
+      const u = ((t.x - o.x) * vx + (t.z - o.z) * vz) / l2;
+      if (u <= 0 || u >= 1) continue;
+      const d = Math.hypot(t.x - o.x - vx * u, t.z - o.z - vz * u), y = oy + (T.WATER_LEVEL - oy) * u;
+      if (d < 2.3 * t.k && y < T.groundHeight(t.x, t.z) + 8.1 * t.k) blocked.push(`${t.x.toFixed(0)},${t.z.toFixed(0)}`);
+    }
+  }
+  assert.equal(blocked.length, 0, `${blocked.length} trees in the view: ${[...new Set(blocked)].slice(0, 6).join(' ')}`);
+});
 test('the lake lies east of the summit\'s hairpin, in sight of it, and no hill stands over any water', () => {
   const P = TRACKS.find((x) => x.key === 'lagoon').track, hill = T.hillOf(P.id);
   const lake = lagoon.water.find((w) => w.kind === 'lake');

@@ -39,6 +39,7 @@ export const TREES = {
   objectClear: 5, // m from any collider already in the world (signposts, boards, stands, bollards), so none is hidden
   viewPad: 4, // m either side of the stunt camera's view of a jump kept clear: a crown's widest radius (2.3 m at scale 1.4 is 3.2) and more
   viewCam: 8, // m round the stunt camera's spot kept clear
+  vistaNear: 8, // m either side of a track's vista where it leaves the road (lagoon.js `vista`), widening to the lake's half-width at its middle
   trackClear: 30, // m from any track's centreline kept clear: the raceway's margin, as racewayOf counts it
   boardClear: 14, // m from a track's board's foot: its 14 m panel and its legs, with the 5 m every collider keeps
   approach: 40, // m past the rim of the plaza a late track's road leaves (Token & Governance for Circuito Enzo): no added woods
@@ -104,6 +105,27 @@ const triD = ([a, b, c], x, z) => {
   if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) return 0;
   return Math.min(...[[a, b], [b, c], [c, a]].map(([p, q]) => segD({ ax: p[0], az: p[1], bx: q[0], bz: q[1] }, x, z)));
 };
+// A track's vista ({ s }): the view from its road at s to the middle of its first lake, kept clear of trunks in a wedge TREES.vistaNear
+// either side at the road, widening to the lake's half-width (ry) at its middle, so a tree's crown never stands in it
+const vistas = new WeakMap();
+function vistaOf(t) {
+  if (!vistas.has(t)) {
+    const lake = t.vista && t.water?.find((w) => w.kind === "lake");
+    if (!lake) vistas.set(t, null);
+    else { const o = t.at(t.vista.s), [lx, lz] = t.toWorld(lake.centre[0], lake.centre[1]); vistas.set(t, { ox: o.x, oz: o.z, vx: lx - o.x, vz: lz - o.z, far: lake.ry }); }
+  }
+  return vistas.get(t);
+}
+function inVista(x, z, skip = null) {
+  for (const t of tracks()) {
+    const v = !skip?.tracks?.has(t.id) && vistaOf(t);
+    if (!v) continue;
+    const l2 = v.vx * v.vx + v.vz * v.vz, u = ((x - v.ox) * v.vx + (z - v.oz) * v.vz) / l2;
+    if (u < 0 || u > 1) continue;
+    if (Math.hypot(x - v.ox - v.vx * u, z - v.oz - v.vz * u) <= TREES.vistaNear + (v.far - TREES.vistaNear) * u) return true;
+  }
+  return false;
+}
 function inStuntView(x, z, skip = null) {
   for (const j of jumps) {
     if (!j.stunt || (skip && skip.roads.has(j.road))) continue;
@@ -140,7 +162,7 @@ export function worldClear(x, z, skip = null) {
   if (Math.hypot(x - WORLD.cx, z - WORLD.cz) > WORLD.radius - TREES.edge) return false;
   if (!clear(x, z, [], skip) || nearTrack(x, z, skip)) return false;
   if (RIDGE_ROAD >= 0 && lineD(roads[RIDGE_ROAD].pts, x, z) <= roads[RIDGE_ROAD].half + RIDGE_FADE + TREES.roadClear) return false;
-  if (underFlight(x, z, skip) || inStuntView(x, z, skip)) return false;
+  if (underFlight(x, z, skip) || inStuntView(x, z, skip) || inVista(x, z, skip)) return false;
   for (const s of stops()) if (s.pos && Math.hypot(x - s.pos[0], z - s.pos[1]) <= TREES.stopClear) return false;
   for (const s of builderSlots) if (Math.hypot(x - s.x, z - s.z) <= TREES.stopClear) return false;
   // A track's top 10 board keeps a clearing of its own (Lagoon v3: its board stands by the lake, past the track's margin)

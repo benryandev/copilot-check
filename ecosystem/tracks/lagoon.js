@@ -83,6 +83,9 @@ export default {
   ],
   // The lighthouse (lagoon-dress.js): outside the summit hairpin's apex, on the brow of the drop
   landmark: { s: 310, off: 18, kind: "lighthouse" },
+  // The view from the summit to the lake (trees.js keeps the woods out of it): from the road at s 290, past the summit stand,
+  // in a wedge widening to the lake. Without it the woods on the slope hid the lake from the top (Task 8 shoot, 18 Dec)
+  vista: { s: 290 },
   // The top 10 board (raceway-math.js boardSpot): south of the main straight by the lake, turned to the grid's chase camera.
   // From the grid it must sit 25 to 28° off the camera's line (nearer the middle the gantry hides it, further out it leaves
   // the screen); the S-bends fill that band on the infield side, so this is the nearest spot that shows whole at 1024 to 1920:

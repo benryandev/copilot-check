@@ -55,8 +55,8 @@ const ENZO_STATES = SLUG === 'enzo' ? ['enzoGrid', 'enzoBridgeUnder', 'enzoBridg
 // The Lagoon's own frames (v3 Task 8), on --track=lagoon only: lagoonSummit, the car on the summit straight 20 m short of the
 // hairpin, the lighthouse ahead and the lake beyond (at night its lamp and beam); lagoonBrow, the car 20 m short of the brow
 // into T5, the road dropping away over it; lagoonJump, the car on the run-up 20 m short of the ramp, the ramp and the inlet
-// ahead; lagoonLake, the car stopped on the summit straight (s 270) turned to the lake, 165 m off and 60° left of the line, so
-// no chase frame of the lap shows it. Each checks the car is on the ground
+// ahead; lagoonLake, the car stopped at the track's vista (s 290, past the summit stand) turned to the lake, 156 m off and 73°
+// left of the line, so no chase frame of the lap shows it. Each checks the car is on the ground
 const LAGOON_STATES = SLUG === 'lagoon' ? ['lagoonSummit', 'lagoonBrow', 'lagoonJump', 'lagoonLake'] : [];
 const VENUE_STATES = ['loading', 'grid', ...ENZO_STATES, ...LAGOON_STATES, 'drive', 'peers', 'jump', 'map', 'race'];
 // A track run's frames carry its slug (R30), so they sit beside the hub's instead of over them
@@ -523,7 +523,12 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           if (arm === 'sUnder' && Math.abs(at.y - at.ground) > 0.5) errors.push(`${state}: the car is not on the ground (y ${at.y.toFixed(2)})`);
           await shot(state, 1200);
         }
-        for (const [state, s] of [['lagoonSummit', 279], ['lagoonBrow', 197], ['lagoonJump', 512], ['lagoonLake', 270]]) {
+        if (LAGOON_STATES.some((x) => pick.includes(x))) { // the arrival over first: it puts the car on the grid, and a car placed before it ends is moved there
+          await page.evaluate(() => window.__eco.toStart());
+          const hud = await page.waitForFunction(() => !document.getElementById('race-hud').hidden, null, { timeout: 60000 }).then(() => true, () => false);
+          if (!hud) errors.push('lagoon states: the race HUD never showed on the grid');
+        }
+        for (const [state, s] of [['lagoonSummit', 279], ['lagoonBrow', 197], ['lagoonJump', 512], ['lagoonLake', 290]]) {
           if (!pick.includes(state)) continue;
           const at = await page.evaluate(async ({ s, lake }) => {
             const T = await import('/ecosystem/js/terrain.js');
