@@ -7,6 +7,31 @@ test('the hub has the river first, then the Lagoon\'s inlet and its three lakes 
   assert.equal(T.waters.length, 5); assert.equal(T.onWater(-68, -114), true); assert.equal(T.waterInfo(-68, -114).body, 0);
   assert.equal(T.waters[1].bridges, false, 'the inlet: a track runs through it'); assert.deepEqual(T.waters.slice(2).map((w) => w.kind), ['lake', 'lake', 'lake']);
 });
+// water.js sweeps a strip along every channel's centreline, BED_PAD m past its banks for the riverbed and the water surface
+// inside it, each sample row square to the line. A bend tighter than the strip's half-width folds its inner side back
+// over itself, and the folded triangles join grass on one bank to grass on the other, over the water: the dark wedges
+// across the Lagoon v3 inlet (Ben, 18 Dec 2026), where its `inside` and `outside` points doubled back on the guard run.
+const cross = (ax, az, bx, bz, cx, cz) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+const segmentsCross = ([p, q], [r, t]) => cross(...p, ...q, ...r) * cross(...p, ...q, ...t) < 0 && cross(...r, ...t, ...p) * cross(...r, ...t, ...q) < 0;
+const folded = (W, hw) => {
+  const n = W.pts.length, rows = [];
+  for (let i = 0; i < n; i++) {
+    const [x, z] = W.pts[i], [ax, az] = W.pts[Math.max(0, i - 1)], [bx, bz] = W.pts[Math.min(n - 1, i + 1)];
+    const l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l, nz = (bx - ax) / l;
+    rows.push([[x - nx * hw, z - nz * hw], [x + nx * hw, z + nz * hw]]);
+  }
+  const out = [];
+  for (let i = 0; i < n - 1; i++) if (!rows[i].flat().every(Number.isFinite) || segmentsCross(rows[i], rows[i + 1])) out.push(W.pts[i].map((v) => +v.toFixed(1)));
+  return out;
+};
+test('no channel\'s riverbed strip folds over itself: no two neighbouring rows of it cross', () => {
+  for (const W of T.waters) {
+    if (W.kind === 'lake') continue;
+    assert.ok(T.BED_PAD > 0, 'the riverbed strip\'s pad, shared with water.js');
+    const bad = folded(W, W.half + T.BED_PAD);
+    assert.equal(bad.length, 0, `body ${T.waters.indexOf(W)} (half ${W.half}) folds at ${bad.length} rows, first at ${JSON.stringify(bad[0])}`);
+  }
+});
 test('a track inlet becomes a second body across the track; the nearer body wins and the gap between two is dry', () => {
   const trk = resolveTrack({ id: 'w-v1', half: 6, points: [[0, 0], [120, 0], [120, 60], [0, 60]], gates: [{ s: 60 }], water: [{ s: 60, halfW: 7.5 }] });
   const cfg = { ...hub, waters: [...hub.waters, { points: [[50, -30], [50, 30]], half: 3.5, depth: 0.45, level: -0.06, bridges: false }], track: trk };

@@ -180,9 +180,14 @@ const rimOpen = (d, half) => smooth(half + 1, half + 8, d);
 // A track's inlet: a straight body across the track at `s`, from 60 m on the inside (the side of the track's right
 // vector that points at the centroid of its points) to 14 m on the outside. It never bridges: the track runs through it.
 // As a channel it goes on: `inside` and `outside` (points in the track's frame, each listed from the track outward) carry it
-// to a lake and to the world's edge. The straight then runs from 30 m inside to the same 14 m outside, with two more points
-// 8 m apart on each side in line with it: a Catmull-Rom span is straight when its four points are, so the curve (and every
-// sample of it) is exactly the straight inlet's line from 38 m inside to 22 m outside, across the track and its banks.
+// to a lake and to the world's edge. The straight then runs from 30 m inside (or the inlet's own `channelIn`) to the same
+// 14 m outside, with two more points 8 m apart on each side in line with it: a Catmull-Rom span is straight when its four
+// points are, so the curve (and every sample of it) is exactly the straight inlet's line from 38 m inside (channelIn + 8) to
+// 22 m outside, across the track and its banks. Each list's first point lies past those guards (channelIn + 16 inside, 30
+// outside), or the line doubles back on them and water.js's strips fold over the water (qa/water-bodies-unit.mjs).
+// water.js draws each channel's riverbed as a strip BED_PAD m past its banks (wide enough to cover the ground mesh's pushed-down
+// band and the triangles beside it); here so the tests can hold every channel's bends wider than that strip.
+export const BED_PAD = 14;
 const INLET_IN = 60, INLET_OUT = 14, CHANNEL_IN = 30, CHANNEL_GUARD = 8;
 function inletBody(trk, w, like) {
   const p = trk.at(w.s), pts = trk.worldPoints;
@@ -190,7 +195,8 @@ function inletBody(trk, w, like) {
   const sg = (cx - p.x) * p.rx + (cz - p.z) * p.rz >= 0 ? 1 : -1;
   const at = (d) => [p.x + p.rx * sg * d, p.z + p.rz * sg * d], frame = ([x, y]) => trk.toWorld(x, y); // d > 0 inside
   const G = CHANNEL_GUARD;
-  const inner = w.inside ? [...w.inside.map(frame).reverse(), at(CHANNEL_IN + 2 * G), at(CHANNEL_IN + G), at(CHANNEL_IN)] : [at(INLET_IN)];
+  const IN = w.channelIn ?? CHANNEL_IN;
+  const inner = w.inside ? [...w.inside.map(frame).reverse(), at(IN + 2 * G), at(IN + G), at(IN)] : [at(INLET_IN)];
   const outer = w.outside ? [at(-INLET_OUT), at(-INLET_OUT - G), at(-INLET_OUT - 2 * G), ...w.outside.map(frame)] : [at(-INLET_OUT)];
   return { points: [...inner, ...outer], half: w.halfW, depth: like.depth, level: like.level, flow: like.flow, bridges: false };
 }

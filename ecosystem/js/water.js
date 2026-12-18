@@ -3,10 +3,9 @@
 // terrain.js; this file only draws it.
 
 import * as THREE from "../vendor/three.module.min.js";
-import { waters, waterInfo, lakeDistance, terrainHeight, groundShade, WATER_LEVEL, crossings, roads, DECK_Y, DECK_RAMP } from "./terrain.js";
+import { waters, waterInfo, lakeDistance, terrainHeight, groundShade, WATER_LEVEL, crossings, roads, DECK_Y, DECK_RAMP, BED_PAD } from "./terrain.js";
 import { M, box, cyl, canvasTexture, redraws, colliders, orientedBox } from "./build.js";
 
-const BED_PAD = 14; // the bed patch reaches this far past a body's half-width: wide enough to cover the ground mesh's pushed-down band and the triangles beside it
 const BED_ACROSS = 15; // samples across the patch
 const WATER_PAD = 0.8; // the surface tucks under the banks
 // A lake (terrain.js, kind "lake") is drawn by its own meshes inside the same two geometries: its bed as a grid LAKE_CELL m

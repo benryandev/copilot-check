@@ -40,13 +40,16 @@ export default {
   // The ramp's low end at water s − 18 (halfW 9.5 + RAMP.length 8 + LIP_SETBACK 0.5, jump-math.js): its lip on the near
   // bank, 27 m past T9's exit (s 505.2) on the flat foot of the hill (the profile is 0 from s 514)
   ramps: [{ s: 532, side: 0, length: 8, height: 1.9, width: 5.4 }],
-  // The inlet crosses the west run at [-100, -20] (s 550): its `inside` channel runs east into the infield pond, its
-  // `outside` west into a reed pool. The lagoon itself (the lake) lies south east of the Pier hairpin, by the main
+  // The inlet crosses the west run at [-100, -19.6] (s 550), along the frame's x: its `inside` channel runs straight east
+  // into the infield pond, its `outside` west into a reed pool. The straight is held 14 m each side of the track
+  // (`channelIn`, terrain.js inletBody), not the default 30 inside: past 46 m in, the Climb's hillside and road begin, so
+  // the pond sits on the line 34 m in, where the infield is flat. Each list starts past the guards (30 m each side): the
+  // first layout's points, short of them, doubled the channel back and folded its riverbed over the water (Ben, 18 Dec). The lagoon itself (the lake) lies south east of the Pier hairpin, by the main
   // straight, in sight of the summit; rx runs along the frame's x.
   water: [
-    { s: 550, halfW: 9.5, inside: [[-86, -22], [-77, -30], [-70, -37]], outside: [[-116, -21], [-132, -22], [-146, -27]] },
+    { s: 550, halfW: 9.5, channelIn: 14, inside: [[-64, -19.6]], outside: [[-144, -22.6], [-158, -29]] },
     { kind: "lake", centre: [90, -98], rx: 40, ry: 28, depth: 1.2 },
-    { kind: "lake", centre: [-66, -43], rx: 12, ry: 8, depth: 1 },
+    { kind: "lake", centre: [-66, -19.6], rx: 12, ry: 11, depth: 1 },
     { kind: "lake", centre: [-158, -29], rx: 14, ry: 10, depth: 1 },
   ],
   // Walls where two pieces of road pass within 30 m (the main straight and T1's exit run, the summit hairpin's legs), at
