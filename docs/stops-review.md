@@ -1,4 +1,4 @@
-# Ecosystem world: every sheet for review (generated 2026-12-11)
+# Ecosystem world: every sheet for review (generated 2026-12-18)
 
 Generated from `ecosystem/js/stops.js` by `tools/site-pages.mjs`; do not edit by hand. 84 stops. Empty Builders' Row plots and arcade cabinets are left out.
 

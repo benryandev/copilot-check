@@ -83,6 +83,20 @@ test("the tracks' copy obeys Ben's copy rule: each listing line, the Tracks sect
   assert.deepEqual(bad, [], bad.join('\n'));
   assert.ok(lines.every((l) => !/own page/.test(l)), 'no line says a track is on its own page');
 });
+// lagoon-v3 (Task 9): the Lagoon's line names the hill, the lighthouse and the jump, and nothing generated from it (the
+// guides index, llms.txt, the stops page) still carries v2's line or speaks of its straights or crest
+test("the Lagoon's line names its hill, its lighthouse and its jump; no page keeps v2's words", async () => {
+  const { readFileSync } = await import('node:fs');
+  const { TRACKS } = await import('../ecosystem/js/content.js');
+  const line = TRACKS.find((t) => t.key === 'lagoon').line;
+  for (const w of [/\bhill\b/, /\blighthouse\b/, /\bjump\b/]) assert.match(line, w);
+  const pages = ['../ecosystem/guides/index.html', '../ecosystem/llms.txt', '../ecosystem/stops/index.html'].map((p) => readFileSync(new URL(p, import.meta.url), 'utf8'));
+  for (const page of pages) {
+    assert.ok(!page.includes('A timed lap on tarmac and dirt with a jump over the water'), "v2's line is gone");
+    const lagoonText = page.split(/\n/).filter((l) => /Lagoon|lagoon/.test(l)).join(' ');
+    assert.doesNotMatch(lagoonText, /\b(crest|straights|relay)\b/i);
+  }
+});
 test('merged sheets keep the names they absorbed', () => {
   const text = (k) => { const s = STOPS.find((x) => x.key === k); assert.ok(s, k); return [s.summary, ...s.points].join(' '); };
   for (const w of ['CardanoCube', 'Adastack', 'cardano.org']) assert.match(text('directories'), new RegExp(w));

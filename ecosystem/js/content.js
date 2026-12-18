@@ -257,7 +257,7 @@ ROADS.push(trackRoad("token", "enzo", "enzo", trackJoin(ENZO, ENZO_JOIN)));
 // (track-math.js isHidden) keeps its line but is left out of the listings until it opens.
 export const TRACKS = [
   { key: "raceway", track: TRACK },
-  { key: "lagoon", track: LAGOON, line: "A timed lap on tarmac and dirt with a jump over the water, in the world's northeast, reached by a road from Collateral & Stablecoins." },
+  { key: "lagoon", track: LAGOON, line: "A short timed lap up a hill by the water, round a lighthouse and down to a jump over a stream, in the world's northeast, reached by a road from Collateral & Stablecoins." },
   { key: "enzo", track: ENZO, line: "A timed figure 8 on tarmac and dirt whose two halves cross on a bridge, west of the river, reached by a road from Token & Governance." },
 ];
 
