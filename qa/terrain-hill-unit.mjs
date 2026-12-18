@@ -85,3 +85,21 @@ test('the hill in the world: one continuous slope, nothing over water, the same 
   });
   T.configureTerrain(hub);
 });
+
+// The hill is built when terrain.js is configured, on every page load, so its water probe is kept cheap (whole-branch review,
+// 18 Dec: the hub's configureTerrain took 139 ms with the hill against 23 ms without, most of it waterInfo on every cell in
+// reach). nearWater(x, z, pad) answers from each water body's bounding box: true wherever there is water (it never misses
+// any), false over most of the hill, where the full probe is then skipped
+test('the hill probes water only near it: nearWater covers every wet point and leaves most of the hill out', () => {
+  T.configureTerrain(hub);
+  assert.equal(typeof T.nearWater, 'function', 'terrain.js exports nearWater');
+  const [x0, z0, x1, z1] = T.hillOf('lagoon-v3').bounds;
+  let n = 0, out = 0;
+  for (let x = x0; x <= x1; x += 1) for (let z = z0; z <= z1; z += 1) {
+    n++;
+    const near = T.nearWater(x, z, 2), w = T.waterInfo(x, z, 2);
+    if (!near) out++;
+    if (w.d < w.half) assert.ok(near, `water at ${x.toFixed(0)}, ${z.toFixed(0)} that nearWater misses`);
+  }
+  assert.ok(out / n > 0.7, `${((100 * out) / n).toFixed(0)}% of the hill's points skip the probe`);
+});

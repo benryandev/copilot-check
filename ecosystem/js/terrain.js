@@ -142,6 +142,11 @@ export function waterInfo(x, z, maxD = 20) {
   return best;
 }
 export const riverInfo = waterInfo;
+// Each water body's bounding box [x0, z0, x1, z1] (a channel's centreline ± its half, a lake's centre ± its longer radius),
+// set with the waters. nearWater(x, z, pad) is false only where no body's box comes within pad: a cheap test before
+// waterInfo where most points are dry (the hill's build, qa/terrain-hill-unit.mjs)
+let waterBoxes = [];
+export const nearWater = (x, z, pad = 0) => waterBoxes.some((b) => x >= b[0] - pad && z >= b[1] - pad && x <= b[2] + pad && z <= b[3] + pad);
 // Signed distance from (x, z) to a lake's shore, negative inside. The nearest point on the ellipse by four fixed-point
 // steps in its first quadrant (well under a centimetre on these shapes; qa/water-bodies-unit.mjs checks it by brute force).
 export function lakeDistance(L, x, z) {
@@ -1214,8 +1219,14 @@ export function configureTerrain(cfg) {
   waterGrid = bucket(channels);
   waterMaxHalf = waters.reduce((m, w) => Math.max(m, w.half), 0);
   waterReach = Math.max(20, waterMaxHalf + 10);
-  // A track with a profile lifts its ground as one hillside (hill-math.js), built once the water is known: no lift over it
-  const overWater = (x, z) => { const w = waterInfo(x, z, 2); return w.d < w.half; };
+  waterBoxes = waters.map((w) => {
+    if (w.kind === "lake") { const r = Math.max(w.rx, w.ry); return [w.cx - r, w.cz - r, w.cx + r, w.cz + r]; }
+    const xs = w.pts.map((q) => q[0] ?? q.x), zs = w.pts.map((q) => q[1] ?? q.z);
+    return [Math.min(...xs) - w.half, Math.min(...zs) - w.half, Math.max(...xs) + w.half, Math.max(...zs) + w.half];
+  });
+  // A track with a profile lifts its ground as one hillside (hill-math.js), built once the water is known: no lift over it.
+  // nearWater first, so the full probe runs only inside a water body's box (it was most of the hub's load time, 18 Dec)
+  const overWater = (x, z) => { if (!nearWater(x, z, 2)) return false; const w = waterInfo(x, z, 2); return w.d < w.half; };
   for (const rec of recs) rec.hill = rec.track.profile?.length ? buildHill({ pts: lapSamples(rec.track), len: rec.track.len, half: rec.track.half, profile: rec.track.profile, water: [overWater] }) : null;
   hillRecs = recs.filter((r) => r.hill);
   WATER_LEVEL = waters[0]?.level ?? 0;
