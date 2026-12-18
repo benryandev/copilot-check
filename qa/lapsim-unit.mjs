@@ -1,11 +1,9 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { makeSim } from '../tools/lapsim/sim.mjs';
 import { cutLine } from '../tools/lapsim/cut.mjs';
 import { TRACK } from '../ecosystem/js/content.js';
-import { resolveTrack } from '../ecosystem/js/track-math.js';// lagoon-v3 (17 Dec 2026): the Lagoon's v2 lines, ghosts and laps do not drive the new layout; the tests that replay them are
-// skipped until Lagoon v3 Task 5 records the v3 floor line and re-pins them
-const V3 = 'lagoon-v3: re-recorded on the new layout in Lagoon v3 Task 5';
+import { resolveTrack } from '../ecosystem/js/track-math.js';
 
 const ghost = JSON.parse(readFileSync('qa/fixtures/lapsim/ghost-ninja1-23034.json', 'utf8')).ghost;
 const line = JSON.parse(readFileSync('qa/fixtures/lapsim/line-realfi-22914.json', 'utf8'));
@@ -93,8 +91,10 @@ async function hubSim(id, physics = {}) {
   const hub = T.terrainConfig(), track = await trackForCli(id);
   return { sim: await makeSim({ track, physics }), restore: () => T.configureTerrain(hub) };
 }
-for (const [id, name] of [['lagoon', 'lagoon-line'], ['realfi', 'realfi-line']]) {
-  test(`the ${id} reference line replays on the hub to its recorded ms ± 5`, { skip: id === 'lagoon' && V3 }, async () => {
+// The Raceway's reference line (tracks-in-world Task 3) replays on the hub to the ms recorded on the setup it was made on.
+// The Lagoon's reference line and board ghosts were lagoon-v2's (the venue page's); v3's reference is its floor line, below.
+for (const [id, name] of [['realfi', 'realfi-line']]) {
+  test(`the ${id} reference line replays on the hub to its recorded ms ± 5`, async () => {
     const f = fixture(name), { sim, restore } = await hubSim(id, physicsOf(f));
     try {
       const r = sim.runLap(sim.pathFrom(f.ctrl, f.DS), { look: f.look, dt: 1 / 60, thrFn: f.thr ? sim.throttleFrom(f.thr, f.DS) : undefined });
@@ -102,27 +102,11 @@ for (const [id, name] of [['lagoon', 'lagoon-line'], ['realfi', 'realfi-line']])
     } finally { restore(); }
   });
 }
-test('the Lagoon board leader\'s ghost replays on the hub as it did on the venue page, at every recorded look', { skip: V3 }, async () => {
-  const { traceToWorld } = await import('../ecosystem/js/track-math.js');
-  const f = fixture('lagoon-ghosts'), { sim, restore } = await hubSim('lagoon');
-  try {
-    for (const g of f.ghosts) {
-      const path = sim.ghostPath(g.trace.map((p) => traceToWorld(sim.track, p)));
-      for (const want of g.replays) {
-        const r = sim.runLap(path, { look: want.look, dt: 1 / 60 });
-        const at = `${g.name} look ${want.look}`;
-        assert.equal(r.valid, want.valid, `${at}: valid (${r.reason})`);
-        if (want.valid) assert.ok(Math.abs(r.ms - want.ms) <= 5, `${at}: ${r.ms} vs ${want.ms}`); else assert.equal(r.reason, want.reason, at);
-        assert.equal(r.wallHits, want.wallHits, `${at}: wall hits`);
-      }
-      const lead = g.replays.find((q) => q.look === g.replayLook);
-      assert.equal(lead.ms, g.replayMs);
-    }
-  } finally { restore(); }
-});
 
-// The Lagoon (plan 5 task 3): its floor line, Turn 1's lift, the water jump. Each test makes the hub's Lagoon active and restores the hub.
-const lagoonLine = JSON.parse(readFileSync('qa/fixtures/lapsim/line-lagoon-29694.json', 'utf8'));
+// The Lagoon v3 (Lagoon v3 Task 5, 18 Dec 2026): its floor line from the optimiser, the difficulty targets, the water jump
+// from T9's exit, and the brow at Turn 5. Each test makes the hub's Lagoon active and restores the hub.
+const lagoonRes = existsSync('tools/lapsim/results/lagoon.json') ? JSON.parse(readFileSync('tools/lapsim/results/lagoon.json', 'utf8')) : null;
+const lagoonLine = lagoonRes ? JSON.parse(readFileSync(`qa/fixtures/lapsim/line-lagoon-${lagoonRes.floorMs}.json`, 'utf8')) : null;
 async function lagoonSim() {
   const { trackForCli } = await import('../tools/lapsim/sim.mjs');
   const T = await import('../ecosystem/js/terrain.js');
@@ -131,25 +115,47 @@ async function lagoonSim() {
 }
 const lagoonDef = (await import('../ecosystem/tracks/lagoon.js')).default;
 const lagoonRun = (sim, opts = {}) => sim.runLap(sim.pathFrom(lagoonLine.ctrl, lagoonLine.DS), { look: lagoonLine.look, thrFn: sim.throttleFrom(lagoonLine.thr, lagoonLine.DS), log: true, ...opts });
-test('the Lagoon\'s best line replays within 50 ms of floorMs, clean', { skip: V3 }, async () => {
+// The walls the jump's run-up starts from: the last listed walls ending before the ramp (T9's, s 481 to 497)
+const runUpWall = () => lagoonDef.walls.filter((w) => w.to <= lagoonDef.ramps[0].s).reduce((b, w) => (w.to > b.to ? w : b));
+test('the Lagoon v3 floor line replays to results/lagoon.json\'s floorMs, clean, and the module carries that floor and its limits', async () => {
+  assert.ok(lagoonRes, 'tools/lapsim/results/lagoon.json (analyse.mjs --targets --write)');
+  assert.equal(lagoonRes.id, 'lagoon-v3');
   const { sim, restore } = await lagoonSim();
   try {
     const r = lagoonRun(sim);
-    assert.ok(r.valid, r.reason); assert.ok(Math.abs(r.ms - lagoonDef.floorMs) < 50, `${r.ms} vs ${lagoonDef.floorMs}`);
-    assert.equal(r.wallHits, 0, 'no wall hits');
+    assert.ok(r.valid, r.reason); assert.ok(Math.abs(r.ms - lagoonRes.floorMs) <= 5, `${r.ms} vs ${lagoonRes.floorMs}`);
+    assert.equal(r.wallHits, 0, 'a clean lap');
+    assert.equal(lagoonDef.floorMs, lagoonRes.floorMs); assert.deepEqual(lagoonDef.limits, lagoonRes.limits);
   } finally { restore(); }
 });
-test('the line lifts for Turn 1: below 0.9 × tarmac top between the start straight and the ramp, throttle off there', { skip: V3 }, async () => {
+// The plan's targets (Lagoon v3 Task 5): no full-throttle stretch over 4.5 s (the spec's "no stretch flat out for more than
+// about 4 s"), the ramp taken, nothing under 8 m/s, a 22 to 28 s floor and four places where full throttle costs. Two are
+// held as measured on the sharpened Corkscrew (rulings, 18 Dec): the floor 21.697 s (Ben chose option 2 at "about 21 to 22 s"),
+// and 3 places that cost, because lifts under 30 m apart count as one: the line lifts in seven runs (T1, T1x and T2, T5, the
+// summit hairpin, T7, T8 and T9, T10), the Pier hairpin with T2 and the Corkscrew's three each one place
+test('the Lagoon v3 targets: floor 21 to 28 s, three or more places that cost (seven lifts), no flat-out stretch over 4.5 s, the ramp taken, 8 m/s or more', async () => {
+  const T = lagoonRes?.targets;
+  assert.ok(T, 'results/lagoon.json records targets (analyse.mjs --targets --write)');
+  assert.equal(T.lineMs, lagoonRes.floorMs); assert.equal(T.wallHits, 0);
+  assert.ok(lagoonRes.floorMs >= 21000 && lagoonRes.floorMs <= 28000, `floor ${lagoonRes.floorMs}`);
+  assert.ok(T.liftPlaces >= 3, `liftPlaces ${T.liftPlaces}`);
+  let runs = 0; lagoonLine.thr.forEach((v, i, a) => { if (v < 0.5 && a[(i - 1 + a.length) % a.length] >= 0.5) runs++; });
+  assert.ok(runs >= 7, `the line lifts in ${runs} runs`);
+  assert.ok(T.longestFlatOut <= 4.5, `longestFlatOut ${T.longestFlatOut} s`);
+  assert.equal(T.ramp, lagoonDef.ramps[0].s, 'the floor line flies off the ramp');
+  assert.ok(T.minSpeed >= 8, `minSpeed ${T.minSpeed}`);
+});
+test('lapTargets measures longestFlatOut: the longest unbroken run of full-throttle frames, in seconds, as recorded', async () => {
+  const { lapTargets } = await import('../tools/lapsim/targets.mjs');
   const { sim, restore } = await lagoonSim();
   try {
-    const t = sim.track, from = t.sOf(t.toWorld(60, -60)), to = t.ramps[0].s;
-    const rows = lagoonRun(sim).path.filter((p) => p[1] >= from && p[1] < to);
-    const min = Math.min(...rows.map((p) => p[3]));
-    assert.ok(min < 0.9 * sim.physics.tarmac.top, `Turn 1 minimum ${min}`);
-    assert.ok(rows.some((p) => p[9] === 0), 'a lift (throttle off) in Turn 1');
+    const T = lapTargets(sim, lagoonLine, { repairIters: 20 });
+    let run = 0, longest = 0; for (const p of lagoonRun(sim).path) { run = p[9] ? run + 1 : 0; longest = Math.max(longest, run); }
+    assert.equal(T.longestFlatOut, +(longest / 60).toFixed(2));
+    for (const k of ['lineMs', 'centrelineGap', 'minSpeed', 'longestLift', 'longestFlatOut', 'ramp']) assert.deepEqual(T[k], lagoonRes.targets[k], k);
   } finally { restore(); }
 });
-test('the line clears the jump dry at 1/60, and its committed entry clears dry at 1/30 too', { skip: V3 }, async () => {
+test('the line clears the jump dry at 1/60, and its committed entry clears dry at 1/30 too', async () => {
   const { sim, T, restore } = await lagoonSim();
   try {
     const w = sim.track.water[0];
@@ -158,67 +164,107 @@ test('the line clears the jump dry at 1/60, and its committed entry clears dry a
     assert.ok(i0 > 0, 'took off');
     let i1 = i0; while (P[i1][5]) i1++;
     assert.equal(T.onWater(P[i1][7], P[i1][8]), false, `dry landing (s ${P[i1][1]})`); assert.ok(P[i1][1] > w.s + w.halfW, 'past the far bank');
-    // At 1/30 the tuned line itself leaves Turn 1 off the ramp (the README's fragility); the jump check at 1/30 is the
-    // committed approach at the line's own entry speed (R10 of plan 5)
     const walls = sim.colliders.length, entry = P[i0 - 1][3], q = sim.inletJump(entry, { dt: 1 / 30 });
     assert.equal(sim.colliders.length, walls, 'the walls are put back after the jump check');
     assert.ok(entry >= 0.92 * sim.physics.tarmac.top, `a committed entry (${entry})`);
     assert.equal(q.wet, false, `dry at 1/30 from ${entry} m/s (${q.past} m past the lip)`);
   } finally { restore(); }
 });
-test('the inlet (halfW 9.5): 80% and 85% of tarmac top land wet, 92% lands dry, at 1/60 and at 1/30', { skip: V3 }, async () => {
+// v2 pinned 85% wet too; on v3 (the lip at the near bank, the far bank 19.5 m on) the dry share is 88% at 1/60, and at 1/30
+// the coarser landing frame puts 85% 0.1 m past the bank (results/lagoon.json inlet.sweep records every share)
+test('the inlet (halfW 9.5): 80% of tarmac top lands wet, 92% lands dry, at 1/60 and at 1/30', async () => {
   const { sim, restore } = await lagoonSim();
   try {
     assert.equal(sim.track.water[0].halfW, 9.5);
     const top = sim.physics.tarmac.top;
     for (const dt of [1 / 60, 1 / 30]) {
       const at = (share) => sim.inletJump(share * top, { dt });
-      for (const sh of [0.8, 0.85]) { const q = at(sh); assert.ok(q.takeoff, `${sh} took off`); assert.equal(q.wet, true, `${sh} at 1/${Math.round(1 / dt)}: lands wet (${q.past} m)`); }
+      for (const sh of [0.8]) { const q = at(sh); assert.ok(q.takeoff, `${sh} took off`); assert.equal(q.wet, true, `${sh} at 1/${Math.round(1 / dt)}: lands wet (${q.past} m)`); }
       const q = at(0.92); assert.equal(q.wet, false, `0.92 at 1/${Math.round(1 / dt)}: lands dry (${q.past} m)`); assert.ok(q.boost, 'with a boost');
     }
   } finally { restore(); }
 });
-test('the exit jump (lagoon-v2): from the hairpin\'s exit at 0 m/s the car wades, at 20 m/s it clears with a boost, at 1/60 and 1/30', { skip: V3 }, async () => {
+// v3's run-up (Lagoon v3 Task 4's ruling): tarmac from T9's exit, 26 m to the lip, enough to reach the inlet's 92% from rest
+test('the exit jump (lagoon-v3): from T9\'s exit on tarmac the car clears the inlet dry from any speed, 0 m/s included, at 1/60 and 1/30', async () => {
   const { sim, restore } = await lagoonSim();
   try {
     const walls = sim.colliders.length;
-    for (const dt of [1 / 60, 1 / 30]) {
-      const fps = `1/${Math.round(1 / dt)}`;
-      const slow = sim.exitJump(0, { dt });
-      assert.equal(slow.wet, true, `from 0 at ${fps}: wet (lip ${slow.lip}, ${slow.past} m)`);
-      const fast = sim.exitJump(20, { dt });
-      assert.equal(fast.wet, false, `from 20 at ${fps}: dry (lip ${fast.lip}, ${fast.past} m)`); assert.ok(fast.boost, `from 20 at ${fps}: a boost`);
-      assert.ok(fast.lip < 30.5, `from 20 at ${fps}: take-off at ${fast.lip} m/s, under 30.5`);
+    for (const dt of [1 / 60, 1 / 30]) for (const v0 of [0, 10, 20]) {
+      const q = sim.exitJump(v0, { dt }), at = `from ${v0} at 1/${Math.round(1 / dt)}`;
+      assert.ok(q.lip >= 0.92 * sim.physics.tarmac.top, `${at}: take-off at ${q.lip} m/s`);
+      assert.equal(q.wet, false, `${at}: dry (${q.past} m past the lip)`);
     }
     assert.equal(sim.colliders.length, walls, 'the walls are put back after the jump check');
   } finally { restore(); }
 });
-test('the recorded exit sweep: the lip 10 m past the walls\' end (Ben\'s LIP_FROM_EXIT, 6 Nov 2026)', { skip: V3 }, () => {
-  const res = JSON.parse(readFileSync('tools/lapsim/results/lagoon.json', 'utf8'));
-  assert.ok(res.inlet?.exit, 'results/lagoon.json records inlet.exit');
-  assert.equal(res.inlet.exit.from, lagoonDef.walls[0].to);
-  assert.ok(Math.abs(res.inlet.exit.lipDist - 10) <= 0.5, `lipDist ${res.inlet.exit.lipDist}`);
-  assert.deepEqual(res.inlet.exit.sweep.map((sw) => sw.dt), ['1/60', '1/30']);
-  for (const sw of res.inlet.exit.sweep) assert.deepEqual(sw.runs.map((q) => q.v0), [0, 5, 8, 10, 12, 15, 20, 23]);
+test('the recorded exit sweep starts at T9\'s walls\' end, 26 m before the lip, and lands dry from every speed', () => {
+  assert.ok(lagoonRes?.inlet?.exit, 'results/lagoon.json records inlet.exit');
+  const { exit } = lagoonRes.inlet, ramp = lagoonDef.ramps[0];
+  assert.equal(exit.from, runUpWall().to);
+  assert.ok(Math.abs(exit.lipDist - (ramp.s + ramp.length - runUpWall().to)) <= 0.5, `lipDist ${exit.lipDist}`);
+  assert.deepEqual(exit.sweep.map((sw) => sw.dt), ['1/60', '1/30']);
+  for (const sw of exit.sweep) { assert.deepEqual(sw.runs.map((q) => q.v0), [0, 5, 8, 10, 12, 15, 20, 23]); assert.equal(sw.wadesUpTo, null, `${sw.dt}: never wades`); }
 });
-test('the back arc (lagoon-v2): the line steers through the kink clean, and the brow holds it 1.5 m up at the crest\'s peak', { skip: V3 }, async () => {
+// The simulator sets the car down on the ground where it starts: on the hill too (it set y only on a bridge deck, so a lap or a
+// jump check started up the Lagoon v3's hill began under the ground and was flung into the air)
+test('a lap, an inlet check or an exit check started on the hill starts on the ground, not under it', async () => {
   const { sim, T, restore } = await lagoonSim();
   try {
-    const t = sim.track, r = lagoonRun(sim), P = r.path, k = t.walls[3];
-    const kink = P.filter((p) => p[1] >= k.from && p[1] <= k.to), lat = kink.map((p) => p[2]);
-    assert.ok(Math.max(...lat) - Math.min(...lat) >= 3, `the line's offset across the kink spans ${(Math.max(...lat) - Math.min(...lat)).toFixed(1)} m`);
-    assert.equal(r.wallHits, 0, 'no wall hits, the kink included');
-    // At the crest's peak the line is on the brow: the ground under it (the car's y, or less if it is airborne) 1.5 m or more
-    // above the same spot with the crest taken away (the flat grass). A line round the crest's shoulder fails this.
-    const [lift] = t.lifts, peak = (lift.from + lift.to) / 2;
-    const row = P.filter((p) => p[1] >= lift.from && p[1] < lift.to).reduce((b, p) => (Math.abs(p[1] - peak) < Math.abs(b[1] - peak) ? p : b));
-    // The flat is the venue page's ground with the crest taken away, at the same point in the venue frame
-    const { venueEntry } = await import('../ecosystem/js/entries.js');
-    const { worldToTrace } = await import('../ecosystem/js/track-math.js');
-    const up = T.groundHeight(row[7], row[8]), [, vx, vz] = worldToTrace(t, [0, row[7], row[8], 0]);
-    T.configureTerrain(venueEntry({ ...lagoonDef, lifts: [] }, { slug: 'lagoon' }).terrain);
-    const flat = T.groundHeight(vx, vz);
-    assert.ok(up - flat >= 1.5, `the brow holds the line ${(up - flat).toFixed(2)} m above the flat at s ${row[1]} (offset ${row[2]} m)`);
+    for (const s of [217, 300, 497]) {
+      const r = sim.runLap(() => 0, { startBack: sim.LEN - s, startSpeed: 0, maxT: 0.1, logAll: true }), p = r.path[0];
+      assert.ok(T.groundHeight(p[7], p[8]) > 0.1, `the hill lifts s ${s}`);
+      assert.ok(Math.abs(p[11] - T.groundHeight(p[7], p[8])) < 0.05 && !p[5], `s ${s}: y ${p[11]} on the ground, not in the air`);
+    }
+    const q = sim.inletJump(0.8 * sim.physics.tarmac.top); // from T9's exit, where the ground is still 0.2 m up
+    assert.ok(q.past > 0, `the take-off is the ramp's, not the start's (${q.past} m past the lip)`);
+  } finally { restore(); }
+});
+// Review Focus 2: the brow at s 217 runs straight into Turn 5. A car 5 m/s faster than the floor line over it (the line's own
+// steering and throttle) never sinks into the ground and never goes NaN; if it misses Turn 5 it ends at rest, on the ground.
+test('the brow: 5 m/s over the floor line, the car stays on or over the ground, nothing is NaN, and a missed Turn 5 ends at rest on the ground', async () => {
+  const { sim, T, restore } = await lagoonSim();
+  try {
+    const brow = lagoonDef.profile.reduce((b, k) => (k[1] > b[1] ? k : b))[0], from = brow - 20;
+    const base = lagoonRun(sim).path.reduce((b, p) => (Math.abs(p[1] - from) < Math.abs(b[1] - from) ? p : b));
+    const fast = { startBack: sim.LEN - from, startSpeed: base[3] + 5, maxT: 6, logAll: true };
+    const check = (r, label) => {
+      for (const p of r.path) {
+        assert.ok(p.every((v) => Number.isFinite(v)), `${label}: a finite frame at s ${p[1]}`);
+        const g = T.groundHeight(p[7], p[8]);
+        assert.ok(p[11] >= g - 0.05, `${label}: y ${p[11]} under the ground ${g.toFixed(2)} at s ${p[1]}`);
+      }
+    };
+    const r = lagoonRun(sim, fast); check(r, 'driving on');
+    const t5 = r.path.filter((p) => p[1] >= 218 && p[1] <= 243);
+    const missed = !t5.length || t5.some((p) => Math.abs(p[2]) > sim.track.half + 1);
+    if (missed) { // lift at the brow and let it run out: it ends at rest, on the ground
+      const out = lagoonRun(sim, { ...fast, thrFn: (s) => (s > brow - 1 && s < brow + 200 ? 0 : 1), maxT: 20 }); check(out, 'coasting off');
+      const end = out.path.at(-1);
+      assert.ok(end[3] < 0.5, `at rest (${end[3]} m/s)`); assert.ok(Math.abs(end[11] - T.groundHeight(end[7], end[8])) < 0.05, 'on the ground');
+    }
+    // and the crest holds the car down even then: no frame in the air over the brow (the lap review meets no brow airtime;
+    // a profile that launches the car here is a change to look at, Lagoon v3 Task 5 ruling)
+    assert.equal(r.path.filter((p) => p[5] && p[1] >= brow - 15 && p[1] <= brow + 25).length, 0, 'no air over the brow');
+    console.log(`# the brow at ${base[3] + 5} m/s: Turn 5 ${missed ? 'missed' : 'made'}`);
+  } finally { restore(); }
+});
+// The floor lap as the page would post it (post-body.mjs postedLap), kept as the Lagoon v3 ghost fixture. It carries no throttle,
+// so unlike the Raceway's ghosts it cannot be re-driven flat out (the Corkscrew needs lifts): it is checked as the floor lap
+// itself, its time and splits the results file's and every sample where the floor run was at that time, within 7.5 cm (a
+// trace stores its coordinates to 0.1 m: half of that in x and z is 7.1 cm)
+test('the Lagoon v3 floor ghost is the floor lap as posted: its time, its splits, and its trace on the floor run', async () => {
+  const g = JSON.parse(readFileSync(`qa/fixtures/lapsim/ghost-lagoon-v3-${lagoonRes.floorMs}.json`, 'utf8')).ghost;
+  assert.equal(g.ms, lagoonRes.floorMs); assert.deepEqual(g.splits, lagoonRes.splits.slice(0, -1));
+  const { traceToWorld } = await import('../ecosystem/js/track-math.js');
+  const { sim, restore } = await lagoonSim();
+  try {
+    const P = lagoonRun(sim).path;
+    let worst = 0;
+    for (const q of g.trace) {
+      const [, x, z] = traceToWorld(sim.track, q), row = P.reduce((b, p) => (Math.abs(p[0] - q[0]) < Math.abs(b[0] - q[0]) ? p : b));
+      if (Math.abs(row[0] - q[0]) < 9) worst = Math.max(worst, Math.hypot(row[7] - x, row[8] - z));
+    }
+    assert.ok(g.trace.length > 150 && worst < 0.075, `${g.trace.length} samples, worst ${worst.toFixed(3)} m off the floor run`);
   } finally { restore(); }
 });
 
@@ -254,32 +300,14 @@ test('Circuito Enzo: a lap started on the deck starts on it, and one started und
   } finally { restore(); }
 });
 
-// The difficulty targets (tools/lapsim/targets.mjs, design 7.3), on the Lagoon's floor line: the reference Circuito Enzo is
-// held to (design 7.7). It misses all three as the design words them; results/targets.md records it.
-test('lapTargets on the Lagoon: centreline 2.868 s off, one place (Turn 1) that costs, no ramp-and-lift', { skip: V3 }, async () => {
-  const { lapTargets } = await import('../tools/lapsim/targets.mjs');
-  const { sim, restore } = await lagoonSim();
-  try {
-    const T = lapTargets(sim, lagoonLine, { repairIters: 150 });
-    assert.equal(T.lineMs, 29694); assert.equal(T.wallHits, 0);
-    assert.equal(T.centrelineGap, 2.868);
-    assert.equal(T.places.length, 1); assert.equal(T.liftPlaces, 1);
-    const [p] = T.places;
-    assert.ok(p.from <= 140 && p.to >= 160, `Turn 1, s ${p.from} to ${p.to}`);
-    assert.equal(p.flat, '+1 hits'); assert.ok(p.repaired > 1000, `held flat even after a climb it costs (${p.repaired})`);
-    assert.equal(p.centreline, false, 'the centreline needs it too');
-    assert.ok(Math.abs(T.ramp - 197.9) < 0.1, 'it flies off the inlet ramp'); assert.equal(T.usesRampAndLift, false);
-    assert.equal(T.minSpeed, 23.1); assert.equal(T.longestLift, 1.37);
-  } finally { restore(); }
-});
 test('opt.mjs climb: keepOn holds the throttle on there, whatever the moves', async () => {
   const { climb } = await import('../tools/lapsim/opt.mjs');
   const { sim, restore } = await lagoonSim();
   try {
-    const keepOn = [20, 21, 22, 23, 24, 25, 26, 27, 28];
+    const i = lagoonLine.thr.findIndex((v) => v === 0), keepOn = Array.from({ length: 9 }, (_, k) => i + k); // the line's first lift and on
     const r = climb(sim, { ctrl: lagoonLine.ctrl, thr: lagoonLine.thr, DS: lagoonLine.DS, look: lagoonLine.look }, { rng: 3, iters: 60, keepOn });
     assert.ok(keepOn.every((k) => r.thr[k] === 1), 'held on');
-    assert.ok(lagoonLine.thr.slice(20, 29).some((v) => v === 0), 'the line lifts there');
+    assert.ok(i >= 0, 'the line lifts there');
   } finally { restore(); }
 });
 

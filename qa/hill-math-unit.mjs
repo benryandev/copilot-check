@@ -95,6 +95,26 @@ test('two hills whose fades nearly meet join in one slope: no ditch held at 0 be
   assert.ok(h.lift(0, 0) > 3, `the middle stays up (${h.lift(0, 0).toFixed(2)}), not a ditch at 0`);
 });
 
+// Two pieces of road 21 m apart (centre to centre) at heights 2.5 m apart: held 10.5 m either side of each (half + 3 + 1.5),
+// the two held strips met and the whole 2.5 m fell in a metre between them (the Lagoon v3's T8, whose legs diverge 21 m apart
+// at 3.5 and 1 m: 0.85 m in 0.5 m, Lagoon v3 Task 5, 18 Dec 2026). Near another piece of road only the road and a metre beside
+// it are held, so the ground between is one slope.
+test('two pieces of road 21 m apart at different heights: the ground between them is one slope, no step over 0.2 m in 0.25 m', () => {
+  const pts = [], r = 10.5;
+  for (let x = -60; x < 60; x++) pts.push([x, -r]);
+  for (let k = 0; k < 33; k++) { const a = -Math.PI / 2 + (Math.PI * k) / 33; pts.push([60 + r * Math.cos(a), r * Math.sin(a)]); }
+  for (let x = 60; x > -60; x--) pts.push([x, r]);
+  for (let k = 0; k < 33; k++) { const a = Math.PI / 2 + (Math.PI * k) / 33; pts.push([-60 + r * Math.cos(a), r * Math.sin(a)]); }
+  const L = pts.length, h = buildHill({ pts, len: L, half: HALF, profile: [[0, 0], [120, 0], [153, 2.5], [273, 2.5], [L, 0]], fade: FADE });
+  let worst = 0, at = null;
+  for (let x = -40; x <= 40; x += 0.25) for (let z = -r; z < r; z += 0.25) {
+    const e = Math.abs(h.lift(x, z + 0.25) - h.lift(x, z));
+    if (e > worst) { worst = e; at = [x, z]; }
+  }
+  assert.ok(worst <= 0.2, `step ${worst.toFixed(3)} m at ${at}`);
+  assert.ok(Math.abs(h.lift(0, -r) - 0) < 0.05 && Math.abs(h.lift(0, r) - 2.5) < 0.05, 'each road at its own height');
+});
+
 test('no lift over water, and the shore meets it at a slope under the limit', () => {
   for (let a = 0; a < 2 * Math.PI; a += 0.3) for (const r of [0, 3, 7.5]) assert.equal(hill.lift(POND.c[0] + r * Math.cos(a), POND.c[1] + r * Math.sin(a)), 0);
   assert.ok(hill.lift(0, 52 - 8 - 6) > 0.3, 'the hill comes down to the pond, it does not stop short');

@@ -81,76 +81,76 @@
  },
  "lagoon floor": {
   "sampling": {
-   "n": 592,
-   "sumBound": 39762.66666666668,
-   "sumValue": 29600,
+   "n": 432,
+   "sumBound": 29015.999999999916,
+   "sumValue": 21600,
    "excess": 0
   },
   "gates": {
-   "n": 12,
-   "sumBound": 1.1075809421128227,
-   "sumValue": -31.061067506671954,
-   "excess": -0.062
+   "n": 11,
+   "sumBound": 1.0666914706341284,
+   "sumValue": -50.29937282943545,
+   "excess": -0.615
   },
   "splits": {
-   "n": 11,
-   "sumBound": 72.02760992588239,
-   "sumValue": 7.5294394689226465,
-   "excess": -5.155
+   "n": 10,
+   "sumBound": 64.03130790730435,
+   "sumValue": 7.592047004889082,
+   "excess": -4.072
   },
   "corridor": {
-   "n": 298,
-   "sumBound": 1788,
-   "sumValue": 1471.4283522024136,
-   "excess": 9.42
+   "n": 218,
+   "sumBound": 1308,
+   "sumValue": 512.1730676316519,
+   "excess": 0.789
   },
   "solids": {
-   "n": 6,
-   "sumBound": 5.36480117603169,
-   "sumValue": 0.06256515129937079,
-   "excess": -0.862
+   "n": 9,
+   "sumBound": 9.240315032368935,
+   "sumValue": 0.18755007699824788,
+   "excess": -0.827
   },
   "speed": {
    "n": 1,
-   "sumBound": 24.614974746830352,
-   "sumValue": 24.356952917330926,
-   "excess": -0.258
+   "sumBound": 30.9242135623733,
+   "sumValue": 30.06659275674565,
+   "excess": -0.858
   },
   "accel": {
-   "n": 151,
-   "sumBound": 2761.5778455083505,
-   "sumValue": 116.31274737066957,
-   "excess": -0.794
+   "n": 93,
+   "sumBound": 2910.2432799372996,
+   "sumValue": 362.6939979439247,
+   "excess": -0.991
   },
   "brake": {
-   "n": 63,
-   "sumBound": 2843.941240678616,
-   "sumValue": 37.084449701482654,
-   "excess": -34.835
+   "n": 40,
+   "sumBound": 1769.6240791668058,
+   "sumValue": 91.85468718388607,
+   "excess": -30.205
   },
   "turning": {
-   "n": 1766,
-   "sumBound": 4371.281695156027,
-   "sumValue": 789.1410106124712,
-   "excess": -0.381
+   "n": 1286,
+   "sumBound": 2557.6256499356205,
+   "sumValue": 1116.997958338533,
+   "excess": -0.022
   },
   "heading": {
-   "n": 253,
-   "sumBound": 24.031323378027857,
-   "sumValue": 3.3956038204843324,
-   "excess": -0.054
+   "n": 199,
+   "sumBound": 18.402764331263935,
+   "sumValue": 2.8367019101620787,
+   "excess": -0.046
   },
   "envelope": {
-   "n": 298,
-   "sumBound": 8020.970905403895,
-   "sumValue": 801.2084351079263,
+   "n": 218,
+   "sumBound": 6463.581666113251,
+   "sumValue": 656.7548318527652,
    "excess": 0
   },
   "entry": {
    "n": 0,
-   "sumBound": 30,
-   "sumValue": 30,
-   "excess": -30
+   "sumBound": 35.304999999999644,
+   "sumValue": 31.252091501497677,
+   "excess": -35.304999999999644
   },
   "verdict": {
    "n": 1,
@@ -387,72 +387,72 @@
    "excess": 0
   }
  },
- "Lagoon top 30.091": {
+ "stop on tarmac (Lagoon s 40)": {
   "sampling": {
-   "n": 564,
-   "sumBound": 37881.99999999998,
-   "sumValue": 28200,
+   "n": 670,
+   "sumBound": 45001.66666666677,
+   "sumValue": 33500,
    "excess": 0
   },
   "gates": {
-   "n": 12,
-   "sumBound": 1.0995335048846047,
-   "sumValue": -46.50063656202845,
-   "excess": -0.142
+   "n": 11,
+   "sumBound": 0.9854333933795334,
+   "sumValue": -69.53036206415504,
+   "excess": -2.297
   },
   "splits": {
-   "n": 11,
-   "sumBound": 74.61669134057215,
-   "sumValue": 10.726751874205547,
-   "excess": -4.519
+   "n": 10,
+   "sumBound": 81.61244690274776,
+   "sumValue": 15.022882829050104,
+   "excess": -4.446
   },
   "corridor": {
-   "n": 284,
-   "sumBound": 1704,
-   "sumValue": 939.8751384984404,
-   "excess": 3.422
+   "n": 337,
+   "sumBound": 2022,
+   "sumValue": 229.7980145794371,
+   "excess": 0.354
   },
   "speed": {
    "n": 1,
-   "sumBound": 31.529494450321792,
-   "sumValue": 30.950557018993038,
-   "excess": -0.579
+   "sumBound": 30.892410082045444,
+   "sumValue": 30.413812651491128,
+   "excess": -0.479
   },
   "accel": {
-   "n": 147,
-   "sumBound": 2827.766029813812,
-   "sumValue": 88.09873027099184,
-   "excess": -0.787
+   "n": 150,
+   "sumBound": 4247.955839603811,
+   "sumValue": 821.1623268108982,
+   "excess": -1.257
   },
   "brake": {
-   "n": 69,
-   "sumBound": 2898.5652260370407,
-   "sumValue": 34.10769150696785,
-   "excess": -34.795
+   "n": 134,
+   "sumBound": 5508.209457775652,
+   "sumValue": 650.6806358045219,
+   "excess": -8.384
   },
   "turning": {
-   "n": 1434,
-   "sumBound": 3348.225786708445,
-   "sumValue": 568.1246196526041,
-   "excess": -0.322
+   "n": 1998,
+   "sumBound": 3995.4709097791724,
+   "sumValue": 1334.4359163105698,
+   "excess": -0.184
   },
   "heading": {
-   "n": 276,
-   "sumBound": 27.02692881007679,
-   "sumValue": 3.7146105916876775,
-   "excess": -0.05
+   "n": 325,
+   "sumBound": 41.927414500357585,
+   "sumValue": 6.757628397881054,
+   "excess": -0.041
   },
   "envelope": {
-   "n": 284,
-   "sumBound": 7586.641838509528,
-   "sumValue": 805.2336859834746,
+   "n": 337,
+   "sumBound": 7441.429887442976,
+   "sumValue": 772.234246718186,
    "excess": 0
   },
   "entry": {
    "n": 0,
-   "sumBound": 30,
-   "sumValue": 30,
-   "excess": -30
+   "sumBound": 34.70699999999941,
+   "sumValue": 31.489451762711926,
+   "excess": -34.70699999999941
   },
   "verdict": {
    "n": 1,
@@ -461,158 +461,72 @@
    "excess": 0
   }
  },
- "stop on tarmac (Lagoon s 60)": {
+ "stop on dirt (Lagoon s 355)": {
   "sampling": {
-   "n": 628,
-   "sumBound": 42180.66666666672,
-   "sumValue": 31400,
+   "n": 560,
+   "sumBound": 37613.33333333331,
+   "sumValue": 28000,
    "excess": 0
   },
   "gates": {
-   "n": 12,
-   "sumBound": 1.0904096483569785,
-   "sumValue": -31.43134473785008,
-   "excess": -0.107
+   "n": 11,
+   "sumBound": 1.070288933600261,
+   "sumValue": -65.2507551862802,
+   "excess": -2.254
   },
   "splits": {
-   "n": 11,
-   "sumBound": 71.28850860860922,
-   "sumValue": 10.899696547527128,
-   "excess": -3.897
+   "n": 10,
+   "sumBound": 73.05035586823853,
+   "sumValue": 9.092699045330392,
+   "excess": -4.87
   },
   "corridor": {
-   "n": 316,
-   "sumBound": 1896,
-   "sumValue": 1514.1994050512637,
-   "excess": 9.408
-  },
-  "solids": {
-   "n": 4,
-   "sumBound": 3.6253386273982278,
-   "sumValue": 0.08361161905366243,
-   "excess": -0.874
+   "n": 282,
+   "sumBound": 1692,
+   "sumValue": 303.8708647240986,
+   "excess": 0.533
   },
   "speed": {
    "n": 1,
-   "sumBound": 24.357671139599137,
-   "sumValue": 24.193236512006933,
-   "excess": -0.164
+   "sumBound": 30.444437274069752,
+   "sumValue": 30.178593122732877,
+   "excess": -0.266
   },
   "accel": {
-   "n": 157,
-   "sumBound": 2875.593698129128,
-   "sumValue": 414.3712822040164,
-   "excess": -0.761
+   "n": 115,
+   "sumBound": 3416.415663355398,
+   "sumValue": 789.0691774591153,
+   "excess": -1.475
   },
   "brake": {
-   "n": 73,
-   "sumBound": 3234.423240112215,
-   "sumValue": 332.80149499981417,
-   "excess": -1.563
+   "n": 106,
+   "sumBound": 4551.520076160971,
+   "sumValue": 602.3087124683552,
+   "excess": -15.478
   },
   "turning": {
-   "n": 1874,
-   "sumBound": 4593.618878910535,
-   "sumValue": 801.3038932233195,
-   "excess": -0.402
+   "n": 1668,
+   "sumBound": 3232.9136562500626,
+   "sumValue": 1360.3292979561313,
+   "excess": -0.111
   },
   "heading": {
-   "n": 265,
-   "sumBound": 26.217073954172164,
-   "sumValue": 3.729823813787689,
-   "excess": -0.055
+   "n": 271,
+   "sumBound": 27.614307481390124,
+   "sumValue": 4.126170057783454,
+   "excess": -0.053
   },
   "envelope": {
-   "n": 316,
-   "sumBound": 8104.843164649781,
-   "sumValue": 810.2513693581155,
+   "n": 282,
+   "sumBound": 7411.91755182182,
+   "sumValue": 762.053821572104,
    "excess": 0
   },
   "entry": {
    "n": 0,
-   "sumBound": 30,
-   "sumValue": 30,
-   "excess": -30
-  },
-  "verdict": {
-   "n": 1,
-   "sumBound": 0,
-   "sumValue": 0,
-   "excess": 0
-  }
- },
- "stop on dirt (Lagoon s 650)": {
-  "sampling": {
-   "n": 626,
-   "sumBound": 42046.33333333339,
-   "sumValue": 31300,
-   "excess": 0
-  },
-  "gates": {
-   "n": 12,
-   "sumBound": 1.1043270121888753,
-   "sumValue": -30.944011677194208,
-   "excess": -0.062
-  },
-  "splits": {
-   "n": 11,
-   "sumBound": 73.07688068857009,
-   "sumValue": 8.430469967155659,
-   "excess": -5.155
-  },
-  "corridor": {
-   "n": 315,
-   "sumBound": 1890,
-   "sumValue": 1499.2466593350796,
-   "excess": 9.42
-  },
-  "solids": {
-   "n": 6,
-   "sumBound": 5.367803779069056,
-   "sumValue": 0.06256515129937079,
-   "excess": -0.862
-  },
-  "speed": {
-   "n": 1,
-   "sumBound": 30.35837824638055,
-   "sumValue": 30.195972878354866,
-   "excess": -0.162
-  },
-  "accel": {
-   "n": 158,
-   "sumBound": 2864.723878632485,
-   "sumValue": 350.66358022940676,
-   "excess": -0.794
-  },
-  "brake": {
-   "n": 75,
-   "sumBound": 3301.4545433343987,
-   "sumValue": 274.1034032587107,
-   "excess": -4.162
-  },
-  "turning": {
-   "n": 1868,
-   "sumBound": 4546.080329873613,
-   "sumValue": 791.3596287741051,
-   "excess": -0.381
-  },
-  "heading": {
-   "n": 260,
-   "sumBound": 26.07865479991042,
-   "sumValue": 4.036954785377897,
-   "excess": -0.054
-  },
-  "envelope": {
-   "n": 315,
-   "sumBound": 8085.518748421407,
-   "sumValue": 807.6861612293587,
-   "excess": 0
-  },
-  "entry": {
-   "n": 0,
-   "sumBound": 30,
-   "sumValue": 30,
-   "excess": -30
+   "sumBound": 34.62599999999933,
+   "sumValue": 31.489451762711926,
+   "excess": -34.62599999999933
   },
   "verdict": {
    "n": 1,
@@ -775,78 +689,78 @@
    "excess": 0
   }
  },
- "scrape (Lagoon esses)": {
+ "scrape (Lagoon Corkscrew)": {
   "sampling": {
-   "n": 604,
-   "sumBound": 40568.66666666669,
-   "sumValue": 30200,
+   "n": 610,
+   "sumBound": 40971.6666666667,
+   "sumValue": 30500,
    "excess": 0
   },
   "gates": {
-   "n": 12,
-   "sumBound": 1.1381383539656913,
-   "sumValue": -31.057287203211402,
-   "excess": -0.062
+   "n": 11,
+   "sumBound": 1.0698136105330427,
+   "sumValue": -58.376067915592905,
+   "excess": -2.254
   },
   "splits": {
-   "n": 11,
-   "sumBound": 76.80774410015049,
-   "sumValue": 13.838590423945789,
-   "excess": -4.352
+   "n": 10,
+   "sumBound": 77.64156580925221,
+   "sumValue": 11.284287217652036,
+   "excess": -3.423
   },
   "corridor": {
-   "n": 304,
-   "sumBound": 1824,
-   "sumValue": 1502.9308669448455,
-   "excess": 9.42
+   "n": 307,
+   "sumBound": 1842,
+   "sumValue": 639.0846248604067,
+   "excess": 0.533
   },
   "solids": {
-   "n": 33,
-   "sumBound": 25.880124541506525,
-   "sumValue": 1.2431568815574325,
-   "excess": -0.475
+   "n": 10,
+   "sumBound": 2.8643774468278824,
+   "sumValue": 0.1667728945320448,
+   "excess": -0.134
   },
   "speed": {
    "n": 1,
-   "sumBound": 30.35837824638055,
-   "sumValue": 30.195972878354866,
-   "excess": -0.162
+   "sumBound": 30.274672283774613,
+   "sumValue": 30.12576984789811,
+   "excess": -0.149
   },
   "accel": {
-   "n": 159,
-   "sumBound": 2905.6750454069283,
-   "sumValue": 220.0528022152047,
-   "excess": -0.794
+   "n": 134,
+   "sumBound": 3797.0139022193034,
+   "sumValue": 667.220029403926,
+   "excess": -1.363
   },
   "brake": {
-   "n": 64,
-   "sumBound": 2896.6443827806793,
-   "sumValue": 38.14291986444859,
-   "excess": -34.835
+   "n": 81,
+   "sumBound": 3525.251886123738,
+   "sumValue": 261.28563653759534,
+   "excess": -29.979
   },
   "turning": {
-   "n": 1802,
-   "sumBound": 4484.984459619976,
-   "sumValue": 878.7480517123836,
-   "excess": -0.122
+   "n": 1818,
+   "sumBound": 3988.9128166995047,
+   "sumValue": 1369.7389706639174,
+   "excess": -0.111
   },
   "heading": {
-   "n": 255,
-   "sumBound": 24.271096697349325,
-   "sumValue": 3.386851531631789,
-   "excess": -0.055
+   "n": 271,
+   "sumBound": 30.22329073261674,
+   "sumValue": 4.727777055743463,
+   "excess": -0.053
   },
   "envelope": {
-   "n": 304,
-   "sumBound": 8118.033047285209,
-   "sumValue": 811.0424680365944,
+   "n": 307,
+   "sumBound": 7463.104257102718,
+   "sumValue": 768.5613203902565,
    "excess": 0
   },
   "entry": {
    "n": 0,
-   "sumBound": 30,
-   "sumValue": 30,
-   "excess": -30
+   "sumBound": 34.74299999999937,
+   "sumValue": 31.489451762711926,
+   "excess": -34.74299999999937
   },
   "verdict": {
    "n": 1,

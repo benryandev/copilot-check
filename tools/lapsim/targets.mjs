@@ -21,7 +21,9 @@ export const NOISE_MS = 50;
  * - liftPlaces: the places that cost;
  * - usesRampAndLift: the line flies off a ramp and one of the places that cost is one the centreline copes with (a lift the
  *   obvious line does not need);
- * - minSpeed (m/s) and longestLift (s, the longest unbroken run of throttle-off frames): the "not tedious" numbers.
+ * - minSpeed (m/s) and longestLift (s, the longest unbroken run of throttle-off frames): the "not tedious" numbers;
+ * - longestFlatOut (s): the longest unbroken run of full-throttle frames, the spec's "no stretch flat out for more than about
+ *   4 s" (Lagoon v3, 18 Dec 2026).
  * The repair climbs move within `clamp` m of the centreline: the corridor the line was searched in (line.clamp, 18 when the
  * line does not say), so a repair never pulls a wide line back inside a narrower corridor. */
 export function lapTargets(sim, line, { repairIters = REPAIR_ITERS, clamp = line.clamp ?? 18 } = {}) {
@@ -61,8 +63,8 @@ export function lapTargets(sim, line, { repairIters = REPAIR_ITERS, clamp = line
     };
   });
   const P = best.path;
-  let longest = 0, cur = 0;
-  for (const p of P) { cur = p[9] ? 0 : cur + 1; longest = Math.max(longest, cur); }
+  let longest = 0, cur = 0, flat = 0, on = 0;
+  for (const p of P) { cur = p[9] ? 0 : cur + 1; longest = Math.max(longest, cur); on = p[9] ? on + 1 : 0; flat = Math.max(flat, on); }
   const ramp = (track.ramps ?? []).find((r) => P.some((p) => p[5] && inWin(p[1], r.s, r.s + r.length + 40)));
   const counted = places.filter((p) => p.costs);
   return {
@@ -71,6 +73,6 @@ export function lapTargets(sim, line, { repairIters = REPAIR_ITERS, clamp = line
     centrelineGap: cl.valid ? +((cl.ms - best.ms) / 1000).toFixed(3) : "invalid",
     places, liftPlaces: counted.length,
     ramp: ramp ? ramp.s : null, usesRampAndLift: !!ramp && counted.some((p) => p.centreline),
-    minSpeed: +Math.min(...P.map((p) => p[3])).toFixed(1), longestLift: +((longest * 1) / 60).toFixed(2),
+    minSpeed: +Math.min(...P.map((p) => p[3])).toFixed(1), longestLift: +((longest * 1) / 60).toFixed(2), longestFlatOut: +(flat / 60).toFixed(2),
   };
 }

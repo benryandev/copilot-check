@@ -28,6 +28,8 @@ const LEVELS = [[4, 300], [2, 120], [1, 80]]; // cell multiples and their relaxa
 const OMEGA = 1.85; // over-relaxation
 const OPEN = 8; // metres: past reach, a strip narrower than twice this between two fades is not held at 0 (openCountry)
 const TAU = 0.25; // metres: the held cells' soft nearest (see the second stamp)
+const APART = 6; // metres: a shoulder is held only where no other piece of the road comes within keep + this (see `other`)
+const PIECE = 21; // metres along the lap: samples further than this from a cell's nearest one are another piece of the road
 
 /**
  * The hillside of a profiled track.
@@ -73,6 +75,23 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
         sumW[k] += w; sumH[k] += w * hs[i];
       }
     }
+    // The distance from each shoulder cell (past the road and a metre) to another piece of the road: a sample more than PIECE m
+    // along the lap from the cell's nearest one. Where it is under keep + APART the shoulder is left free, not held: two
+    // pieces of road close together at different heights (the Lagoon v3's T8 legs, 21 m apart at 3.5 and 1 m) then meet in one
+    // slope between their verges, where held shoulders met in a step (17 Dec: 0.85 m in 0.5 m).
+    const verge = half + 1, other = new Float64Array(nx * nz).fill(Infinity), ro = Math.ceil((keep + APART + cs) / cs);
+    for (let i = 0; i < n; i++) {
+      const [px, pz] = pts[i], ci = Math.round((px - x0) / cs), cj = Math.round((pz - z0) / cs);
+      for (let a = Math.max(0, ci - ro); a <= Math.min(nx - 1, ci + ro); a++) for (let b = Math.max(0, cj - ro); b <= Math.min(nz - 1, cj + ro); b++) {
+        const k = a * nz + b;
+        if (dist[k] <= verge || dist[k] > keep) continue;
+        const g = Math.abs(i - near[k]);
+        if (Math.min(g, n - g) * (len / n) <= PIECE) continue;
+        const dx = x0 + a * cs - px, dz = z0 + b * cs - pz, d2 = dx * dx + dz * dz;
+        if (d2 < other[k]) other[k] = d2;
+      }
+    }
+    const lone = (keep + APART) ** 2;
     // Past reach the ground is held at 0 only in open country: within OPEN of a cell at least OPEN past reach (a
     // morphological opening of the past-reach cells). A strip narrower than 2 × OPEN between two hills' fades stays free,
     // so the two slopes join over it; held at 0 it would be a thin line the soap film bunches against, a ditch with a steep
@@ -91,10 +110,10 @@ export function buildHill({ pts, len, half, profile, fade = 22, cell = 1, water 
       let w = false;
       if (wetC) for (let p = -1; p <= 1 && !w; p++) for (let q = -1; q <= 1 && !w; q++) { const a2 = a + p, b2 = b + q; w = a2 >= 0 && b2 >= 0 && a2 < nx && b2 < nz && wetC[a2 * nz + b2] === 1; }
       if (w || (d >= reach && open[k])) val[k] = 0;
-      else if (d <= keep) val[k] = sumH[k] / sumW[k];
+      else if (d <= verge || (d <= keep && other[k] >= lone)) val[k] = sumH[k] / sumW[k];
       else {
         free[k] = 1;
-        val[k] = prev ? prev(x, z) : hs[near[k]] * Math.max(0, 1 - (d - keep) / (reach - keep));
+        val[k] = prev ? prev(x, z) : hs[near[k]] * Math.min(1, Math.max(0, 1 - (d - keep) / (reach - keep)));
       }
     }
     for (let it = 0; it < sweeps; it++) {

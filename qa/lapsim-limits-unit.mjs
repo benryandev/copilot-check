@@ -8,9 +8,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { peakWindow, maxSpeedFor, postedLap, MAX_SPEED_MARGIN } from '../tools/lapsim/post-body.mjs';
 import { makeSim, trackForCli } from '../tools/lapsim/sim.mjs';
-import * as T from '../ecosystem/js/terrain.js';// lagoon-v3 (17 Dec 2026): the Lagoon's v2 lines, ghosts and laps do not drive the new layout; the tests that replay them are
-// skipped until Lagoon v3 Task 5 records the v3 floor line and re-pins them
-const V3 = 'lagoon-v3: re-recorded on the new layout in Lagoon v3 Task 5';
+import * as T from '../ecosystem/js/terrain.js';
 
 
 test('peakWindow: distance over time across about a second, as the worker windows it', () => {
@@ -26,16 +24,16 @@ test('peakWindow: distance over time across about a second, as the worker window
 
 test('maxSpeedFor: the average × 1.08, or the fastest second + 0.5 when that is higher, to 0.1', () => {
   assert.equal(MAX_SPEED_MARGIN, 0.5);
-  assert.equal(maxSpeedFor(28.55, 30.07), 30.8); // the Lagoon: the average binds
+  assert.equal(maxSpeedFor(28.55, 30.07), 30.8); // lagoon-v2's floor lap: the average binds
   assert.equal(maxSpeedFor(30, 35.88), 36.4); // a ramp's boost on tarmac: the peak binds
 });
 
 // Each floor line as recorded, re-driven, posted as the page posts it, and the rule applied to it
-const floors = { realfi: { file: 'line-realfi-22914.json', results: 'realfi' }, lagoon: { file: 'line-lagoon-29694.json', results: 'lagoon' } };
+const floors = { realfi: { file: 'line-realfi-22914.json', results: 'realfi' }, lagoon: { file: `line-lagoon-${JSON.parse(readFileSync('tools/lapsim/results/lagoon.json', 'utf8')).floorMs}.json`, results: 'lagoon' } };
 const enzoRes = JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8'));
 floors.enzo = { file: `line-enzo-${enzoRes.floorMs}.json`, results: 'enzo' };
 for (const [id, f] of Object.entries(floors)) {
-  test(`the rule on ${id}'s floor lap gives the maxSpeed its results file records`, { skip: id === 'lagoon' && V3 }, async () => {
+  test(`the rule on ${id}'s floor lap gives the maxSpeed its results file records`, async () => {
     const hub = T.terrainConfig();
     try {
       const track = await trackForCli(id), sim = await makeSim({ track }), line = JSON.parse(readFileSync(`qa/fixtures/lapsim/${f.file}`, 'utf8'));
@@ -52,7 +50,7 @@ for (const [id, f] of Object.entries(floors)) {
 test('the Raceway and the Lagoon keep their registry entries (the limits the worker enforces today)', () => {
   const reg = JSON.parse(readFileSync('ecosystem/tracks/tracks.json', 'utf8'));
   assert.equal(JSON.stringify(reg['realfi-v1']), JSON.stringify({ name: 'RealFi Raceway', checkpoints: [211, 300, 420, 500, 550], length: 642, minMs: 22138, maxSpeed: 29, segMaxSpeed: 36, note: 'pinned to the worker constants of 1 Nov 2026 until the optimiser-derived limits are adopted' }));
-  // lagoon-v2 retired 17 Dec 2026; lagoon-v3 is closed until the lap optimiser sets its floor (Lagoon v3 Task 5)
+  // lagoon-v2 retired 17 Dec 2026; lagoon-v3 opens on the floor the lap optimiser set (Lagoon v3 Task 5, 18 Dec 2026)
   assert.equal(reg['lagoon-v2'], undefined);
-  assert.equal(JSON.stringify(reg['lagoon-v3']), '{"name":"The Lagoon","checkpoints":[82,140,176,252,310,374,428,474,553,591],"length":636}');
+  assert.equal(JSON.stringify(reg['lagoon-v3']), '{"name":"The Lagoon","checkpoints":[82,140,176,252,310,374,434,484,570,608],"length":654,"minMs":21046,"maxSpeed":35.8,"segMaxSpeed":41.2}');
 });

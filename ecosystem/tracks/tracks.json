@@ -27,12 +27,15 @@
       252,
       310,
       374,
-      428,
-      474,
-      553,
-      591
+      434,
+      484,
+      570,
+      608
     ],
-    "length": 636
+    "length": 654,
+    "minMs": 21046,
+    "maxSpeed": 35.8,
+    "segMaxSpeed": 41.2
   },
   "realfi-v1": {
     "name": "RealFi Raceway",

@@ -333,3 +333,70 @@ speed; final review C1). On the 38.963 line: average 30.32 m/s (× 1.08 = 32.7),
 maxSpeed **36.3**. segMaxSpeed **43.9** (sector 7, the esses, 99 m in 2,593 ms: 38.2 m/s × 1.15; it was 42.4). minMs **37,794**,
 0.97 of the floor (the margin is the owner's and unchanged). The worker runs the floor lap through its own check
 (copilot-watch `test/floor-laps.test.js`).
+
+# The Lagoon v3: the difficulty targets (Lagoon v3 Task 5, 18 Dec 2026)
+
+The plan's targets for lagoon-v3: a floor of 22 to 28 s, at least four places where full throttle costs (`liftPlaces`), no
+full-throttle stretch over 4.5 s (`longestFlatOut`, new in `targets.mjs`: the spec's "no stretch flat out for more than about
+4 s"), the ramp taken and nothing under 8 m/s. Every floor here is at 1/60 with the world's solids in place.
+
+## Round 0: the sketch as Task 4 built it (lap 637.0 m)
+
+The centreline at full throttle is no lap (it meets the walls at T1), so the climb was seeded with the centreline lifted
+greedily before each place it went wrong (24.291 s). Before any climb could run, the centreline stopped dead at s 100: a
+15 m tyre-wall box across the road (`walls-math.js` grouped the end of one wall with the start of the next; fixed, the Raceway's
+and Circuito Enzo's walls unchanged).
+
+Three climbs of 4,000 (rng 11, 12, 13): 20.477, 20.487 and **20.388 s**, clean. Targets on the 20.388 line:
+
+| target | measured | plan |
+|---|---|---|
+| floor | 20.388 s | 22 to 28 s |
+| liftPlaces | 3 (the Pier hairpin, the summit hairpin, T10) | 4 or more |
+| longest full-throttle stretch | about 9 s, the summit (s 315) through the kink, the Corkscrew and the jump to T10 (s 561) | 4.5 s |
+| min speed | 21.0 m/s | 8 |
+
+Why: the Corkscrew's corners turn 61 to 70° (r 14 to 16) and the road is 12 m wide, so the line opens them out; on dirt the car
+turns at a constant 2.2 rad/s right up to dirt's 24 m/s top, so no corner wider than about an 11 m line radius needs a lift
+there. The whole lap on tarmac (an experiment, 2,000 iterations) was still flat through the Corkscrew for 7.5 s. Ben chose
+option 2: sharpen the Corkscrew within the spec's limits (a vertex moved 10 m at most, a radius cut 3 m at most), wall it both
+sides and put it on tarmac.
+
+## Round 1: three sharper Corkscrews (2,500 iterations each from a greedy seed, not kept)
+
+| variant | T7 | T8 | T9 | lap | floor | longest flat out |
+|---|---|---|---|---|---|---|
+| A | [-78, 74] r 11, 96° | [-70, 35] r 9, 100° | [-98, 34] r 9, 87° | 647.7 m | 21.564 s | 2.95 s |
+| B | [-70, 70] r 11, 91° | [-62, 30] r 9, 109° | [-100, 35] r 9, 97° | 649.8 m | 22.221 s | 3.00 s |
+| **C** | [-78, 74] r 11, 103° | [-64, 32] r 9, 113° | [-100, 35] r 9, 95° | 654.5 m | 22.490 s | 3.28 s |
+
+C kept: the sharpest and the slowest. Walls both sides of T7 (s 421 to 446), T8 (458 to 480) and T9 (488 to 507); dirt only on
+the summit straight (s 328 to 370); every s after the kink carried across by corner (`design/lagoon-v3/build.mjs` in the Strike
+repo). T8's legs, 21 m apart at 3.5 and 1 m, showed the hill a step (0.85 m in 0.5 m): `hill-math.js` now leaves a shoulder
+free near another piece of road.
+
+## Round 2: layout C (lap 654.5 m), the floor
+
+Three climbs of 4,000 from C's line (rng 11, 12, 13): 21.937, 21.946, 21.754; three more from the 21.754 (rng 21, 22, 23):
+21.720, **21.697**, 21.708. The floor is 21.697 s (`line-lagoon-21697.json`, ghost `ghost-lagoon-v3-21697.json`).
+
+| target | measured | plan |
+|---|---|---|
+| floor | **21.697 s** | 22 to 28 s (ruling: Ben chose option 2 at "about 21 to 22 s") |
+| liftPlaces | **3** counted, from seven lift runs: T1 and T1x with T2 (s 45 to 129), the summit hairpin (273 to 315) and the Corkscrew (411 to 495) each count once, being under 30 m apart; T5 (219 to 230) repairs to +49 ms, 1 ms under the noise; T10 (561 to 590) repairs to −113 ms | 4 or more (ruling: 3, seven runs) |
+| longestFlatOut | **3.2 s** | 4.5 s |
+| ramp | taken (s 532), the jump at 30 m/s, landing s 563 | taken |
+| min speed | **19.6 m/s** (T2) | 8 |
+| longest lift | 1.9 s | |
+| centrelineGap | `invalid` (no lap at full throttle) | |
+
+T10's repair at −113 ms says the floor is not fully converged there (about 0.5%); minMs is 0.97 of the floor. The brow at s 217
+holds the car on the ground even at 5 m/s over the floor line (qa/lapsim-unit.mjs), so the lap review meets no brow airtime;
+it passes the floor lap with no fails or flags.
+
+**Limits.** Average 30.17 m/s (× 1.08 = 32.6); the floor lap's fastest second 35.28 m/s, carried off the ramp's boost, so
+maxSpeed **35.8**; segMaxSpeed **41.2** (sector 10, T10 off the jump, 1.15 × its 35.8); minMs **21,046**.
+
+**The floor line is a knife edge.** At 1/30 or 1/120, at look 8 or 10, or from 21 m/s, it meets a wall. The review tests drive
+an honest line instead (`honest-lagoon-v3.json`: the centreline lifted to finish clean at 30 to 144 Hz from 0 to 30 m/s,
+26.246 s).

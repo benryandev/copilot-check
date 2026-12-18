@@ -71,10 +71,10 @@ if (inlet) {
   inlet.sweep.forEach((sw) => { sw.dryFrom = sw.runs.find((q, i) => !q.wet && sw.runs.slice(i).every((x) => !x.wet))?.share ?? null; });
   console.log(`  inlet halfW ${inlet.halfW}, ramp s ${inlet.rampS}`);
   for (const sw of inlet.sweep) console.log(`    ${sw.dt}: ${sw.runs.map((q) => `${Math.round(q.share * 100)}% ${q.speed.toFixed(1)} ${q.past ?? "-"} m ${q.wet ? "wet" : "dry"}`).join(" | ")}  dry from ${sw.dryFrom}`);
-  // The exit sweep (lagoon-v2): from the hairpin's exit (the first walls' end) at v0, full throttle on the car's own physics,
+  // The exit sweep: from the last corner's exit before the ramp (sim.runUpFrom: lagoon-v3's T9, s 497) at v0, full throttle on the car's own physics,
   // at 1/60 and 1/30; lipDist is the ramp's lip past the walls' end, wadesUpTo the highest v0 that lands wet
   if (Array.isArray(track.walls) && track.walls.length) {
-    const ramp = track.ramps.find((rp) => rp.s === inlet.rampS), from = track.walls[0].to, lipS = ramp.s + ramp.length;
+    const ramp = track.ramps.find((rp) => rp.s === inlet.rampS), from = cleared.runUpFrom(ramp), lipS = ramp.s + ramp.length;
     const round1 = (v) => Math.round(v * 10) / 10;
     inlet.exit = { from, lipDist: round1(lipS - from), sweep: [1 / 60, 1 / 30].map((dt) => ({ dt: `1/${Math.round(1 / dt)}`, runs: [0, 5, 8, 10, 12, 15, 20, 23].map((v0) => ({ v0, ...cleared.exitJump(v0, { dt }) })) })) };
     for (const sw of inlet.exit.sweep) { const wet = sw.runs.filter((q) => q.wet).map((q) => q.v0); sw.wadesUpTo = wet.length ? Math.max(...wet) : null; }
@@ -87,11 +87,11 @@ if (inlet) {
 }
 
 // Design 7.3's difficulty targets (targets.mjs lapTargets): the centreline's gap, the places full throttle costs, the ramp and a lift
-// the centreline does not need, and the "not tedious" numbers (the line's minimum speed and longest lift)
+// the centreline does not need, and the "not tedious" numbers (the line's minimum speed, longest lift and longest flat out)
 const targets = a.targets ? lapTargets(cleared, b) : null;
 if (targets) {
   const T = targets;
-  console.log(`  targets: centrelineGap ${T.centrelineGap}${typeof T.centrelineGap === "number" ? " s" : ` (${T.centreline.reason})`}, liftPlaces ${T.liftPlaces}, usesRampAndLift ${T.usesRampAndLift} (ramp ${T.ramp ?? "none"}), min speed ${T.minSpeed} m/s, longest lift ${T.longestLift} s`);
+  console.log(`  targets: centrelineGap ${T.centrelineGap}${typeof T.centrelineGap === "number" ? " s" : ` (${T.centreline.reason})`}, liftPlaces ${T.liftPlaces}, usesRampAndLift ${T.usesRampAndLift} (ramp ${T.ramp ?? "none"}), min speed ${T.minSpeed} m/s, longest lift ${T.longestLift} s, longest flat out ${T.longestFlatOut} s`);
   const ms = (v) => (typeof v === "number" ? `${v >= 0 ? "+" : ""}${v} ms` : v);
   for (const p of T.places) console.log(`    lift s ${p.from}-${p.to}: flat there ${ms(p.flat)}, repaired ${ms(p.repaired)}${p.costs ? "" : " (not needed)"}, centreline ${p.centreline ? "copes flat" : "needs it too"}`);
 }
@@ -102,7 +102,7 @@ if (a.write) {
   const secSpeeds = seg(splits).map((ms, i) => (ends[i] - starts[i]) / (ms / 1000));
   const avg = LEN / (r.ms / 1000), peak = peakWindow(postedLap(cleared, r).trace); // the floor lap's fastest second, as posted
   const round1 = (v) => Math.round(v * 10) / 10, round2 = (v) => Math.round(v * 100) / 100;
-  const out = { track: a.track, floorMs: r.ms, splits, limits: { maxSpeed: maxSpeedFor(avg, peak.speed), segMaxSpeed: round1(Math.max(...secSpeeds) * 1.15) }, speeds: { avg: round2(avg), peak1s: round2(peak.speed), peakAt: peak.at }, physics: cleared.physics, ...(inlet ? { inlet } : {}), ...(targets ? { targets } : {}) };
+  const out = { track: a.track, id: track.id, floorMs: r.ms, splits, limits: { maxSpeed: maxSpeedFor(avg, peak.speed), segMaxSpeed: round1(Math.max(...secSpeeds) * 1.15) }, speeds: { avg: round2(avg), peak1s: round2(peak.speed), peakAt: peak.at }, physics: cleared.physics, ...(inlet ? { inlet } : {}), ...(targets ? { targets } : {}) };
   const dir = fileURLToPath(new URL("./results/", import.meta.url));
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}${a.track}.json`, JSON.stringify(out, null, 2) + "\n");

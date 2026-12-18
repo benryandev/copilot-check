@@ -125,7 +125,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     const s0 = ((LEN - startBack) % LEN + LEN) % LEN;
     const p0 = track.at(s0), l0 = latFn(s0), x0 = p0.x + p0.rx * l0, z0 = p0.z + p0.rz * l0, level = placeLevel(x0, z0, s0);
     const car = fakeCar({ x: x0, y: 0, z: z0, heading: Math.atan2(-p0.fx, -p0.fz), speed: startSpeed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, level });
-    if (level) car.s.y = groundHeight(x0, z0, level); // on the deck: set down on its top, not under it
+    car.s.y = groundHeight(x0, z0, level); // on the ground where it starts: a deck's top, or a hill (0 at every start line)
     const S = car.s;
     let clock = 0, hint = Math.round(s0 / STEP), sCar = s0;
     const lap = { running: false, start: 0, next: 1 };
@@ -214,8 +214,8 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
 
   /** The inlet check: a straight committed approach on the centreline at exactly `speed` (the tarmac and dirt tops pinned
    * there, the throttle held, so the entry is the speed asked for) from `back` m before the ramp of water `wi`, at step dt.
-   * `back` defaults to the run-up from the first walls' end (the Lagoon's hairpin exit) to the ramp's foot, so the approach
-   * never starts inside a walled corner; a track without walls keeps the old 30 m.
+   * `back` defaults to the run-up from the walls' end before the ramp (runUpFrom) to the ramp's foot, so the approach never
+   * starts inside a walled corner; a track without walls keeps the old 30 m.
    * Returns { speed, dt, takeoff, past, wet, boost }: past is metres from the lip to the landing along the track, wet
    * whether the landing frame is in the water. takeoff is null when the car never left the ground. */
   function inletJump(speed, { wi = 0, dt = 1 / 60, back } = {}) {
@@ -223,10 +223,11 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     if (!w) throw new Error(`inletJump: ${track.id} has no water ${wi}`);
     const ramp = (track.ramps ?? []).reduce((b, r) => (Math.abs(r.s + r.length - w.s) < Math.abs((b?.s ?? Infinity) + (b?.length ?? 0) - w.s) ? r : b), null);
     const lipS = ramp.s + ramp.length;
-    back ??= Array.isArray(track.walls) && track.walls.length ? ramp.s - track.walls[0].to : 30;
+    const from = runUpFrom(ramp);
+    back ??= from != null ? ramp.s - from : 30;
     const P = resolvePhysics({ ...physics, dirt: { ...physics.dirt, top: speed }, tarmac: { ...physics.tarmac, top: speed } });
     const sStart = ramp.s - back, p0 = track.at(sStart);
-    const car = fakeCar({ x: p0.x, y: 0, z: p0.z, heading: Math.atan2(-p0.fx, -p0.fz), speed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false });
+    const car = fakeCar({ x: p0.x, y: groundHeight(p0.x, p0.z), z: p0.z, heading: Math.atan2(-p0.fx, -p0.fz), speed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false });
     const S = car.s, lip = track.at(lipS);
     const walls = colliders.splice(0); // a check of the flight alone: no walls on the straight approach; put back after
     try {
@@ -246,17 +247,25 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     } finally { colliders.push(...walls); }
   }
 
-  /** The exit check (lagoon-v2): the car on the centreline at the end of the first walls (the hairpin's exit), heading along
+  /** The walls' end the jump's run-up starts from: the last listed walls ending at or before the ramp's foot (lagoon-v2: its
+   * hairpin, the first walls; lagoon-v3: T9's, s 497), or null on a track without listed walls. */
+  function runUpFrom(ramp) {
+    const ws = Array.isArray(track.walls) ? track.walls.filter((w) => w.to <= ramp.s) : [];
+    return ws.length ? Math.max(...ws.map((w) => w.to)) : null;
+  }
+
+  /** The exit check: the car on the centreline at the walls' end before the ramp (runUpFrom: the last corner's exit), heading along
    * the track at `v0`, full throttle on the car's own physics, stepped to the landing or 6 s. Returns { lip, past, wet, boost }:
    * lip is the speed on the take-off frame (null when the car never left the ground), past metres from the ramp's lip to the
    * landing along the track, wet and boost as inletJump's. The ramp is the one whose lip sits nearest the inlet's near bank. */
   function exitJump(v0, { dt = 1 / 60 } = {}) {
-    const w = track.water?.[0], from = track.walls?.[0]?.to;
+    const w = track.water?.[0];
     if (!w) throw new Error(`exitJump: ${track.id} has no inlet`);
-    if (from == null) throw new Error(`exitJump: ${track.id} has no walls`);
     const ramp = (track.ramps ?? []).reduce((b, r) => (Math.abs(r.s + r.length - w.s) < Math.abs((b?.s ?? Infinity) + (b?.length ?? 0) - w.s) ? r : b), null);
+    const from = runUpFrom(ramp);
+    if (from == null) throw new Error(`exitJump: ${track.id} has no walls before its ramp`);
     const p0 = track.at(from), lip = track.at(ramp.s + ramp.length);
-    const car = fakeCar({ x: p0.x, y: 0, z: p0.z, heading: Math.atan2(-p0.fx, -p0.fz), speed: v0, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false });
+    const car = fakeCar({ x: p0.x, y: groundHeight(p0.x, p0.z), z: p0.z, heading: Math.atan2(-p0.fx, -p0.fz), speed: v0, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false });
     const S = car.s;
     const walls = colliders.splice(0); // as inletJump: the flight alone, the walls put back after
     try {
@@ -276,7 +285,7 @@ export async function makeSim({ track = trackDef(), props = "cleared", physics =
     } finally { colliders.push(...walls); }
   }
 
-  return { runLap, pathFrom, throttleFrom, inletJump, exitJump, ghostPath, project, track, gates, LEN, N, props: propList, colliders, world, physics };
+  return { runLap, pathFrom, throttleFrom, inletJump, exitJump, runUpFrom, ghostPath, project, track, gates, LEN, N, props: propList, colliders, world, physics };
 }
 
 /** The CLIs take --track <id>: a track of the hub, by its id or the id's name before the version ("realfi" is realfi-v1,

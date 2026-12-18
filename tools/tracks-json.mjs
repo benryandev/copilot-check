@@ -7,7 +7,7 @@ import { resolveTrack } from "../ecosystem/js/track-math.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tracksDir = resolve(root, "ecosystem/tracks");
-const resultsDir = resolve(root, "tools/lapsim/results");
+const RESULTS = resolve(root, "tools/lapsim/results");
 const outFile = resolve(tracksDir, "tracks.json");
 
 // The Raceway is pinned to the worker's constants of 1 Nov 2026 so the worker can switch over with no behaviour change.
@@ -22,7 +22,10 @@ const PINS = {
   "enzo-v1": { segMaxSpeed: 68 },
 };
 
-export async function generate() {
+/** The registry from every track module and its lap-simulator results (`resultsDir`/<short>.json). A results file names the
+ * layout it was measured on (`id`, analyse.mjs --write); one naming another layout, or none, is refused, so a new layout under
+ * an old short name never inherits the old floor (Lagoon v3, 18 Dec 2026). */
+export async function generate({ resultsDir = RESULTS } = {}) {
   const out = {};
   const files = readdirSync(tracksDir).filter((f) => f.endsWith(".js")).sort();
   for (const file of files) {
@@ -32,6 +35,8 @@ export async function generate() {
     const t = resolveTrack(def);
     const rf = resolve(resultsDir, `${short}.json`);
     const res = existsSync(rf) ? JSON.parse(readFileSync(rf, "utf8")) : null;
+    if (res && !res.id) throw new Error(`results/${short}.json has no track id: rerun analyse.mjs --write on ${def.id}`);
+    if (res && res.id !== def.id) throw new Error(`results/${short}.json was measured on ${res.id}, not ${def.id}`);
     const floorMs = res?.floorMs ?? def.floorMs;
     const limits = res?.limits ?? def.limits;
     const entry = { name: def.name, checkpoints: [...t.checkpoints], length: Math.floor(t.len) };

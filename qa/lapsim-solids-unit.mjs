@@ -9,9 +9,7 @@ import * as T from '../ecosystem/js/terrain.js';
 import { dressBoxes } from '../ecosystem/js/enzo-dress-math.js';
 import { boardSpot, boardLegBoxes, BOARD_LEGS, BOARD_LIFT } from '../ecosystem/js/raceway-math.js';
 import { worldTreeSpots, trunkBox, buildWorldTrees } from '../ecosystem/js/trees.js';
-import { makeSim, trackForCli, worldSolids } from '../tools/lapsim/sim.mjs';// lagoon-v3 (17 Dec 2026): the Lagoon's v2 lines, ghosts and laps do not drive the new layout; the tests that replay them are
-// skipped until Lagoon v3 Task 5 records the v3 floor line and re-pins them
-const V3 = 'lagoon-v3: re-recorded on the new layout in Lagoon v3 Task 5';
+import { makeSim, trackForCli, worldSolids } from '../tools/lapsim/sim.mjs';
 
 
 T.configureTerrain(T.hubConfig());
@@ -77,7 +75,7 @@ test('worldSolids: the stand, the dressing, the board and the trees round Circui
 // never touches one of them on any frame
 const floors = [
   ['realfi', 'qa/fixtures/lapsim/line-realfi-22914.json'],
-  ['lagoon', 'qa/fixtures/lapsim/line-lagoon-29694.json'],
+  ['lagoon', `qa/fixtures/lapsim/line-lagoon-${JSON.parse(readFileSync('tools/lapsim/results/lagoon.json', 'utf8')).floorMs}.json`],
   ['enzo', `qa/fixtures/lapsim/line-enzo-${JSON.parse(readFileSync('tools/lapsim/results/enzo.json', 'utf8')).floorMs}.json`],
 ];
 const boxDist = (b, x, z) => {
@@ -85,7 +83,7 @@ const boxDist = (b, x, z) => {
   return Math.hypot(Math.max(0, Math.abs(lx) - b.hx), Math.max(0, Math.abs(lz) - b.hz));
 };
 for (const [id, file] of floors) {
-  test(`the ${id} floor line clears every solid thing the world puts round its track`, { skip: id === 'lagoon' && V3 }, async () => {
+  test(`the ${id} floor line clears every solid thing the world puts round its track`, async () => {
     const hub = T.terrainConfig();
     try {
       const t = await trackForCli(id), line = JSON.parse(readFileSync(file, 'utf8'));

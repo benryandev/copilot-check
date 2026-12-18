@@ -104,7 +104,7 @@ function band(t) {
   for (let s = 0; s < t.len; s += 2) { const p = t.at(s); for (let v = -15; v <= 15; v++) out.push({ s, v, p: [p.x + p.rx * v, p.z + p.rz * v] }); }
   return out;
 }
-test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights within 1 cm (on the hill 3 cm on the track, 25 cm beside it), tarmac and water the same', () => {
+test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights within 1 cm (on the hill 3 cm on the track, 35 cm beside it), tarmac and water the same', () => {
   const pts = band(venue.track);
   let want;
   try {
@@ -128,10 +128,11 @@ test('the hub\'s ground on and beside the Lagoon is the venue page\'s: heights w
     assert.equal(T.onWater(...q), want[i][2], `onWater at s ${s} offset ${v}`);
     // On the hill (lagoon-v3's profile above 5 cm, or its hillside's lift above 1 mm) the hillside's 1 m grid runs along the world's axes, so the venue and the
     // hub, turned by its place, solve it on different cells: on the track 3 cm, not 1 (2.4 at worst), and beside it, where the
-    // slope falls away from the shoulder by up to a third, 25 cm (16 at worst, 17 Dec 2026). The venue page is retired; the
+    // slope falls away from the shoulder by up to a third, 25 cm (16 at worst, 17 Dec 2026); 35 cm since a shoulder near
+    // another piece of road is left free (hill-math.js APART: 32 at worst, inside T8, 18 Dec). The venue page is retired; the
     // hub's ground is the one driven and measured (tools/lapsim trackForCli).
     const hill = profileAt(lagoonDef.profile ?? [], s, venue.track.len) > 0.05 || (T.hillOf(LAGOON.id)?.lift(...q) ?? 0) > 0.001, onRoad = Math.abs(v) <= venue.track.half;
-    const e = Math.abs(T.groundHeight(...q) - want[i][0]) - (hill ? (onRoad ? 0.02 : 0.24) : 0);
+    const e = Math.abs(T.groundHeight(...q) - want[i][0]) - (hill ? (onRoad ? 0.02 : 0.34) : 0);
     if (Math.abs(v) <= venue.track.half) { if (e > worstOn) { worstOn = e; atOn = `s ${s} offset ${v}`; } return; }
     if (nearMouth(p)) { skipped++; return; }
     if (T.onFlat(...q, 8)) return; // lagoon-v3: the hub levels pads (content.js FLATS) for its board and Pier stand; the venue has none

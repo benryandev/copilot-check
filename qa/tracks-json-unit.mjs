@@ -2,9 +2,9 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generate } from '../tools/tracks-json.mjs';// lagoon-v3 (17 Dec 2026): the Lagoon's v2 lines, ghosts and laps do not drive the new layout; the tests that replay them are
-// skipped until Lagoon v3 Task 5 records the v3 floor line and re-pins them
-const V3 = 'lagoon-v3: re-recorded on the new layout in Lagoon v3 Task 5';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { generate } from '../tools/tracks-json.mjs';
 
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,12 +24,27 @@ test('tracks.json is up to date and the Raceway entry matches the worker as depl
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), fresh, 'run node tools/tracks-json.mjs');
   assert.deepEqual(fresh['realfi-v1'], { name: 'RealFi Raceway', checkpoints: [211, 300, 420, 500, 550], length: 642, minMs: 22138, maxSpeed: 29, segMaxSpeed: 36, note: 'pinned to the worker constants of 1 Nov 2026 until the optimiser-derived limits are adopted' });
 });
-test('the Lagoon is open: minMs is round(0.97 × floorMs) from its lap-simulator results, with both limits', { skip: V3 }, async () => {
+test('the Lagoon is open: minMs is round(0.97 × floorMs) from its lap-simulator results, with both limits', async () => {
   const res = JSON.parse(readFileSync(resolve(root, 'tools/lapsim/results/lagoon.json'), 'utf8'));
-  const e = (await generate())['lagoon-v2'];
-  assert.equal(e.minMs, Math.round(0.97 * res.floorMs)); assert.equal(e.minMs, 28803);
+  assert.equal(res.id, 'lagoon-v3', 'the results are the v3 layout\'s');
+  const e = (await generate())['lagoon-v3'];
+  assert.equal(e.minMs, Math.round(0.97 * res.floorMs));
   assert.equal(e.maxSpeed, res.limits.maxSpeed); assert.equal(e.segMaxSpeed, res.limits.segMaxSpeed);
   for (const k of ['checkpoints', 'length', 'minMs', 'maxSpeed', 'segMaxSpeed']) assert.ok(e[k] != null, k); // the worker's openTracks needs all five
+});
+// A results file is named for the track's short name (lagoon.json), which outlives a layout: v2's floor reached v3's entry
+// until Lagoon v3 Task 4 archived the file. Each results file now names the layout it was measured on, and the generator
+// refuses one that names another, or none.
+test('a results file measured on another layout, or naming none, is refused', async () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'results-'));
+  try {
+    const real = JSON.parse(readFileSync(resolve(root, 'tools/lapsim/results/lagoon.json'), 'utf8'));
+    writeFileSync(resolve(dir, 'lagoon.json'), JSON.stringify({ ...real, id: 'lagoon-v2' }));
+    await assert.rejects(generate({ resultsDir: dir }), /lagoon\.json.*lagoon-v2.*lagoon-v3/);
+    const { id, ...none } = real;
+    writeFileSync(resolve(dir, 'lagoon.json'), JSON.stringify(none));
+    await assert.rejects(generate({ resultsDir: dir }), /lagoon\.json.*no track id/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('every entry carries the track name', async () => {
   const out = await generate();

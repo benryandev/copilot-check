@@ -104,23 +104,23 @@ test('a local best carries its layout\'s length: dropped after a relayout, kept 
   assert.equal(layoutLen({ len: 844.5045 }), 845, 'whole metres'); assert.equal(layoutLen(null), null);
   const hubLen = layoutLen(T.trackDef()), lagLen = layoutLen(venueEntry(lagoon, { slug: 'lagoon' }).track);
   assert.equal(T.trackDef().id, 'realfi-v1'); assert.equal(hubLen, 642, 'the Raceway, never relaid');
-  assert.equal(lagLen, 637, 'the Lagoon after the lagoon-v3 relay (17 Dec 2026)');
+  assert.equal(lagLen, 655, 'the Lagoon after the lagoon-v3 relay (17 Dec 2026, its Corkscrew sharpened 18 Dec)');
   assert.deepEqual(LEGACY_BEST_IDS, ['realfi-v1']);
   // recordBest writes the signature, and a slower lap keeps the record it beat (signature and all)
   const b = recordBest(null, { ms: 30100, splits: [1], trace: [], len: lagLen });
-  assert.equal(b.len, 637);
+  assert.equal(b.len, 655);
   assert.equal(recordBest(b, { ms: 31000, splits: [2], trace: [], len: lagLen }), b);
-  assert.equal(markPosted(b, 30100).len, 637, 'posting keeps the signature');
+  assert.equal(markPosted(b, 30100).len, 655, 'posting keeps the signature');
   assert.equal('len' in recordBest(null, { ms: 1, splits: [], trace: [] }), false, 'no length given, none written');
   const store = {
-    'eco-race-best:lagoon-v2': { ms: 27922, splits: [], len: 637 }, // under the old id, even with the new layout's length
+    'eco-race-best:lagoon-v2': { ms: 27922, splits: [], len: 655 }, // under the old id, even with the new layout's length
     'eco-race-best:realfi-v1': { ms: 24892, splits: [] }, // a hub best from before signatures
   };
   const read = (k) => store[k] ?? null;
   assert.equal(loadBest(read, 'lagoon-v3', lagLen), null, 'the v3 page never reads a lagoon-v2 record');
   store['eco-race-best:lagoon-v3'] = { ms: 27922, splits: [], len: 848, open: true }; // set on lagoon-v2's 847.8 m layout (v3 opens after the open mark, so its records carry it)
   assert.equal(loadBest(read, 'lagoon-v3', lagLen), null, 'a different len is dropped');
-  store['eco-race-best:lagoon-v3'] = { ms: 30100, splits: [], len: 637, open: true };
+  store['eco-race-best:lagoon-v3'] = { ms: 30100, splits: [], len: 655, open: true };
   assert.equal(loadBest(read, 'lagoon-v3', lagLen).ms, 30100, 'the same len is kept');
   store['eco-race-best:lagoon-v3'] = { ms: 27922, splits: [], open: true };
   assert.equal(loadBest(read, 'lagoon-v3', lagLen), null, 'a legacy record without len is dropped on the Lagoon');

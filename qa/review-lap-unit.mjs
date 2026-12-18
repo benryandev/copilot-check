@@ -1,5 +1,6 @@
 // qa/review-lap-unit.mjs: the lap review (tools/lapsim/review-lap.mjs, competition Task 8). Every real lap we hold passes it:
-// the three floor laps as the page would post them and the human laps on the boards (the Raceway's two, the Lagoon's one).
+// the three floor laps as the page would post them and the human laps on the boards (the Raceway's two; the Lagoon's one was
+// lagoon-v2's, retired with that layout on 17 Dec 2026).
 // Each tampered copy fails on the check named for it, and a lap under the floor is flagged.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, rmSync, mkdirSync } from 'node:fs';
@@ -11,9 +12,7 @@ import { worldToTrace, traceToWorld, traceSample } from '../ecosystem/js/track-m
 import { loadStepCar } from '../tools/lapsim/car-node.mjs';
 import { closeTrace } from '../ecosystem/js/race-post.js';
 import { placeLevel, groundHeight } from '../ecosystem/js/terrain.js';
-import { reviewLap, reviewer, floorMsOf, review, WIDE_LINE } from '../tools/lapsim/review-lap.mjs';// lagoon-v3 (17 Dec 2026): the Lagoon's v2 lines, ghosts and laps do not drive the new layout; the tests that replay them are
-// skipped until Lagoon v3 Task 5 records the v3 floor line and re-pins them
-const V3 = 'lagoon-v3: re-recorded on the new layout in Lagoon v3 Task 5';
+import { reviewLap, reviewer, floorMsOf, review, WIDE_LINE } from '../tools/lapsim/review-lap.mjs';
 
 
 const json = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -26,8 +25,12 @@ const SLOW = process.env.LAPSIM_SLOW === '1', WRITE_FAKES = SLOW && process.env.
 const WRITE_PINS = process.env.LAPSIM_WRITE_PINS === '1';
 // The pins and bars here are the public ones: the organiser's private best lap (an ignored results/<name>.private.json) stays out.
 process.env.LAPSIM_PRIVATE = '0';
-const floorLine = { realfi: 'line-realfi-22914.json', lagoon: 'line-lagoon-29694.json', enzo: `line-enzo-${json('tools/lapsim/results/enzo.json').floorMs}.json` };
-const ids = { realfi: 'realfi-v1', lagoon: 'lagoon-v2', enzo: 'enzo-v1' };
+const floorLine = { realfi: 'line-realfi-22914.json', lagoon: `line-lagoon-${json('tools/lapsim/results/lagoon.json').floorMs}.json`, enzo: `line-enzo-${json('tools/lapsim/results/enzo.json').floorMs}.json` };
+const ids = { realfi: 'realfi-v1', lagoon: 'lagoon-v3', enzo: 'enzo-v1' };
+// The line drive() follows. The Lagoon v3's floor line is the optimiser's knife edge: valid from 24 m/s at 60 Hz only (at 120 Hz,
+// or from 21 m/s, it meets a wall), and its centreline at full throttle is no lap. Its honest driven laps follow the centreline
+// with the lifts it needs to finish clean at 30 to 144 Hz from 0 to 30 m/s (honest-lagoon-v3.json, 26.246 s; Lagoon v3 Task 5)
+const driveLine = { ...floorLine, lagoon: 'honest-lagoon-v3.json' };
 
 // The floor lap of `name` as the page would post it
 async function floorBody(name) {
@@ -41,7 +44,6 @@ const ghost = (p) => { const j = json(p); return { track: j.track ?? 'realfi-v1'
 const humans = {
   'ninja1 23.034 (Raceway)': () => ghost('qa/fixtures/lapsim/ghost-ninja1-23034.json'),
   'board top 23.022 (Raceway)': () => ghost('qa/fixtures/comp/ghost-realfi-23022.json'),
-  'board top 30.091 (Lagoon)': () => ghost('qa/fixtures/comp/ghost-lagoon-30091.json'),
 };
 const copy = (b) => JSON.parse(JSON.stringify(b));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -58,9 +60,10 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // posted body, the lap's wall contacts and its lowest speed (negative: it reversed), or null when the car never finishes that
 // lap (with need false; else the test fails).
 async function drive(name, keysAt, { latShift = () => 0, latScale = 1, dt = 1 / 60, startBack = 40, startSpeed = 24, need = true, laps = 1 } = {}) {
-  const track = await trackForCli(name), sim = await makeSim({ track }), line = json(`qa/fixtures/lapsim/${floorLine[name]}`);
+  const track = await trackForCli(name), sim = await makeSim({ track }), line = json(`qa/fixtures/lapsim/${driveLine[name]}`);
   const { stepCar, colliders } = await loadStepCar(); colliders.push(...sim.colliders);
-  const lat0 = sim.pathFrom(line.ctrl, line.DS), latFn = (s) => lat0(s) * latScale + latShift(s), thr = line.thr && latScale === 1 ? sim.throttleFrom(line.thr, line.DS) : () => 1;
+  // a line on the centreline (line.centre) keeps its lifts at latScale 0; any other is flat out there, as before
+  const lat0 = sim.pathFrom(line.ctrl, line.DS), latFn = (s) => lat0(s) * latScale + latShift(s), thr = line.thr && (latScale === 1 || line.centre) ? sim.throttleFrom(line.thr, line.DS) : () => 1;
   const dtOf = typeof dt === 'function' ? dt : () => dt;
   const LEN = sim.LEN, N = sim.N, s0 = (((LEN - startBack) % LEN) + LEN) % LEN, p0 = track.at(s0), l = latFn(s0), x0 = p0.x + p0.rx * l, z0 = p0.z + p0.rz * l, level = placeLevel(x0, z0, s0);
   const car = { s: { x: x0, y: level ? groundHeight(x0, z0, level) : 0, z: z0, heading: Math.atan2(-p0.fx, -p0.fz), speed: startSpeed, steer: 0, vy: 0, air: false, squash: 0, pitch: 0, roll: 0, airTime: 0, boost: 0, airHit: false, level },
@@ -74,7 +77,7 @@ async function drive(name, keysAt, { latShift = () => 0, latScale = 1, dt = 1 / 
     const tgt = sCar + Math.max(5, 9 * Math.max(0.6, Math.abs(S.speed) / 24)), tp = track.at(tgt), tl = latFn(((tgt % LEN) + LEN) % LEN);
     const dx = tp.x + tp.rx * tl - S.x, dz = tp.z + tp.rz * tl - S.z, L = Math.hypot(dx, dz), err = wrap(Math.atan2(-dx, -dz) - S.heading);
     const steer = Math.max(-1, Math.min(1, (2 * Math.max(Math.abs(S.speed), 1) * Math.sin(err)) / Math.max(L, 1) / 2.2)) * (S.speed < 0 ? -1 : 1);
-    const sLap = ((sCar % LEN) + LEN) % LEN, keys = keysAt({ sLap, speed: S.speed, running: lap.running, clock }) ?? { up: thr(sLap) >= 0.5 };
+    const sLap = ((sCar % LEN) + LEN) % LEN, keys = keysAt({ sLap, speed: S.speed, running: lap.running, clock }) ?? { up: thr(sLap) >= 0.5 || S.speed < 8 }; // nobody coasts at a crawl (after a stop, in a lift)
     const px = S.x, pz = S.z, t0 = clock, was = !!S.wall;
     stepCar(car, { ...keys, steer }, h, sim.physics); clock += h;
     if (S.wall && !was && lap.running) wallHits++;
@@ -117,7 +120,7 @@ const brakeStop = (at, rev = 0) => {
 const checks = (res) => res.fails.map((f) => f.check);
 
 for (const name of Object.keys(floorLine)) {
-  test(`the ${name} floor lap, as the page posts it, passes with no fails and is not under the floor`, { skip: name === 'lagoon' && V3 }, async () => {
+  test(`the ${name} floor lap, as the page posts it, passes with no fails and is not under the floor`, async () => {
     const body = await floorBody(name);
     const res = await reviewLap(ids[name], body);
     assert.deepEqual(res.fails, [], JSON.stringify(res.fails));
@@ -126,7 +129,7 @@ for (const name of Object.keys(floorLine)) {
   });
 }
 for (const [label, get] of Object.entries(humans)) {
-  test(`the human lap ${label} passes with no fails`, { skip: /lagoon/i.test(label) && V3 }, async () => {
+  test(`the human lap ${label} passes with no fails`, async () => {
     const body = get();
     const res = await reviewLap(body.track, body);
     assert.deepEqual(res.fails, [], JSON.stringify(res.fails));
@@ -167,15 +170,19 @@ test('the boost is earned: the Enzo floor lap moved to skirt the ramp, keeping i
   assert.ok(f.at.from <= past && f.at.t >= past, `the failing span covers the stretch past the ramp (${JSON.stringify(f.at)}, ${past})`);
 });
 
+// The Lagoon v3's walled Corkscrew (T7 to T9, s 421 to 507): the honest line pushed up to 6 m sideways into its walls and back.
+// Its tight walls take a glancing scrape: the trace comes 5 cm inside a wall's radius (v2's esses took it over 10 cm in; a deeper
+// push drives the car into the wall, which the review rightly fails)
+const SCRAPE = (s) => (s > 415 && s < 515 ? 6 * Math.sin((Math.PI * (s - 415)) / 100) : 0);
 // The cases no real lap shows (Task 8 fix round): hard braking, a reverse and a wall scrape, driven on the real physics.
 // A spin cannot be made: car.js has no slip (the car always moves along its heading), so there is none to test.
 for (const [label, name, at, rev] of [
-  ['a stop from flat out on tarmac (the Lagoon\'s start straight)', 'lagoon', 60, 0],
-  ['a stop from flat out on dirt (the Lagoon\'s back half)', 'lagoon', 650, 0],
+  ['a stop from flat out on tarmac (the Lagoon\'s main straight)', 'lagoon', 40, 0],
+  ['a stop on dirt (the Lagoon\'s summit straight)', 'lagoon', 355, 0],
   ['a stop on the Raceway\'s dirt and half a second of reverse', 'realfi', 40, 0.5],
   ['a stop from flat out on Circuito Enzo\'s start straight', 'enzo', 10, 0],
 ]) {
-  test(`an honest lap with ${label} passes`, { skip: name === 'lagoon' && V3 }, async () => {
+  test(`an honest lap with ${label} passes`, async () => {
     const r = await drive(name, brakeStop(at, rev)), ctx = await reviewer(r.body.track), res = review(ctx, r.body, { measure: true });
     assert.ok(res.samples.some((q, i, a) => i && Math.hypot(q.x - a[i - 1].x, q.z - a[i - 1].z) < 0.05), 'the car stood still');
     if (rev) assert.ok(r.minV < -3, `it reversed (${r.minV})`);
@@ -183,11 +190,11 @@ for (const [label, name, at, rev] of [
     assert.deepEqual(res.fails, [], JSON.stringify(res.fails));
   });
 }
-test('an honest lap that scrapes the Lagoon\'s esses walls passes (the car ends frames inside a wall\'s radius)', { skip: V3 }, async () => {
-  const r = await drive('lagoon', () => null, { latShift: (s) => (s > 410 && s < 520 ? 5 * Math.sin((Math.PI * (s - 410)) / 110) : 0) });
+test('an honest lap that scrapes the Lagoon\'s Corkscrew walls passes (the car ends frames inside a wall\'s radius)', async () => {
+  const r = await drive('lagoon', () => null, { latShift: SCRAPE });
   assert.ok(r.wallHits >= 1, `it touched (${r.wallHits})`);
   const res = review(await reviewer(r.body.track), r.body, { measure: true });
-  assert.ok(res.worst.solids.value > 0.1, `the trace comes inside a wall's radius (${JSON.stringify(res.worst.solids)})`);
+  assert.ok(res.worst.solids?.value > 0.02, `the trace comes inside a wall's radius (${JSON.stringify(res.worst.solids)})`);
   assert.deepEqual(res.fails, [], JSON.stringify(res.fails));
 });
 
@@ -309,7 +316,7 @@ const seeded = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648
 const RATES = SLOW ? [['60 Hz', 1 / 60, 32], ['30 Hz', 1 / 30, 4], ['36 Hz', 1 / 36, 4], ['90 Hz', 1 / 90, 4], ['120 Hz', 1 / 120, 4], ['144 Hz', 1 / 144, 4], ['an uneven mix of 30 to 144 Hz', 'mix', 4]]
   : [['60 Hz', 1 / 60, 6], ['30 Hz', 1 / 30, 1], ['36 Hz', 1 / 36, 1], ['90 Hz', 1 / 90, 1], ['120 Hz', 1 / 120, 1], ['144 Hz', 1 / 144, 1], ['an uneven mix of 30 to 144 Hz', 'mix', 1]];
 for (const name of ['realfi', 'lagoon', 'enzo']) {
-  test(`honest flat-out laps on ${name} at 30 to 144 Hz and an uneven mix, from ${RATES.reduce((a, r) => a + r[2], 0)} start phases: every one passes`, { skip: name === 'lagoon' && V3 }, async (t) => {
+  test(`honest flat-out laps on ${name} at 30 to 144 Hz and an uneven mix, from ${RATES.reduce((a, r) => a + r[2], 0)} start phases: every one passes`, async (t) => {
     const ctx = await reviewer(ids[name]), failed = [];
     let driven = 0;
     for (const [label, rate, phases] of RATES) for (let k = 0; k < phases; k++) {
@@ -327,8 +334,8 @@ for (const name of ['realfi', 'lagoon', 'enzo']) {
   });
 }
 test('honest laps from a standing start just behind the line, and backing over a checkpoint, pass on every track', async () => {
-  const cp = { realfi: 300, lagoon: 364, enzo: 298 }; // a checkpoint each (tracks.json)
-  for (const name of ['realfi', 'enzo']) { // lagoon: V3, back in Task 5
+  const cp = { realfi: 300, lagoon: 374, enzo: 298 }; // a checkpoint each (tracks.json)
+  for (const name of ['realfi', 'lagoon', 'enzo']) {
     const ctx = await reviewer(ids[name]);
     for (const back of [0.5, 0.3, 0.1]) {
       const r = await drive(name, () => null, { startBack: back, startSpeed: 0 });
@@ -347,7 +354,7 @@ test('honest laps from a standing start just behind the line, and backing over a
 // least 20 per track must.
 const FLY = [['60 Hz', 1 / 60], ['90 Hz', 1 / 90], ['120 Hz', 1 / 120], ['144 Hz', 1 / 144], ['30 Hz', 1 / 30], ['36 Hz', 1 / 36], ['a 30 to 144 Hz mix', 'mix']];
 for (const name of ['realfi', 'lagoon', 'enzo']) {
-  test(`flying laps on ${name}: ${SLOW ? 'laps 1, 2 and 3, two start phases' : 'lap 2'} at 30 to 144 Hz and a mix, every one passes`, { skip: name === 'lagoon' && V3 }, async (t) => {
+  test(`flying laps on ${name}: ${SLOW ? 'laps 1, 2 and 3, two start phases' : 'lap 2'} at 30 to 144 Hz and a mix, every one passes`, async (t) => {
     const ctx = await reviewer(ids[name]), failed = [];
     let driven = 0, boosted = 0;
     for (const [label, rate] of FLY) for (const laps of SLOW ? [1, 2, 3] : [2]) for (const phase of SLOW ? [0, 1] : [0]) {
@@ -403,21 +410,21 @@ export function greedyFake(ctx, body, ok) {
   return body;
 }
 const realLaps = [['realfi floor', 'realfi', null, 0.2], ['lagoon floor', 'lagoon', null, 0.2], ['enzo floor', 'enzo', null, 0.2],
-  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json', 2.2], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json', 1.95], // 1.86% until 5 Dec 2026: its hop off the crest at s 374 (review's ground launches) now holds its speed, 14 ms
-  ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json', 1.3]];
+  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json', 2.2], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json', 1.95]]; // 1.86% until 5 Dec 2026: its hop off the crest at s 374 (review's ground launches) now holds its speed, 14 ms
 // Measured against flying laps too (the normal case): lap 2 on the floor line, timed after a loop at speed (on
 // Circuito Enzo, carrying the ramp's boost over the line); the first frame rate and start phase whose lap 2 is clean (within
 // 5% of the floor: on the Raceway the pursuit loses the line at the second ramp on the second loop at 60 Hz, not at 90)
 async function cleanFlying(name) {
   for (const dt of [1 / 60, 1 / 90, 1 / 120]) for (let phase = 0; phase < 4; phase++) {
     const r = await drive(name, () => null, { laps: 2, dt, startBack: 40 + phase * 0.29, need: false });
-    if (r && r.body.ms < floorMsOf(ids[name]) * 1.05) return r.body;
+    if (r && r.body.ms < Math.max(floorMsOf(ids[name]), json(`qa/fixtures/lapsim/${driveLine[name]}`).ms ?? 0) * 1.05) return r.body; // the Lagoon: its honest line's 26.246
   }
   assert.fail(`no clean flying lap 2 on ${name}`);
 }
 for (const [name, limit] of [['realfi', 0.2], ['lagoon', 0.25], ['enzo', 0.2]]) realLaps.push([`flying lap 2 (${name})`, name, 'fly', limit]);
 for (const [label, name, file, limit] of realLaps) {
-  test(`re-timing the ${label} lap gap by gap: the fastest fake that passes the review and the worker is within ${limit}%`, { skip: name === 'lagoon' && V3 }, async (t) => {
+  // the worker's copy of tracks.json learns lagoon-v3 in Lagoon v3 Task 6 (copilot-watch sync-tracks); until then it cannot time a v3 lap
+  test(`re-timing the ${label} lap gap by gap: the fastest fake that passes the review and the worker is within ${limit}%`, { skip: name === 'lagoon' && 'lagoon-v3: the worker learns the track in Lagoon v3 Task 6' }, async (t) => {
     const check = await workerCheck();
     if (!check) return t.skip('no copilot-watch checkout beside this one (WATCH_DIR)');
     const src = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
@@ -464,7 +471,7 @@ for (const [name, E0] of [['realfi', 29.75], ['enzo', 34.75]]) {
 // the line at 4 m/s; each frame lasts 1/60 to 1/144 s, with a hitch of 1/30 or 1/45 s now and then. Seeded, 100 laps a track,
 // so a 2 in 95 failure (the re-review's) would show (LAPSIM_SLOW=1; 12 a track by default).
 for (const name of ['realfi', 'lagoon', 'enzo']) {
-  test(`slow entries on ${name} at uneven 60 to 144 Hz with hitches, ${SLOW ? 100 : 12} seeded laps: every one passes`, { skip: name === 'lagoon' && V3 }, async (t) => {
+  test(`slow entries on ${name} at uneven 60 to 144 Hz with hitches, ${SLOW ? 100 : 12} seeded laps: every one passes`, async (t) => {
     const ctx = await reviewer(ids[name]), failed = [];
     let driven = 0;
     for (let k = 0; k < (SLOW ? 100 : 12); k++) {
@@ -530,14 +537,13 @@ const RESAMPLE = [
   ['enzo floor', 'enzo', null], ['lagoon floor', 'lagoon', null], ['realfi floor', 'realfi', null],
   ['flying lap 2 (enzo)', 'enzo', 'fly'], ['flying lap 2 (lagoon)', 'lagoon', 'fly'], ['flying lap 2 (realfi)', 'realfi', 'fly'],
   ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json'], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json'],
-  ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json'],
 ];
 // label -> [unflagged %, flag allowed %]: measured after fix round 3 (12 Nov 2026), rounded up to the next 0.05%
 const LIMITS = {
   'enzo floor': [0.8, 2.35], 'lagoon floor': [1.45, 1.45], 'realfi floor': [1.1, 2.95],
   // the Enzo flying lap's flagged limit is the re-review's 2.80% (37.869, a claimed 35 m/s entry; 75 ms above the server's minimum)
   'flying lap 2 (enzo)': [0.8, 2.85], 'flying lap 2 (lagoon)': [0.3, 0.95], 'flying lap 2 (realfi)': [1.4, 4.35],
-  'ninja1 23.034': [2.0, 2.95], 'Raceway top 23.022': [1.35, 2.85], 'Lagoon top 30.091': [1.15, 1.15],
+  'ninja1 23.034': [2.0, 2.95], 'Raceway top 23.022': [1.35, 2.85],
 };
 const fakeFile = (label) => `qa/fixtures/comp/fakes/${label.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.json`;
 for (const [label, name, file] of RESAMPLE) {
@@ -563,10 +569,9 @@ for (const [label, name, file] of RESAMPLE) {
 // own first step's speed up to the boost cap, easing at 1 m/s², over the first 30, 50, 70, 100 or 150 m or the whole lap):
 // every copy that passes and is faster than the real lap by more than the rounding of its first steps is flagged fast_entry
 const CLAIM = [['enzo floor', 'enzo', null], ['lagoon floor', 'lagoon', null], ['realfi floor', 'realfi', null], ['flying lap 2 (enzo)', 'enzo', 'fly'],
-  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json'], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json'],
-  ['Lagoon top 30.091', 'lagoon', 'qa/fixtures/comp/ghost-lagoon-30091.json']];
+  ['ninja1 23.034', 'realfi', 'qa/fixtures/lapsim/ghost-ninja1-23034.json'], ['Raceway top 23.022', 'realfi', 'qa/fixtures/comp/ghost-realfi-23022.json']];
 for (const [label, name, file] of CLAIM) {
-  test(`a claimed run-up on the ${label} lap is flagged whenever it passes and gains`, { skip: name === 'lagoon' && V3 }, async (t) => {
+  test(`a claimed run-up on the ${label} lap is flagged whenever it passes and gains`, async (t) => {
     const src0 = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
     const src = { ms: src0.ms, splits: src0.splits, trace: src0.trace }, honest = review(ctx, src);
     assert.ok(honest.pass && !honest.flags.includes('fast_entry'), 'the real lap passes unflagged');
@@ -592,7 +597,7 @@ for (const [label, name, file] of CLAIM) {
 // sampled every 100 ms as the search samples) fails on the car's physics. So a review loosened by more than that fails here
 // without the slow search.
 for (const [label, name] of RESAMPLE) {
-  test(`the stored fake of the ${label} lap passes as it stands and fails 0.3% faster`, { skip: name === 'lagoon' && V3 }, async (t) => {
+  test(`the stored fake of the ${label} lap passes as it stands and fails 0.3% faster`, async (t) => {
     if (!existsSync(fakeFile(label))) return t.skip(`no ${fakeFile(label)} (LAPSIM_SLOW=1 LAPSIM_WRITE_FAKES=1 writes it)`);
     const f = json(fakeFile(label)), ctx = await reviewer(f.track), body = { ms: f.ms, splits: f.splits, trace: f.trace };
     const under = review(ctx, body);
@@ -619,20 +624,19 @@ const PIN_FILE = 'qa/fixtures/comp/review-pins.json';
 const PINNED = [
   ['realfi floor', () => floorBody('realfi')], ['lagoon floor', () => floorBody('lagoon')], ['enzo floor', () => floorBody('enzo')],
   ['ninja1 23.034', async () => humans['ninja1 23.034 (Raceway)']()], ['Raceway top 23.022', async () => humans['board top 23.022 (Raceway)']()],
-  ['Lagoon top 30.091', async () => humans['board top 30.091 (Lagoon)']()],
-  ['stop on tarmac (Lagoon s 60)', async () => (await drive('lagoon', brakeStop(60))).body],
-  ['stop on dirt (Lagoon s 650)', async () => (await drive('lagoon', brakeStop(650))).body],
+  ['stop on tarmac (Lagoon s 40)', async () => (await drive('lagoon', brakeStop(40))).body],
+  ['stop on dirt (Lagoon s 355)', async () => (await drive('lagoon', brakeStop(355))).body],
   ['stop and reverse (Raceway s 40)', async () => (await drive('realfi', brakeStop(40, 0.5))).body],
   ['stop on Enzo\'s start straight', async () => (await drive('enzo', brakeStop(10))).body],
-  ['scrape (Lagoon esses)', async () => (await drive('lagoon', () => null, { latShift: (x) => (x > 410 && x < 520 ? 5 * Math.sin((Math.PI * (x - 410)) / 110) : 0) })).body],
+  ['scrape (Lagoon Corkscrew)', async () => (await drive('lagoon', () => null, { latShift: SCRAPE })).body],
   // two run-ups from off the track either side of fast_entry's proof (Circuito Enzo): just under it (proven 0.07% under the
   // approach: capped, it fails speed) and just over it (0.18% over: flagged, it passes); a 1% shift of the proof flips one
   ['run-up just under the proof (Enzo, 15 m at 32.40)', async () => (await drive('enzo', () => null, { startBack: 15, startSpeed: 32.4 })).body],
   ['run-up just over the proof (Enzo, 10 m at 32.30)', async () => (await drive('enzo', () => null, { startBack: 10, startSpeed: 32.3 })).body],
 ];
 test('every check\'s bounds, the envelope and the entry, pinned from both sides on the real and the honest driven laps', async () => {
-  const got = {}, v2 = (label) => /lagoon/i.test(label); // V3: the Lagoon's pins come back, re-recorded on v3, in Task 5
-  for (const [label, get] of PINNED.filter(([l]) => !v2(l))) {
+  const got = {};
+  for (const [label, get] of PINNED) {
     const body = await get(), id = body.track; // every body here carries its track id
     const res = review(await reviewer(id), { ms: body.ms, splits: body.splits, trace: body.trace }, { measure: true });
     got[label] = Object.fromEntries(Object.entries(res.worst).map(([c, w]) => [c, { n: w.n, sumBound: w.sumBound, sumValue: w.sumValue, excess: w.excess }]));
@@ -642,7 +646,7 @@ test('every check\'s bounds, the envelope and the entry, pinned from both sides 
   if (WRITE_PINS) writeFileSync(PIN_FILE, JSON.stringify(got, null, 1) + '\n');
   const want = json(PIN_FILE), off = [];
   const near = (a, b) => Math.abs(a - b) <= 1e-9 + 1e-6 * Math.max(Math.abs(a), Math.abs(b));
-  for (const [label, checks] of Object.entries(want)) if (!v2(label)) for (const [c, w] of Object.entries(checks)) for (const k of ['n', 'sumBound', 'sumValue', 'excess']) {
+  for (const [label, checks] of Object.entries(want)) for (const [c, w] of Object.entries(checks)) for (const k of ['n', 'sumBound', 'sumValue', 'excess']) {
     const g = got[label]?.[c]?.[k];
     if (g === undefined || !near(g, w[k])) off.push(`${label} ${c}.${k}: ${g} against ${w[k]}`);
   }

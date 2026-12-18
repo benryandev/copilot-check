@@ -36,7 +36,7 @@ test('a placed track\'s wall boxes are its venue boxes moved and turned', async 
   a.forEach((w, i) => {
     const q = b[i], x = place.at[0] + w.cx * c - w.cz * s, z = place.at[1] + w.cx * s + w.cz * c;
     assert.ok(Math.hypot(q.cx - x, q.cz - z) < 1e-6, `box ${i} centre`);
-    assert.equal(q.hx.toFixed(9), w.hx.toFixed(9)); assert.equal(q.hz, w.hz);
+    assert.ok(Math.abs(q.hx - w.hx) < 1e-9, `box ${i} length`); assert.equal(q.hz, w.hz); // to 1e-9, not toFixed(9): a length can sit on its rounding edge
     const d = Math.atan2(Math.sin(q.yaw - (w.yaw - place.turn)), Math.cos(q.yaw - (w.yaw - place.turn)));
     assert.ok(Math.abs(d) < 1e-6 || Math.abs(Math.abs(d) - Math.PI) < 1e-6, `box ${i} yaw ${q.yaw} vs ${w.yaw - place.turn}`);
   });
