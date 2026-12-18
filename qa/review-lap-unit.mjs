@@ -392,8 +392,12 @@ async function workerCheck() {
   const { parseTime } = await import(pathToFileURL(resolve(watch, 'src/race.js')).href);
   const { openTracks } = await import(pathToFileURL(resolve(watch, 'src/race-tracks.js')).href);
   const all = openTracks(JSON.parse(readFileSync(resolve(watch, 'src/tracks.json'), 'utf8')), []); // closed tracks too
-  return (track, b) => parseTime({ track, name: 'fixture', ms: b.ms, splits: b.splits, trace: b.trace }, (id) => all[id] ?? null).ok;
+  const check = (track, b) => parseTime({ track, name: 'fixture', ms: b.ms, splits: b.splits, trace: b.trace }, (id) => all[id] ?? null).ok;
+  check.knows = (id) => !!all[id]; // a worker checkout from before a track (lagoon-v3 until its branch merges) cannot time it
+  check.dir = watch;
+  return check;
 }
+const unknownTo = (check, id) => `the worker at ${check.dir} does not know ${id} yet (WATCH_DIR names a checkout that does)`;
 /** Gap q (sample q to q + 1) shortened by d ms: every later time moves with it, a split inside the gap keeps its share of it. */
 export function retimed(body, q, d) {
   const t0 = body.trace[q][0], t1 = body.trace[q + 1][0], g = t1 - t0;
@@ -423,10 +427,10 @@ async function cleanFlying(name) {
 }
 for (const [name, limit] of [['realfi', 0.2], ['lagoon', 0.25], ['enzo', 0.2]]) realLaps.push([`flying lap 2 (${name})`, name, 'fly', limit]);
 for (const [label, name, file, limit] of realLaps) {
-  // the worker's copy of tracks.json learns lagoon-v3 in Lagoon v3 Task 6 (copilot-watch sync-tracks); until then it cannot time a v3 lap
-  test(`re-timing the ${label} lap gap by gap: the fastest fake that passes the review and the worker is within ${limit}%`, { skip: name === 'lagoon' && 'lagoon-v3: the worker learns the track in Lagoon v3 Task 6' }, async (t) => {
+  test(`re-timing the ${label} lap gap by gap: the fastest fake that passes the review and the worker is within ${limit}%`, async (t) => {
     const check = await workerCheck();
     if (!check) return t.skip('no copilot-watch checkout beside this one (WATCH_DIR)');
+    if (!check.knows(ids[name])) return t.skip(unknownTo(check, ids[name]));
     const src = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
     const body = { ms: src.ms, splits: src.splits, trace: src.trace };
     assert.ok(review(ctx, body).pass && check(ids[name], body), 'the real lap passes both');
@@ -540,9 +544,11 @@ const RESAMPLE = [
 ];
 // label -> [unflagged %, flag allowed %]: measured after fix round 3 (12 Nov 2026), rounded up to the next 0.05%
 const LIMITS = {
-  'enzo floor': [0.8, 2.35], 'lagoon floor': [1.45, 1.45], 'realfi floor': [1.1, 2.95],
+  // the Lagoon's re-measured on lagoon-v3 (18 Dec 2026): its floor 2.25% (v2's 1.45), its flying lap 2 3.98% (the honest line,
+  // 26.35 s, far from the floor; v2's floor-line lap 2 was 0.3/0.95)
+  'enzo floor': [0.8, 2.35], 'lagoon floor': [2.3, 2.3], 'realfi floor': [1.1, 2.95],
   // the Enzo flying lap's flagged limit is the re-review's 2.80% (37.869, a claimed 35 m/s entry; 75 ms above the server's minimum)
-  'flying lap 2 (enzo)': [0.8, 2.85], 'flying lap 2 (lagoon)': [0.3, 0.95], 'flying lap 2 (realfi)': [1.4, 4.35],
+  'flying lap 2 (enzo)': [0.8, 2.85], 'flying lap 2 (lagoon)': [4.0, 4.0], 'flying lap 2 (realfi)': [1.4, 4.35],
   'ninja1 23.034': [2.0, 2.95], 'Raceway top 23.022': [1.35, 2.85],
 };
 const fakeFile = (label) => `qa/fixtures/comp/fakes/${label.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.json`;
@@ -550,6 +556,7 @@ for (const [label, name, file] of RESAMPLE) {
   test(`fakes of the ${label} lap that pick their own samples: within the measured gap, unflagged and flagged`, { skip: !SLOW && 'LAPSIM_SLOW=1 runs the long fake search' }, async (t) => {
     const check = await workerCheck();
     if (!check) return t.skip('no copilot-watch checkout beside this one (WATCH_DIR)');
+    if (!check.knows(ids[name])) return t.skip(unknownTo(check, ids[name]));
     const src0 = file === 'fly' ? await cleanFlying(name) : file ? ghost(file) : await floorBody(name), ctx = await reviewer(ids[name]);
     const src = { ms: src0.ms, splits: src0.splits, trace: src0.trace };
     const pct = (b) => ((src.ms - b.ms) / src.ms) * 100;
@@ -605,7 +612,7 @@ for (const [label, name] of RESAMPLE) {
     const pct = ((f.source - f.ms) / f.source) * 100, [lu] = LIMITS[label];
     assert.ok(pct < lu, `it sits under the limit (${pct.toFixed(2)}% against ${lu}%)`);
     const check = await workerCheck();
-    if (check) assert.ok(check(f.track, body), 'the worker accepts it');
+    if (check?.knows(f.track)) assert.ok(check(f.track, body), 'the worker accepts it');
     const over = repath(body, (q) => 1.003 * Math.hypot(body.trace[q + 1][1] - body.trace[q][1], body.trace[q + 1][2] - body.trace[q][2]) / ((body.trace[q + 1][0] - body.trace[q][0]) / 1000));
     assert.ok(over.ms < body.ms, 'the over copy is faster');
     const res = review(ctx, over);

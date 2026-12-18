@@ -54,8 +54,12 @@ test('every entry carries the track name', async () => {
 test('the committed file is the generator output', async () => {
   assert.equal(readFileSync(file, 'utf8'), JSON.stringify(await generate(), null, 2) + '\n');
 });
-test("the worker's copy matches exactly (skipped when no sibling checkout is present)", { skip: 'lagoon-v3: the worker syncs its copy in Lagoon v3 Task 6' }, async (t) => {
+test("the worker's copy matches exactly (skipped when no sibling checkout is present)", async (t) => {
   const sib = findSibling(['../copilot-watch/src/tracks.json']); // in a worktree, point WATCH_DIR at the worker's matching worktree
   if (!sib) return t.skip('no copilot-watch checkout beside this one');
+  // a worker checkout from before a track this branch adds (lagoon-v3 until the worker's lagoon-v3 branch merges) is not this
+  // branch's worker: skipped, naming it, rather than compared
+  const missing = Object.keys(JSON.parse(readFileSync(file, 'utf8'))).filter((id) => !(id in JSON.parse(readFileSync(sib, 'utf8'))));
+  if (missing.length) return t.skip(`the worker at ${sib} has no ${missing.join(', ')} yet (WATCH_DIR names a checkout that does)`);
   assert.equal(readFileSync(sib, 'utf8'), readFileSync(file, 'utf8'), `the worker's copy at ${sib}`);
 });
