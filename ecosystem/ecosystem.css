@@ -553,7 +553,7 @@ body:has(#touch:not([hidden])) .arrive-key { display: none; }
 .hud-foot { transition: opacity 600ms ease, transform 600ms ease; }
 body.is-driving .hud-foot { opacity: 0; transform: translate(-50%, 0.5rem); transition-duration: 400ms; }
 body.is-driving .hud-foot a { pointer-events: none; }
-/* The Awwwards nominee ribbon (20 Nov 2026, for the judging window): a tab on the right edge that goes with the
+/* The Awwwards ribbon (the nominee ribbon from 20 Nov 2026, Honorable Mention from 18 Dec 2026): a tab on the right edge that goes with the
    footer while driving, so nothing sits over the road. Awwwards' own snippet is an inline style and an inline SVG,
    which the CSP (style-src 'self') would drop, so the mark is a file and the placement lives here. */
 .ribbon { right: 0; top: 50%; transform: translateY(-50%); line-height: 0; transition: opacity 600ms ease, transform 600ms ease; }
