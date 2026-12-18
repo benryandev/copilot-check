@@ -52,7 +52,13 @@ const PAGE = SLUG ? `/?track=${SLUG}` : null; // a track link: lands on the trac
 // and its piers ahead; enzoBridgeOver, the car on the over arm's embankment 30 m short of the deck, the parapets ahead. Each
 // checks the car is on the level its arm puts it on
 const ENZO_STATES = SLUG === 'enzo' ? ['enzoGrid', 'enzoBridgeUnder', 'enzoBridgeOver'] : [];
-const VENUE_STATES = ['loading', 'grid', ...ENZO_STATES, 'drive', 'peers', 'jump', 'map', 'race'];
+// The Lagoon's own frames (v3 Task 8), on --track=lagoon only: lagoonSummit, the car on the summit straight 20 m short of the
+// hairpin, the lighthouse ahead and the lake beyond (at night its lamp and beam); lagoonBrow, the car 20 m short of the brow
+// into T5, the road dropping away over it; lagoonJump, the car on the run-up 20 m short of the ramp, the ramp and the inlet
+// ahead; lagoonLake, the car stopped on the summit straight (s 270) turned to the lake, 165 m off and 60° left of the line, so
+// no chase frame of the lap shows it. Each checks the car is on the ground
+const LAGOON_STATES = SLUG === 'lagoon' ? ['lagoonSummit', 'lagoonBrow', 'lagoonJump', 'lagoonLake'] : [];
+const VENUE_STATES = ['loading', 'grid', ...ENZO_STATES, ...LAGOON_STATES, 'drive', 'peers', 'jump', 'map', 'race'];
 // A track run's frames carry its slug (R30), so they sit beside the hub's instead of over them
 const PREFIX = SLUG ? `eco-${SLUG}-` : 'eco-';
 const pick = opt('states') || (PAGE ? VENUE_STATES : ALL);
@@ -517,7 +523,19 @@ for (const w of WIDTHS) for (const theme of THEMES) {
           if (arm === 'sUnder' && Math.abs(at.y - at.ground) > 0.5) errors.push(`${state}: the car is not on the ground (y ${at.y.toFixed(2)})`);
           await shot(state, 1200);
         }
-        if (ENZO_STATES.some((x) => pick.includes(x))) await page.evaluate(() => window.__eco.toStart());
+        for (const [state, s] of [['lagoonSummit', 279], ['lagoonBrow', 197], ['lagoonJump', 512], ['lagoonLake', 270]]) {
+          if (!pick.includes(state)) continue;
+          const at = await page.evaluate(async ({ s, lake }) => {
+            const T = await import('/ecosystem/js/terrain.js');
+            const e = window.__eco, t = T.tracks().find((x) => x.id === 'lagoon-v3'), p = t.at(s);
+            const L = T.waters.find((w) => w.kind === 'lake' && w.rx === 40), fx = lake ? L.cx - p.x : p.fx, fz = lake ? L.cz - p.z : p.fz; // the Lagoon's lake, the big one
+            e.placeCar(p.x, p.z, Math.atan2(-fx, -fz), s);
+            return { y: e.car.s.y, ground: e.groundHeight(e.car.s.x, e.car.s.z) };
+          }, { s, lake: state === 'lagoonLake' });
+          if (Math.abs(at.y - at.ground) > 0.5) errors.push(`${state}: the car is not on the ground (y ${at.y.toFixed(2)}, ground ${at.ground.toFixed(2)})`);
+          await shot(state, 2500); // the lighthouse's beam turns and the hill's group culls in once the loop has run
+        }
+        if ([...ENZO_STATES, ...LAGOON_STATES].some((x) => pick.includes(x))) await page.evaluate(() => window.__eco.toStart());
         // Driving: up held until the car is over the line with the lap clock running (software frames are few, so wait on
         // the car, not the clock), then let go
         if (pick.includes('drive')) {

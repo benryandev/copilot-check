@@ -33,6 +33,7 @@ import {
 } from "./build.js";
 import { buildStands } from "./stands.js";
 import { buildEnzoDress } from "./enzo-dress.js";
+import { buildLagoonDress } from "./lagoon-dress.js";
 import { buildWorldTrees, treeDensity } from "./trees.js";
 import { createCar, stepCar, pushOut, keepInWorld, CAR_R, brakeLights } from "./car.js";
 import { myCarDesign } from "./car-design.js";
@@ -161,15 +162,18 @@ export async function runWorld(entry) {
   // crowd's sway a uniform a frame
   const stands = entry.builders.stands ? racewayGroups.map((g) => { const t = tracks().find((x) => x.id === g.userData.track); return buildStands(g, t, pal(), { reduceMotion }); }).filter(Boolean) : [];
   for (const st of stands) { colliders.push(...st.userData.boxes.map((b) => orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw))); if (st.userData.tick) animated.push(st.userData.tick); }
-  // A track's trackside models (enzo-dress.js: Circuito Enzo's kerbs, timing tower, banner arch and cypresses), for a track with a
-  // `dress` field, in its raceway's group; each solid piece a collider, built before the trees so they keep clear of it
+  // A track's trackside models (enzo-dress.js: Circuito Enzo's kerbs, timing tower, banner arch and cypresses, for a track with a
+  // `dress` field; lagoon-dress.js: the Lagoon's lighthouse, for a lighthouse `landmark`), in its raceway's group; each solid
+  // piece a collider, built before the trees so they keep clear of it; the lighthouse's beam turns each frame
   const dressings = entry.builders.raceway ? racewayGroups.flatMap((g) => {
     const t = tracks().find((x) => x.id === g.userData.track);
-    if (!t?.dress) return [];
-    const d = buildEnzoDress(t, brandFor(t.sponsor), pal());
-    g.add(d);
-    colliders.push(...d.userData.boxes.map((b) => Object.assign(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), b.top === undefined ? {} : { top: b.top })));
-    return [d];
+    const ds = [t?.dress ? buildEnzoDress(t, brandFor(t.sponsor), pal()) : null, t ? buildLagoonDress(t, pal(), { reduceMotion }) : null].filter(Boolean);
+    for (const d of ds) {
+      g.add(d);
+      colliders.push(...d.userData.boxes.map((b) => Object.assign(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), b.top === undefined ? {} : { top: b.top })));
+      if (d.userData.tick) animated.push(d.userData.tick);
+    }
+    return ds;
   }) : [];
   if (trackDef()) document.querySelectorAll("[data-track-name]").forEach((el) => { el.textContent = trackLabel(trackDef().id, tracks(), visitorFlags()); }); // the race sheets' and prompts' eyebrows
   if (entry.builders.yard) buildYard();

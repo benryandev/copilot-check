@@ -3,6 +3,7 @@
 import { trackDef, configureTerrain, groundHeight, onWater, terrainConfig, hubConfig, tracks, setActiveTrack, placeLevel } from "../../ecosystem/js/terrain.js";
 import { trackBoxes } from "../../ecosystem/js/walls-math.js";
 import { dressBoxes } from "../../ecosystem/js/enzo-dress-math.js";
+import { landmarkBoxes } from "../../ecosystem/js/lagoon-dress-math.js";
 import { boardLegBoxes } from "../../ecosystem/js/raceway-math.js";
 import { standBoxes } from "../../ecosystem/js/stands.js";
 import { worldTreeSpots, trunkBox } from "../../ecosystem/js/trees.js";
@@ -46,14 +47,14 @@ function gantryBoxes(track) {
 }
 /** The solid things the world puts round `track` beyond its walls and gantry, as the runner makes them solid (runner.js):
  * { kind, cx, cz, hx, hz, yaw }. Each track's stands (stands.js standBoxes), its dressing (enzo-dress-math.js dressBoxes:
- * Circuito Enzo's tower, arch feet and cypresses), its board's legs (raceway-math.js boardLegBoxes) and, on the hub, the trees
+ * Circuito Enzo's tower, arch feet and cypresses; lagoon-dress-math.js landmarkBoxes: the Lagoon's lighthouse), its board's legs (raceway-math.js boardLegBoxes) and, on the hub, the trees
  * (trees.js worldTreeSpots, each trunk trees.js trunkBox), laid out as the runner lays them: clear of every collider placed
  * before them, here every track's walls, gantry, board legs, stands and dressing (the runner's buildings, signposts and
  * bollards stand by the plazas and roads, far from any raceway). `treeDensity` 0.5 keeps the phone and low tiers' half. */
 const treeCache = new WeakMap();
 export function worldSolids(track, { treeDensity = 1 } = {}) {
   const box = (kind) => (b) => ({ kind, cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz, yaw: b.yaw });
-  const own = (t) => [...standBoxes(t).map(box("stand")), ...dressBoxes(t).map((b) => box(b.kind)(b)), ...boardLegBoxes(t).map(box("board"))];
+  const own = (t) => [...standBoxes(t).map(box("stand")), ...dressBoxes(t).map((b) => box(b.kind)(b)), ...landmarkBoxes(t).map((b) => box(b.kind)(b)), ...boardLegBoxes(t).map(box("board"))];
   const out = own(track);
   if (terrainConfig() !== hubConfig()) return out; // trees stand in the hub only
   const cfg = terrainConfig();
