@@ -188,3 +188,14 @@ test('the lake lies east of the summit\'s hairpin, in sight of it, and no hill s
   const s = P.at(310), y0 = T.groundHeight(s.x, s.z) + 2, [lx, lz] = P.toWorld(lake.centre[0], lake.centre[1] + lake.ry * 0.6);
   for (let k = 0.05; k < 1; k += 0.05) { const x = s.x + (lx - s.x) * k, z = s.z + (lz - s.z) * k; assert.ok(T.groundHeight(x, z) < y0 + (0 - y0) * k + 0.5, `the view is blocked ${(k * 100).toFixed(0)}% of the way`); }
 });
+
+// Launch week (Ben, 19 Dec): the world page shares the Lagoon card, as it shared Enzo's during the competition. Put og.png
+// back when launch week is over.
+test("the world page shares the Lagoon card for launch week", async () => {
+  const { readFileSync, statSync } = await import('node:fs');
+  const page = readFileSync(new URL('../ecosystem/index.html', import.meta.url), 'utf8');
+  assert.match(page, /<meta property="og:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-lagoon\.png">/);
+  assert.match(page, /<meta name="twitter:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-lagoon\.png">/);
+  assert.match(page, /<meta property="og:image:alt" content="[^"]*lighthouse[^"]*">/);
+  assert.ok(statSync(new URL('../ecosystem/img/og-lagoon.png', import.meta.url)).size > 0);
+});
