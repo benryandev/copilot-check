@@ -18,6 +18,7 @@ import { terrainHeight, decalOffset } from "./terrain.js";
 import { kerbRuns, dressSpots, dressBoxes, towerYaw, KERB, TOWER, ARCH } from "./enzo-dress-math.js";
 import { glowIntensity } from "./post.js";
 import { markKeep } from "./freeze.js";
+import { SNOW_LIFT } from "./festive-math.js";
 
 const ARCH_TEXT = "CIRCUITO ENZO";
 // Colours that are not the palette's: by theme [light, dark]
@@ -27,10 +28,11 @@ const FIXED = {
   foliage: [0x3d6a31, 0x1f381c],
 };
 // A cypress (m): trunk radius and height, the foliage's profile (radius at height, from its foot), its foot over the ground
-const CYPRESS = { trunk: 0.18, trunkH: 1, foot: 0.6, profile: [[0, 0], [0.7, 1.1], [0.95, 3], [0.8, 5], [0.45, 6.6], [0, 7.8]], sides: 7 };
+const CYPRESS = { trunk: 0.18, trunkH: 1, foot: 0.6, profile: [[0, 0], [0.7, 1.1], [0.95, 3], [0.8, 5], [0.45, 6.6], [0, 7.8]], sides: 7, snow: [[0.76, 5.55], [0.54, 6.6], [0, 7.9]] };
 
-/** Builds the dressing for `track` (one with a `dress` field) in its sponsor's `brand` (sponsor-math.js brandFor). */
-export function buildEnzoDress(track, brand, palette) {
+/** Builds the dressing for `track` (one with a `dress` field) in its sponsor's `brand` (sponsor-math.js brandFor); `snow` (the
+ * Christmas dressing) puts snow on the cypresses' tops, in the same mesh. */
+export function buildEnzoDress(track, brand, palette, { snow = false } = {}) {
   const spots = dressSpots(track);
   const group = new THREE.Group();
   group.name = "enzo-dress";
@@ -93,6 +95,7 @@ export function buildEnzoDress(track, brand, palette) {
     const y = terrainHeight(c.x, c.z), s = 0.85 + rand() * 0.3, turn = rand() * Math.PI;
     add(new THREE.CylinderGeometry(CYPRESS.trunk, CYPRESS.trunk * 1.2, CYPRESS.trunkH + 0.3, 6).translate(c.x, y + (CYPRESS.trunkH - 0.3) / 2, c.z), "trunk");
     add(new THREE.LatheGeometry(profile, CYPRESS.sides).scale(s, s, s).rotateY(turn).translate(c.x, y + CYPRESS.foot, c.z), "foliage");
+    if (snow) add(new THREE.LatheGeometry(CYPRESS.snow.map(([r, h]) => new THREE.Vector2(r, h)), CYPRESS.sides).scale(s, s, s).rotateY(turn).translate(c.x, y + CYPRESS.foot, c.z), "snow");
   }
 
   // ── The models: one mesh, a colour per vertex by its part's key ──
@@ -121,7 +124,7 @@ export function buildEnzoDress(track, brand, palette) {
     boxes, archText: ARCH_TEXT,
     recolour: (p, dark = false, bloom = false) => {
       const i = dark ? 1 : 0, c = new THREE.Color();
-      const colours = { build: new THREE.Color(p.build), frame: new THREE.Color(FIXED.frame[i]), band, trunk: new THREE.Color(p.wood), foliage: new THREE.Color(FIXED.foliage[i]) };
+      const colours = { build: new THREE.Color(p.build), frame: new THREE.Color(FIXED.frame[i]), band, trunk: new THREE.Color(p.wood), foliage: new THREE.Color(FIXED.foliage[i]), snow: new THREE.Color(p.snow ?? 0xffffff).multiplyScalar(dark ? 1 : SNOW_LIFT) };
       const col = modelsGeo.attributes.color;
       keys.forEach((k, j) => { c.copy(colours[k]); col.setXYZ(j, c.r, c.g, c.b); });
       col.needsUpdate = true;

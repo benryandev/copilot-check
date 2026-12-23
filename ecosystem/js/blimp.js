@@ -8,7 +8,7 @@ import { groundHeight } from "./terrain.js";
 import { markLive } from "./freeze.js";
 
 const SKIN_W = 2048, SKIN_H = 512;
-export function buildBlimp(scene, palette, { reduceMotion = false } = {}) {
+export function buildBlimp(scene, palette, { reduceMotion = false, livery: name = "night" } = {}) {
   const g = new THREE.Group();
   const green = new THREE.MeshLambertMaterial({ color: 0x26fab0 }); // fins in Strike mint
   let current = palette;
@@ -18,8 +18,9 @@ export function buildBlimp(scene, palette, { reduceMotion = false } = {}) {
     night: { top: "#0b1b3a", band: "#0b1b3a", bottom: "#0b1b3a", stripe: "#0b1b3a", tail: true, logo: "dark" }, // Ben's pick (2 Nov): navy hull, white and mint tail stripes, the white and mint lockup
     mint: { top: "#0b1b3a", band: "#26fab0", bottom: "#26fab0", stripe: "#ffffff", logo: "light" }, // the Gemini concept: navy over mint, black lockup on the mint
     silver: { top: "#d6dbe1", band: "#0b1b3a", bottom: "#d6dbe1", stripe: "#26fab0", logo: "dark" }, // Goodyear: silver ship, navy band, white and mint lockup
+    christmas: { top: "#b3202a", band: "#ffffff", bottom: "#b3202a", stripe: "#26fab0", candy: true, logo: "light" }, // the Christmas dressing (festive-math.js): a red hull, the black and mint lockup on white, candy-cane tail
   };
-  let livery = LIVERIES.night;
+  let livery = LIVERIES[name] ?? LIVERIES.night;
   const logos = { light: new Image(), dark: new Image() };
   for (const [k, img] of Object.entries(logos)) { img.onload = () => redraw(current); img.src = `/ecosystem/img/strike-logo${k === "dark" ? "-dark" : ""}.svg`; }
   const { tex: skin, redraw: paint } = canvasTexture(SKIN_W, SKIN_H, (ctx, w, h) => {
@@ -30,6 +31,15 @@ export function buildBlimp(scene, palette, { reduceMotion = false } = {}) {
     ctx.fillStyle = livery.stripe; ctx.fillRect(0, y1, w, 12); ctx.fillRect(0, y0 - 12, w, 12);
     if (livery.tail) { // two bands round the hull near the tail (the tail is at the texture's seam, u = 0 and 1)
       for (const [a, b, c] of [[0.035, 0.065, "#26fab0"], [0.065, 0.085, "#ffffff"], [0.915, 0.935, "#ffffff"], [0.935, 0.965, "#26fab0"]]) { ctx.fillStyle = c; ctx.fillRect(w * a, 0, w * (b - a), h); }
+    }
+    if (livery.candy) { // slanted red and white stripes round the tail, either side of the texture's seam
+      for (const u0 of [0, 0.9]) {
+        ctx.save(); ctx.beginPath(); ctx.rect(w * u0, 0, w * 0.1, h); ctx.clip();
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(w * u0, 0, w * 0.1, h);
+        ctx.fillStyle = livery.top;
+        for (let y = -h; y < h * 2; y += h / 4) { ctx.beginPath(); ctx.moveTo(w * u0, y); ctx.lineTo(w * (u0 + 0.1), y + h / 4); ctx.lineTo(w * (u0 + 0.1), y + h * 0.375); ctx.lineTo(w * u0, y + h / 8); ctx.fill(); }
+        ctx.restore();
+      }
     }
     // The lockup, squashed along u because the flank is stretched three to one along the ship
     const img = logos[livery.logo];

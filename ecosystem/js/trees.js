@@ -16,6 +16,7 @@ import { roads, roadInfo, waterInfo, onWater, groundHeight, districts, racewayOf
 import { flightRange } from "./jump-math.js";
 import { stuntPose } from "./stunt-math.js";
 import { BOOST_CAP } from "./boost-math.js";
+import { SNOW_LIFT } from "./festive-math.js";
 
 /** Spots no tree grows on: { x, z, r }. build.js adds a few along every signpost arm, before the trees are placed (an arm is not a collider: it hangs above the car). */
 export const treeKeepOut = [];
@@ -207,19 +208,22 @@ function cells(o, a, b, [u0, u1], [v0, v1], cell, keep, rand) {
   return out;
 }
 
-// One tree: a five-sided trunk under two stacked seven-sided cones, in one non-indexed geometry with a colour per vertex
-function treeGeometry() {
+// One tree: a five-sided trunk under two stacked seven-sided cones, in one non-indexed geometry with a colour per vertex.
+// `snow` (the Christmas dressing, festive-math.js) lays an open white cone over the top of each, a little proud of it: the same
+// draw call and the same tree, in the same place
+function treeGeometry(snow = false) {
   const parts = [
     [new THREE.CylinderGeometry(0.22, 0.32, 2.4, 5, 1, true), 1.2, "trunk"],
     [new THREE.ConeGeometry(2.3, 4.2, 7), 3.9, "crown"],
     [new THREE.ConeGeometry(1.6, 3.4, 7), 6.4, "crown"],
+    ...(snow ? [[new THREE.ConeGeometry(1.62, 2.7, 7, 1, true), 4.72, "snow"], [new THREE.ConeGeometry(0.95, 1.8, 7, 1, true), 7.27, "snow"]] : []),
   ];
   const pos = [], nor = [], kind = [];
   for (const [g, y, k] of parts) {
     g.translate(0, y, 0);
     const n = g.toNonIndexed();
     pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array);
-    for (let i = 0; i < n.attributes.position.count; i++) kind.push(k === "trunk" ? 0 : 1);
+    for (let i = 0; i < n.attributes.position.count; i++) kind.push(k === "trunk" ? 0 : k === "crown" ? 1 : 2);
     g.dispose(); n.dispose();
   }
   const geo = new THREE.BufferGeometry();
@@ -230,8 +234,8 @@ function treeGeometry() {
   return geo;
 }
 
-function instanced(parent, spots, palette, density, half = null) {
-  const geo = treeGeometry();
+function instanced(parent, spots, palette, density, half = null, snow = false) {
+  const geo = treeGeometry(snow);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
@@ -253,10 +257,10 @@ function instanced(parent, spots, palette, density, half = null) {
   // density under 1 draws it (treeDensity gives 1 or 0.5 only)
   mesh.userData.setDensity = (d) => { mesh.count = d >= 1 ? total : half ?? Math.round(total * d); };
   mesh.userData.setDensity(density);
-  mesh.userData.recolour = (pal) => {
+  mesh.userData.recolour = (pal, dark = false) => {
     const col = geo.attributes.color, kind = geo.userData.kind;
-    const crown = new THREE.Color(pal.grassB).multiplyScalar(0.72), trunk = new THREE.Color(pal.wood);
-    for (let i = 0; i < kind.length; i++) { const k = kind[i] ? crown : trunk; col.setXYZ(i, k.r, k.g, k.b); }
+    const crown = new THREE.Color(pal.grassB).multiplyScalar(0.72), trunk = new THREE.Color(pal.wood), by = [trunk, crown, new THREE.Color(pal.snow ?? 0xffffff).multiplyScalar(dark ? 1 : SNOW_LIFT)];
+    for (let i = 0; i < kind.length; i++) { const k = by[kind[i]]; col.setXYZ(i, k.r, k.g, k.b); }
     col.needsUpdate = true;
   };
   mesh.userData.recolour(palette);
@@ -311,9 +315,9 @@ function shuffledHalves(spots, rand) {
  * A track placed with `lateWoods` (Circuito Enzo) never moves a tree already in the world: the trees are first laid out as if
  * it were not there (worldClear's skip), in the same seeded order and halves as before it, then those on its own ground are
  * dropped and its woods, from a generator of their own, go after them (lateTrees). */
-export function buildWorldTrees(scene, palette, { density = 1, near = null } = {}) {
+export function buildWorldTrees(scene, palette, { density = 1, near = null, snow = false } = {}) {
   const { list, half } = worldTreeSpots({ near });
-  const mesh = solid(instanced(scene, list, palette, density, half), list);
+  const mesh = solid(instanced(scene, list, palette, density, half, snow), list);
   mesh.name = "world-trees";
   return mesh;
 }

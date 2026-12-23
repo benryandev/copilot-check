@@ -74,7 +74,7 @@ test('the runner: the world\'s trees on the hub (no venue ring since the venue p
   assert.match(src, /treeBelts\.forEach\(\(b\) => b\.userData\.setDensity\(treeDensity\(tierName\)\)\)/);
   // Task 7: the hub's trees, kept clear of the colliders already placed, every trunk box in the colliders, the grid told
   const hub = src.slice(src.indexOf('if (entry.kind === "hub") {'));
-  assert.match(hub, /^if \(entry\.kind === "hub"\) \{\s*const woods = buildWorldTrees\(scene, pal\(\), \{ density: treeDensity\(tierName\), near: collidersNear \}\);\s*treeBelts\.push\(woods\);\s*colliders\.push\(\.\.\.woods\.userData\.boxes\);\s*collidersChanged\(\);/);
+  assert.match(hub, /^if \(entry\.kind === "hub"\) \{\s*const woods = buildWorldTrees\(scene, pal\(\), \{ density: treeDensity\(tierName\), near: collidersNear, snow: festive \}\);\s*treeBelts\.push\(woods\);\s*colliders\.push\(\.\.\.woods\.userData\.boxes\);\s*collidersChanged\(\);/);
   // after everything else solid: the boards (the last builder with colliders before the frame loop)
   assert.ok(src.indexOf('buildWorldTrees(scene') > src.indexOf('buildBoard(scene, k, getLive)'), 'built after the boards');
   assert.ok(src.indexOf('buildWorldTrees(scene') > src.indexOf('buildRoadSigns(scene)'), 'and the signposts');

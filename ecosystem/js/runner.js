@@ -58,6 +58,8 @@ import { createPost, toGlow } from "./post.js";
 import { initArcade, openArcade, arcadeOpen, injectArcadeBoard } from "./arcade.js";
 import { createFps } from "./fps.js";
 import { TIERS, startTier, nextTier, SLOW_MS, WINDOW } from "./quality-math.js";
+import { isFestive, snowCount, TREE, treeTop } from "./festive-math.js";
+import { buildFestiveTree, createSnow } from "./festive.js";
 import { markLive, freezeStatic } from "./freeze.js";
 import { mergeStatic, collapseStatic, disposeOrphans, pruneEmpty } from "./merge.js";
 
@@ -75,6 +77,9 @@ export async function runWorld(entry) {
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const coarse = matchMedia("(pointer: coarse)").matches;
 
+  // The Christmas dressing (festive-math.js): the hub's, between its dates; ?xmas=1 shows it on any date and ?xmas=0 leaves it off. Looks only
+  const festive = entry.kind === "hub" && isFestive(Date.now(), new URLSearchParams(location.search).get("xmas"));
+
   // ── Palettes ──────────────────────────────────────────────────────────
   const PALETTE = {
     light: {
@@ -82,14 +87,14 @@ export async function runWorld(entry) {
       dirt: 0xf6ead6, dirtTop: 0xc9a97e, dirtSide: 0xa9896a, dust: 0xd9c5a3, plaza: 0xeef1f4, cobbleA: 0xded6c8, cobbleB: 0xcbc1b0, mortar: 0xb3a894,
       build: 0xf5f6f8, trim: 0x0d0d0d, wood: 0x8a6a48,
       water: 0x4fa3c7, waterDeep: 0x2b6f93, foam: 0xeaf6fb, spray: 0xdff1f8, mud: 0x8a7a5c, tarmac: 0x4a4e55, tarmacLine: 0xf4f4f2, blimp: "#d6dbe1",
-      panel: "#ffffff", text: "#0d0d0d", sub: "#4b5563", signBoard: "#f3e9d8", signInk: "#2b2118",
+      panel: "#ffffff", text: "#0d0d0d", sub: "#4b5563", signBoard: "#f3e9d8", signInk: "#2b2118", snow: 0xf4f8fc,
     },
     dark: {
       sky: 0x0b1016, grassA: 0x2d4b2a, grassB: 0x223a20, grassBase: 0x182a16, grassTip: 0x406c37,
       dirt: 0x9b8770, dirtTop: 0x6e5a43, dirtSide: 0x56462f, dust: 0x7a6a56, plaza: 0x181c21, cobbleA: 0x2b3139, cobbleB: 0x222730, mortar: 0x15181d,
       build: 0x252a31, trim: 0xf9fafb, wood: 0x5e4631,
       water: 0x1b3a52, waterDeep: 0x0f2435, foam: 0x7f9fb4, spray: 0x9fb8c8, mud: 0x3f3a2c, tarmac: 0x24272c, tarmacLine: 0xd9d9d4, blimp: "#8d949c",
-      panel: "#15191e", text: "#f9fafb", sub: "#9ca3af", signBoard: "#2a241c", signInk: "#f3e9d8",
+      panel: "#15191e", text: "#f9fafb", sub: "#9ca3af", signBoard: "#2a241c", signInk: "#f3e9d8", snow: 0xb4c5da,
     },
   };
   let dark = root.classList.contains("dark");
@@ -167,7 +172,7 @@ export async function runWorld(entry) {
   // piece a collider, built before the trees so they keep clear of it; the lighthouse's beam turns each frame
   const dressings = entry.builders.raceway ? racewayGroups.flatMap((g) => {
     const t = tracks().find((x) => x.id === g.userData.track);
-    const ds = [t?.dress ? buildEnzoDress(t, brandFor(t.sponsor), pal()) : null, t ? buildLagoonDress(t, pal(), { reduceMotion }) : null].filter(Boolean);
+    const ds = [t?.dress ? buildEnzoDress(t, brandFor(t.sponsor), pal(), { snow: festive }) : null, t ? buildLagoonDress(t, pal(), { reduceMotion }) : null].filter(Boolean);
     for (const d of ds) {
       g.add(d);
       colliders.push(...d.userData.boxes.map((b) => Object.assign(orientedBox(b.cx, b.cz, b.hx, b.hz, b.yaw), b.top === undefined ? {} : { top: b.top })));
@@ -182,17 +187,25 @@ export async function runWorld(entry) {
   let live = null;
   const getLive = () => live;
   if (entry.builders.boards) Object.keys(districts()).forEach((k) => buildBoard(scene, k, getLive));
-  const blimp = entry.builders.blimp ? buildBlimp(scene, pal(), { reduceMotion }) : null; // the Strike blimp: brand only, no figures (Ben, 2 Nov)
+  const blimp = entry.builders.blimp ? buildBlimp(scene, pal(), { reduceMotion, livery: festive ? "christmas" : "night" }) : null; // the Strike blimp: brand only, no figures (Ben, 2 Nov)
   // The hub's trees (trees.js, tracks-in-world Task 7): over the open ground, thicker round the Lagoon, every drawn trunk solid.
   // Built after everything else solid, so they keep clear of every collider already placed (signposts, boards, stands).
   if (entry.kind === "hub") {
-    const woods = buildWorldTrees(scene, pal(), { density: treeDensity(tierName), near: collidersNear });
+    const woods = buildWorldTrees(scene, pal(), { density: treeDensity(tierName), near: collidersNear, snow: festive });
     treeBelts.push(woods);
     colliders.push(...woods.userData.boxes);
     collidersChanged();
   }
+  // The Christmas tree on the HQ plaza, after everything that keeps clear of colliders, so nothing else moves for it
+  const festiveTree = festive ? buildFestiveTree(pal(), groundHeight(TREE.x, TREE.z)) : null;
+  if (festiveTree) {
+    groupFor(scene, "hub").add(festiveTree);
+    colliders.push(Object.assign(orientedBox(TREE.x, TREE.z, TREE.solid, TREE.solid, 0), { top: treeTop() }));
+    collidersChanged();
+    if (!reduceMotion) animated.push(festiveTree.userData.tick);
+  }
 
-  let grass = null, dust = null, spray = null; // spray: the river's white dust
+  let grass = null, dust = null, spray = null, snow = null; // spray: the river's white dust; snow: falling, under the Christmas dressing
   let sprayCount = 0; // QA counter
   const fireworks = reduceMotion ? null : createFireworks(); // a new #1 on the Raceway
   // Sound: synthesised, on after the first click, mute chip in the HUD. Silent under automation unless ?sound=1 asks.
@@ -218,13 +231,20 @@ export async function runWorld(entry) {
     scene.add(grass);
     freezeStatic(grass); // the tier's new pieces sit at the origin for good, like everything frozen below
     if (dust) { scene.remove(dust); dust.geometry.dispose(); dust.material.dispose(); }
-    dust = createDust(t.dust, pal());
+    dust = createDust(t.dust, pal(), festive ? "snow" : "dust");
     scene.add(dust);
     freezeStatic(dust);
     if (spray) { scene.remove(spray); spray.geometry.dispose(); spray.material.dispose(); }
     spray = createDust(Math.round(t.dust / 2), pal(), "spray");
     scene.add(spray);
     freezeStatic(spray);
+    if (snow) { scene.remove(snow); snow.geometry.dispose(); snow.material.dispose(); snow = null; }
+    if (festive && snowCount(tierName, reduceMotion)) {
+      snow = createSnow(snowCount(tierName), pal());
+      snow.userData.recolour(pal(), dark);
+      scene.add(snow);
+      freezeStatic(snow);
+    }
     if (waterMesh) { scene.remove(waterMesh); waterMesh.geometry.dispose(); waterMesh.material.dispose(); }
     waterMesh = buildWater(pal(), { tier: tierName, reduceMotion });
     scene.add(waterMesh);
@@ -271,7 +291,7 @@ export async function runWorld(entry) {
     // With bloom on, every pad ring is pushed to the same glow luminance whatever its district colour; without it they stay as tinted
     if (post.on) pads.forEach((pd) => toGlow(pd.ring.material.color));
     // (dark and the bloom's state for what glows at night: the bridge's strips and the Enzo dressing's, as recolourMaterials lights the accents)
-    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, overpassMesh, waterMesh, grass, dust, spray, ridgeMesh, windsocks, ...stands, ...treeBelts, ...dressings].forEach((o) => o?.userData.recolour?.(p, dark, post.on));
+    [ground, roadMesh, jumpMesh, plazaMesh, kerbMesh, bedMesh, overpassMesh, waterMesh, grass, dust, spray, snow, festiveTree, ridgeMesh, windsocks, ...stands, ...treeBelts, ...dressings].forEach((o) => o?.userData.recolour?.(p, dark, post.on));
   }
   // The top bar's toggle and the Dark theme switch in Map view's Settings are one control
   [$("theme"), ...document.querySelectorAll("[data-dark]")].forEach((b) => b.addEventListener("click", () => {
@@ -481,7 +501,7 @@ export async function runWorld(entry) {
         dust.userData.emit(s.x, s.y + 0.3, s.z, Math.cos(a) * sp, 0.6 + Math.random(), Math.sin(a) * sp, 1.6 + Math.random(), 1 + Math.random() * 0.6);
       }
     }
-    if (s.air || !info.dirt) return;
+    if (s.air || !(info.dirt || (festive && !onCobbles(s.x, s.z)))) return; // dust off dirt only; under the Christmas dressing the wheels throw snow off the grass too
     const v = Math.abs(s.speed);
     if (v < 3) return;
     dustCarry += dt * (v * 2 + Math.abs(s.steer) * v * 2.2) * (s.boost > 0 ? 2.5 : 1); // a boost throws up more
@@ -1471,6 +1491,7 @@ export async function runWorld(entry) {
     dust?.userData.setScale(h * renderer.getPixelRatio());
     spray?.userData.setScale(h * renderer.getPixelRatio());
     fireworks?.userData.setScale(h * renderer.getPixelRatio());
+    snow?.userData.setScale(h * renderer.getPixelRatio());
     if (arcadeOpen()) post.render(); // the loop isn't drawing behind the arcade sheet; setSize cleared the canvas, so draw once
   }
   addEventListener("resize", resize);
@@ -1529,6 +1550,7 @@ export async function runWorld(entry) {
     dust?.userData.step(dt);
     spray?.userData.step(dt);
     fireworks?.userData.step(dt);
+    snow?.userData.tick(t, camera.position);
     grass?.userData.tick(t);
     waterMesh?.userData.tick(t);
     blimp?.userData.tick(t);
@@ -1656,6 +1678,7 @@ export async function runWorld(entry) {
     degen: degenDebug, degenInject: injectDegen, // the 1001x boards: what each shows, and scripted messages (qa/degen-smoke.mjs)
     windsocks: { set: (raw) => windsocks?.userData.apply(normaliseFunding(raw)), state: () => windsocks?.userData.state() }, // funding windsocks: QA sets a comparison by hand
     cine: (fn) => { cineCam = fn; }, celebrate: (rec = { name: 'Aveli', ms: 24650 }, skip = 0) => { celebrate(rec); fireworks?.userData.skip(skip); }, fireworks, sound,
+    festive: () => ({ on: festive, flakes: snow?.userData.count ?? 0, lights: festiveTree?.userData.lights ?? 0 }), // the Christmas dressing: what is up (QA)
     raceLive: raceLiveState, raceLap: onLap, raceLiveInject: injectRaceLive, boost: (secs = 1.4) => { car.s.boost = secs; },
     arcade: (key = "arcade-flappy-coin") => { const s = stops().find((x) => x.key === key); if (s) openStop(s); }, arcadeBoard: injectArcadeBoard,
     emote: { open: openEmotes, close: closeEmotes, show: showBubble, send: (e) => { showBubble("me", e); sendEmote(e); }, active: activeEmotes }, peerGroup,
