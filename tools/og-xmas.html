@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>The Christmas share image</title>
+<!-- Source for ecosystem/img/og-xmas.png (1200x630), the world page's og:image while the Christmas dressing is up
+     (festive-math.js); og.png goes back after. Render: node tools/og-eco.mjs xmas (background: og-xmas-world.png, from
+     tools/xmas-still.mjs). -->
+<style>
+@font-face{font-family:"Atkinson Hyperlegible Next";src:url("../fonts/AtkinsonHyperlegibleNext-Variable.woff2")}
+@font-face{font-family:Inter;src:url("../fonts/InterVariable.woff2")}
+@font-face{font-family:"Geist Mono";src:url("../fonts/geist-mono-variable.woff2")}
+*{box-sizing:border-box;margin:0}
+html,body{width:1200px;height:630px;overflow:hidden;font-family:Inter,Arial,sans-serif;color:#f9fafb;
+  background:#0b1016 url("og-xmas-world.png") center/cover}
+.veil{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,9,14,.86) 0,rgba(6,9,14,.66) 38%,rgba(6,9,14,0) 60%);
+  -webkit-mask-image:linear-gradient(180deg,transparent 34%,#000 56%);mask-image:linear-gradient(180deg,transparent 34%,#000 56%)}
+.words{position:absolute;left:64px;bottom:56px;width:640px}
+.lab{font:500 18px/1 "Geist Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#d1d5db}
+h1{font:700 78px/1 "Atkinson Hyperlegible Next",Arial,sans-serif;letter-spacing:-.02em;margin-top:18px}
+.sub{font:500 27px/1.3 Inter,Arial,sans-serif;margin-top:18px;color:#e5e7eb}
+.site{display:inline-block;margin-top:26px;padding:13px 22px;border-radius:999px;background:#26fab0;color:#0d0d0d;
+  font:600 24px/1 "Geist Mono",monospace}
+</style></head><body>
+<div class="veil"></div>
+<div class="words">
+ <p class="lab">StrikeDrive</p>
+ <h1>Christmas at<br>Strike HQ</h1>
+ <p class="sub">Drive a 3D map of Strike Finance in the snow</p>
+ <p class="site">strikedrive.xyz</p>
+</div>
+</body></html>

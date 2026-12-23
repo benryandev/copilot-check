@@ -189,13 +189,13 @@ test('the lake lies east of the summit\'s hairpin, in sight of it, and no hill s
   for (let k = 0.05; k < 1; k += 0.05) { const x = s.x + (lx - s.x) * k, z = s.z + (lz - s.z) * k; assert.ok(T.groundHeight(x, z) < y0 + (0 - y0) * k + 0.5, `the view is blocked ${(k * 100).toFixed(0)}% of the way`); }
 });
 
-// Launch week (Ben, 19 Dec): the world page shares the Lagoon card, as it shared Enzo's during the competition. Put og.png
-// back when launch week is over.
-test("the world page shares the Lagoon card for launch week", async () => {
+// The Christmas card (Ben, 23 Dec) took over from the Lagoon's launch card, which shared the world page from 19 Dec. The dressing
+// takes itself down on 2 January (festive-math.js) but these tags are static: put og.png back with a deploy then.
+test("the world page shares the Christmas card while the dressing is up", async () => {
   const { readFileSync, statSync } = await import('node:fs');
   const page = readFileSync(new URL('../ecosystem/index.html', import.meta.url), 'utf8');
-  assert.match(page, /<meta property="og:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-lagoon\.png">/);
-  assert.match(page, /<meta name="twitter:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-lagoon\.png">/);
-  assert.match(page, /<meta property="og:image:alt" content="[^"]*lighthouse[^"]*">/);
-  assert.ok(statSync(new URL('../ecosystem/img/og-lagoon.png', import.meta.url)).size > 0);
+  assert.match(page, /<meta property="og:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-xmas\.png">/);
+  assert.match(page, /<meta name="twitter:image" content="https:\/\/strikedrive\.xyz\/ecosystem\/img\/og-xmas\.png">/);
+  assert.match(page, /<meta property="og:image:alt" content="[^"]*Christmas tree[^"]*">/);
+  assert.ok(statSync(new URL('../ecosystem/img/og-xmas.png', import.meta.url)).size > 0);
 });
