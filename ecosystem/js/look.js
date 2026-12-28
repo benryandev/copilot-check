@@ -5,7 +5,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { M, colliders } from "./build.js";
 import { groundHeight, waterInfo } from "./terrain.js";
 
-export const lookWanted = (search) => new URLSearchParams(search).get("look") === "1";
+export const lookWanted = (search) => new URLSearchParams(search).get("look") !== "0"; // on for everyone; ?look=0 shows the world without it
 
 // One small tiling noise picture, made once and mip-mapped, so nothing shimmers far off and a phone pays a texture read, not
 // maths: r soft blotches, g fine grain, b clouds.

@@ -267,7 +267,7 @@ export async function runWorld(entry) {
   scene.add(car.group);
   { const { x, z } = entry.spawn, level = placeLevel(x, z); Object.assign(car.s, { x, z, heading: entry.spawn.heading, level, y: groundHeight(x, z, level) }); } // on level 0 under any deck
 
-  // The look mock-up (look.js): ?look=1 only, nothing otherwise
+  // Ground shade, grass grain, and sky in paint and glass (look.js); ?look=0 turns it off
   const look = lookWanted(location.search) ? createLook({ scene, car, grounds: [ground, bedMesh, overpassMesh, ridgeMesh] }) : null;
   if (look) { car.ready.then(look.patchCar); modelsReady().then(look.layShade); }
 
