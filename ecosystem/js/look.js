@@ -1,4 +1,4 @@
-// Look mock-up (?look=1 only; without it nothing here runs and the world is drawn as it was): soft contact shade where things
+// The look (on for everyone; with ?look=0 nothing here runs and the world is drawn without it): soft contact shade where things
 // meet the ground, fine detail in the grass, and the sky reflected in car paint and glass. Each has its own strength (0..1),
 // set live by window.__eco.look.set({ shade, grass, shine }), so one frame can be shot with and without it.
 import * as THREE from "../vendor/three.module.min.js";
