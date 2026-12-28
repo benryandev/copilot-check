@@ -27,6 +27,7 @@ import { buildWindsocks } from "./windsocks.js";
 import { buildKerbs, buildLamps, buildBollards } from "./furniture.js";
 import { createGrass, createDust, createFireworks } from "./effects.js";
 import { createSky } from "./sky.js";
+import { createLook, lookWanted } from "./look.js";
 import {
   M, animated, pads, crates, boards, colliders, collidersNear, collidersChanged, districtGroups,
   buildStops, buildBoard, buildRoadSigns, addCrates, addProps, recolourMaterials, setTicker, modelsReady, groupFor, orientedBox,
@@ -252,6 +253,7 @@ export async function runWorld(entry) {
     treeBelts.forEach((b) => b.userData.setDensity(treeDensity(tierName))); // half the trees on the phone and low tiers
     collidersChanged(); // setDensity rewrote the trunk boxes' bounds in place
     post.enable(t.bloom);
+    look?.tier(t.shadow > 0);
     resize();
     document.querySelectorAll("[data-quality]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.quality === qualityPref)));
   }
@@ -264,6 +266,10 @@ export async function runWorld(entry) {
   const car = createCar(entry.carColour, myCar); // the hub green (entries.js)
   scene.add(car.group);
   { const { x, z } = entry.spawn, level = placeLevel(x, z); Object.assign(car.s, { x, z, heading: entry.spawn.heading, level, y: groundHeight(x, z, level) }); } // on level 0 under any deck
+
+  // The look mock-up (look.js): ?look=1 only, nothing otherwise
+  const look = lookWanted(location.search) ? createLook({ scene, car, grounds: [ground, bedMesh, overpassMesh, ridgeMesh] }) : null;
+  if (look) { car.ready.then(look.patchCar); modelsReady().then(look.layShade); }
 
   // ── Theme ─────────────────────────────────────────────────────────────
   function applyTheme() {
@@ -286,6 +292,7 @@ export async function runWorld(entry) {
     hemi.color.set(dark ? 0xa9bbdc : 0xdfeaff);
     hemi.groundColor.set(dark ? 0x6f7a8c : 0x97a08c);
     recolourMaterials(p, dark, post.on);
+    look?.recolour(p, dark);
     sky.userData.setNight(dark);
     sky.userData.setHorizon(p.sky);
     // With bloom on, every pad ring is pushed to the same glow luminance whatever its district colour; without it they stay as tinted
@@ -1555,6 +1562,7 @@ export async function runWorld(entry) {
     waterMesh?.userData.tick(t);
     blimp?.userData.tick(t);
     sky.userData.tick(t, dt, camera.position);
+    look?.tick(t);
     fps?.mark("fx"); // dust, spray, fireworks, grass, water, the blimp, the sky
     if (arrival?.active) arrival.tick(dt);
     else if (!debugCam) { placeCamera(dt); stuntTick(dt); focusTick(dt); cineCam?.(dt); }
@@ -1667,7 +1675,7 @@ export async function runWorld(entry) {
   setTimeout(() => $("loader").remove(), 450);
 
   // Test hook for automated checks (no effect on play)
-  window.__eco = { monuments: { state: monumentsState, injectSlpFills }, car, teleport: (key) => teleport(stops().find((s) => s.key === key)), keys, stick, focusBoard, focusEnd, focus, boardPose, boardMarker, camera, project: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }, jumps, groundHeight, placeCamera, placeCar, decks, colliders, pads, deepLink, paused: () => paused,
+  window.__eco = { look, monuments: { state: monumentsState, injectSlpFills }, car, teleport: (key) => teleport(stops().find((s) => s.key === key)), keys, stick, focusBoard, focusEnd, focus, boardPose, boardMarker, camera, project: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }, jumps, groundHeight, placeCamera, placeCar, decks, colliders, pads, deepLink, paused: () => paused,
     blimp: { setAngle: (deg) => blimp?.userData.setAngle(deg == null ? null : (deg * Math.PI) / 180), pose: () => blimp?.userData.pose(), setLivery: (n) => blimp?.userData.setLivery(n), liveries: () => blimp?.userData.liveries }, // no blimp on a venue
     stunt: () => { const j = jumps.find((o) => o.stunt && o.fx < 0) || jumps.find((o) => o.stunt); /* the hub's east ramp, or a venue's lone one */ const lip = { x: j.ox + j.fx * j.length, z: j.oz + j.fz * j.length }; Object.assign(car.s, { x: lip.x + j.fx * 6, z: lip.z, level: placeLevel(lip.x + j.fx * 6, lip.z), heading: Math.atan2(-j.fx, -j.fz), speed: 24, air: true, vy: 2, airTime: 0.3 }); car.s.y = groundHeight(lip.x, lip.z) + j.height + 1.2; placeCamera(0, true); stuntStart(j); stunt.k = 1; stuntTick(0); } /* the snap first: it resets the stunt */, stuntState: () => ({ k: stunt.k, on: stunt.on }), // QA: mid-flight over the river with the side-on camera up
     splash: (age = 0.35) => { sprayBurst(car.s.x, Math.max(car.s.y, WATER_LEVEL), car.s.z, 40); spray?.userData.step(age); } /* pre-aged, so a still catches the burst spread rather than under the car */, sprayCount: () => sprayCount, // river QA: an entry burst on demand, and how many puffs have flown
