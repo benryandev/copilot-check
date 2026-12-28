@@ -56,7 +56,7 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
 
 ## 0. The competition's code, while the track is still closed (the hidden deploy)
 
-- [ ] Deploy order: `pnpm deploy:world` (copilot-world) before or together with `pnpm deploy` (copilot-watch), and both
+- [ ] Deploy order: `pnpm deploy:world` (copilot-world) before or together with `pnpm run deploy` (copilot-watch; bare `pnpm deploy` is a pnpm builtin and fails), and both
       before `enzo-v1` leaves `CLOSED_TRACKS` in step 1. The board's writer runs in copilot-world (`src/boards-do.js`
       `raceAdd` calls `race.js` `addTime`, which keeps the row's `dk`, applies the name lock (`entry.lock`, `name_taken`) and
       puts the board aside at the close (`frozenKey`)). If copilot-watch ships first, the old writer stores Enzo rows without
@@ -112,7 +112,7 @@ routes follow `CLOSED_TRACKS` (`src/comp.js` answers `404 not_found` on every `/
 
 ## 3. Worker: deploy both
 
-- [ ] `pnpm deploy` (copilot-watch: the board, laps, ghosts, events).
+- [ ] `pnpm run deploy` (copilot-watch: the board, laps, ghosts, events).
 - [ ] `pnpm deploy:world` (copilot-world: live races; it also restarts the room).
 - [ ] Check: `GET https://copilot-watch.benryan.workers.dev/race/top?track=enzo-v1` answers `{ track: 'enzo-v1', top: [] }`, not 404.
 
