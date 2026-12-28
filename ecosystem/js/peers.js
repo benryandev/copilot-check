@@ -279,6 +279,7 @@ export function sendEmote(e) {
   if (status === "on" && ws?.readyState === 1) ws.send(JSON.stringify({ t: "emote", e }));
 }
 /** A peer's car group, when it is built (for a bubble over it). */
+export const peerCars = () => peers.values(); // the look's contact shade follows them (look.js)
 export const peerGroup = (id) => peers.get(id)?.car?.group ?? null;
 
 export function setPeerName(name) {
@@ -382,6 +383,7 @@ export function peersTick(dt, camPos) {
     // parapets make unreachable for a real car
     const g = groundHeight(x, z, decks.length ? peerLevel(p.lv ||= { level: 0, on: false, x: 0, z: 0, seen: false }, x, z, sentLevel(p.samples, rt), p.fly, TERRAIN) : undefined);
     p.fly ||= { y: g, vy: 0, air: false };
+    p.car.ground = g;
     p.car.group.position.set(x, flyY(p.fly, g, dt), z); // off a ramp the car flies rather than snapping to the ground
     p.car.group.rotation.y = h;
     // In the river: spray from this viewer's own emitter, worked out from the pose we already have (no new messages)

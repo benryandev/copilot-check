@@ -51,7 +51,7 @@ import { initCrowd, crowdTick, crowdState } from "./crowd.js";
 import { buildYard, flowTick, yardValues, onYardStats, injectFills, injectDegen } from "./flow.js";
 import { buildDegen, degenTick, degenDebug } from "./degen.js";
 import { initMonuments, applyMonuments, monumentsTick, monumentValues, onMonumentStats, injectSlpFills, monumentsState } from "./monuments.js";
-import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, closePeers, peersConnects, setOthersPref, othersChoiceNow } from "./peers.js";
+import { initPeers, sendPose, peersTick, peersState, onPeers, setPeerName, injectPeers, movePeer, sendEmote, peerGroup, peerCars, closePeers, peersConnects, setOthersPref, othersChoiceNow } from "./peers.js";
 import { initEmotes, openEmotes, closeEmotes, toggleEmotes, emoteKeydown, showBubble, emoteTick, activeEmotes } from "./emote.js";
 import { loader, paint, wantsArrival, startArrival } from "./arrive.js";
 import { trackFlight } from "./entries.js";
@@ -1562,7 +1562,7 @@ export async function runWorld(entry) {
     waterMesh?.userData.tick(t);
     blimp?.userData.tick(t);
     sky.userData.tick(t, dt, camera.position);
-    look?.tick(t);
+    look?.tick(t, peerCars());
     fps?.mark("fx"); // dust, spray, fireworks, grass, water, the blimp, the sky
     if (arrival?.active) arrival.tick(dt);
     else if (!debugCam) { placeCamera(dt); stuntTick(dt); focusTick(dt); cineCam?.(dt); }

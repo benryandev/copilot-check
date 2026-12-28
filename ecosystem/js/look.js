@@ -48,10 +48,12 @@ export function createLook({ scene, car, grounds }) {
   };
   let gain = 1; // no sun shadows on the phone and low tiers, so the contact shade carries a little more there
 
+  const done = new WeakSet(); // materials already dressed (a clone starts undressed: three.js does not copy the patch)
+
   // ── Grass: the vertex colours keep the broad drifts; this adds what is smaller than the mesh's cells ──
   function patchGrass(m) {
-    if (m.userData.look) return;
-    m.userData.look = true;
+    if (done.has(m)) return;
+    done.add(m);
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uNoise: u.uNoise, uGrass: u.uGrass });
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vLook;")
@@ -75,8 +77,8 @@ export function createLook({ scene, car, grounds }) {
 
   // ── Sky in the paint and the glass: the reflected ray's sky, as the water reads it (water.js), stronger at a glancing angle ──
   function patchShine(m, { base, edge, cloud, glint, pow = 3, over = 1, tint = 0xffffff }) {
-    if (m.userData.look) return;
-    m.userData.look = true;
+    if (done.has(m)) return;
+    done.add(m);
     const own = { uBase: { value: base }, uEdge: { value: edge }, uClouds: { value: cloud }, uGlint: { value: glint }, uPow: { value: pow }, uOver: { value: over }, uTint: { value: new THREE.Color(tint) } };
     m.onBeforeCompile = (s) => {
       for (const k of ["uNoise", "uShine", "uHorizon", "uZenith", "uCloud", "uLand", "uCloudAmt", "uSun", "uSunAmt", "uTime", "uRim"]) s.uniforms[k] = u[k];
@@ -158,7 +160,7 @@ export function createLook({ scene, car, grounds }) {
     return g;
   }
   // A bridge's rails stand over the water, not on the ground: nothing to shade
-  const overWater = (k) => [-1, 0, 1].some((e) => { const l = e * (k.hx > k.hz ? k.hx : k.hz), long = k.hx > k.hz, w = waterInfo(k.cx + l * (long ? k.c : k.s), k.cz + l * (long ? -k.s : k.c)); return w && w.d < w.half + 1; });
+  const overWater = (k) => [-1, 0, 1].some((e) => { const l = e * (k.hx > k.hz ? k.hx : k.hz), long = k.hx > k.hz, w = waterInfo(k.cx + l * (long ? k.c : k.s), k.cz + l * (long ? -k.s : k.c)); return w && w.d < w.half + (Math.min(k.hx, k.hz) < 0.4 ? 7 : 1); });
   let shade = null, counts = null;
   /** Lay the footprints, once the models have landed and the colliders are final. */
   function layShade() {
@@ -179,17 +181,24 @@ export function createLook({ scene, car, grounds }) {
   }
 
   // The car's own: rides the ground under it, and thins out as the car leaves it
-  const carOwn = { value: 1 };
-  const blob = new THREE.Mesh(footprints([{ cx: 0, cz: 0, c: 1, s: 0, hx: 0.85, hz: 1.55, reach: 0.95, dark: 0.78 }], () => 0), shadeMat(carOwn));
+  const carShade = () => {
+  const own = { value: 1 }, blob = new THREE.Mesh(footprints([{ cx: 0, cz: 0, c: 1, s: 0, hx: 0.85, hz: 1.55, reach: 0.95, dark: 0.78 }], () => 0), shadeMat(own));
   blob.name = "look-car-shade"; blob.renderOrder = 1.6; blob.frustumCulled = false; blob.rotation.order = "YXZ";
   blob.userData.live = "deep"; blob.userData.keep = true;
   scene.add(blob);
+  return { blob, own };
+  };
+  const mine = carShade(), others = new Map(); // other players' cars: one each, made as they arrive, gone when they leave
+  function place({ blob, own }, x, y, z, heading, pitch, roll, up, hide) {
+    blob.position.set(x, y, z); blob.rotation.set(pitch, heading, roll);
+    own.value = Math.max(0, 1 - up / 3.5); blob.visible = !hide && own.value > 0;
+  }
 
   for (const g of grounds) g?.traverse?.((o) => { const m = o.material; if (m?.isMeshLambertMaterial && m.vertexColors && !m.map && !m.flatShading && !o.isInstancedMesh) patchGrass(m); });
   patchShine(M.glass, { base: 0.55, edge: 0.4, cloud: 0.7, glint: 0.4, tint: 0x9fc4e6 });
-  const patchCar = () => car.group.traverse((o) => {
+  const patchCar = (group = car.group) => group.traverse((o) => {
     const m = o.material;
-    if (m?.userData?.accent) patchShine(m, { base: 0.03, edge: 0.7, cloud: 1, glint: 0.4, pow: 3.6, over: 0.08 });
+    if (m?.userData?.accent) patchShine(m, { base: 0.015, edge: 0.62, cloud: 1, glint: 0.4, pow: 4, over: 0.05 });
     else if (m?.name === "Glass") patchShine(m, { base: 0.36, edge: 0.45, cloud: 1, glint: 0.7, tint: 0xd4e4f4 });
   });
 
@@ -207,13 +216,20 @@ export function createLook({ scene, car, grounds }) {
       u.uCloudAmt.value = dark ? 0.12 : 0.85; u.uRim.value = dark ? 1 : 0.34; u.uSunAmt.value = dark ? 0.35 : 1;
       u.uSun.value.set(30, 55, 20).normalize(); // the sun stands this far off the car wherever it goes (runner.js placeCamera)
     },
-    tick(t) {
+    tick(t, peers = []) {
       u.uTime.value = t;
       const s = car.s, y = s.air ? groundHeight(s.x, s.z, s.level) : s.y, up = Math.max(0, s.y - y);
-      blob.position.set(s.x, y, s.z);
-      blob.rotation.set(s.air ? 0 : s.pitch, s.heading, s.air ? 0 : s.roll);
-      carOwn.value = Math.max(0, 1 - up / 3.5);
-      blob.visible = carOwn.value > 0 && !s.wet;
+      place(mine, s.x, y, s.z, s.heading, s.air ? 0 : s.pitch, s.air ? 0 : s.roll, up, s.wet);
+      const here = new Set();
+      for (const p of peers) {
+        const g = p.car?.group;
+        if (!g?.parent) continue;
+        here.add(g);
+        if (!others.has(g)) { others.set(g, carShade()); patchCar(g); }
+        const y = p.car.ground ?? g.position.y;
+        place(others.get(g), g.position.x, y, g.position.z, g.rotation.y, g.rotation.x, g.rotation.z, Math.max(0, g.position.y - y), !g.visible);
+      }
+      for (const [g, o] of others) if (!here.has(g)) { scene.remove(o.blob); o.blob.geometry.dispose(); o.blob.material.dispose(); others.delete(g); }
     },
     stats: () => counts,
   };
